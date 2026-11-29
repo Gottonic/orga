@@ -30,11 +30,39 @@
   const NOUVELLES = [['sport', 'journal', '2026-11-26T19:30:00Z']];
   /* palette et fond par défaut de chaque style : commun/couleurs.js (chargé avant, dans le <head>) */
   const DC = (window.LocusCouleurs && LocusCouleurs.DEFAUT) || { village: { palette: 'lieux', fond: 'sombre' }, neutre: { palette: 'doux', fond: 'clair' } };
+  /* Calendrier (29.11, points 5 et 6 du cahier « Locus pour Chloé », versions simples) : réglables dans le calendrier
+     en attendant Mon Locus.
+     regles   [{id, nom, cible, unite: 'demi' | 'fois', periode: 'semaine' | 'mois', types: [type d'événement],
+               etiquettes: [étiquette], forge: true = les séances de la Forge comptent}]
+     modeles  [{id, nom, type, etiquettes, debut 'HH:MM', duree (min), elements: [{role, titre, heure 'HH:MM', veille, duree}]}]
+              (les heures des éléments sont saisies à la main ; le décalage se calcule par rapport à debut)
+     familles [{id, nom}] : les familles de l'Admin ; minuteur [min de travail, min de pause, …] */
+  const REGLES_NEUTRE = [
+    { id: 'conge', nom: 'Congé', cible: 2.5, unite: 'demi', periode: 'semaine', types: ['conge'], etiquettes: [] },
+    { id: 'sport', nom: 'Sport', cible: 2, unite: 'fois', periode: 'semaine', types: [], etiquettes: ['sport'], forge: true },
+    { id: 'libre', nom: 'Temps libre', cible: 1, unite: 'demi', periode: 'semaine', types: [], etiquettes: ['temps libre'] },
+    { id: 'admin', nom: 'Admin', cible: 1, unite: 'fois', periode: 'mois', types: ['admin'], etiquettes: [] },
+  ];
+  const MODELES_NEUTRE = [
+    { id: 'uma-matin', nom: 'UMA matin', type: 'activite', etiquettes: ['sport'], debut: '08:30', duree: 240, elements: [
+      { role: 'tupp', titre: 'Préparer le tupp', heure: '20:00', veille: true, duree: 15 }, { role: 'reveil', titre: 'Réveil', heure: '06:45', duree: 15 },
+      { role: 'train', titre: 'Train', heure: '07:40', duree: 30 }, { role: 'repas', titre: 'Repas', heure: '12:30', duree: 30 }] },
+    { id: 'uma-aprem', nom: 'UMA après-midi', type: 'activite', etiquettes: ['sport'], debut: '13:30', duree: 240, elements: [
+      { role: 'tupp', titre: 'Préparer le tupp', heure: '20:00', veille: true, duree: 15 }, { role: 'repas', titre: 'Repas', heure: '12:00', duree: 30 },
+      { role: 'train', titre: 'Train', heure: '12:40', duree: 30 }] },
+  ];
+  const FAMILLES = [
+    { id: 'mails', nom: 'Mails' }, { id: 'candidatures', nom: 'Candidatures' }, { id: 'factures', nom: 'Factures et finances' },
+    { id: 'ipa', nom: 'Fin du mois (IPA)' }, { id: 'attestation', nom: 'Attestation de gain intermédiaire' },
+  ];
+  const MINUTEUR = [60, 15, 45];
   const STYLES = {
     village: { style: 'village', menu: 'detail', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures',
-      modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0 }, etapes: TOUTES.slice() },
+      modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0 }, etapes: TOUTES.slice(),
+      regles: [], modeles: [], familles: FAMILLES, minuteur: MINUTEUR },
     neutre: { style: 'neutre', menu: 'epure', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures',
-      modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'] },
+      modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
+      regles: REGLES_NEUTRE, modeles: MODELES_NEUTRE, familles: FAMILLES, minuteur: MINUTEUR },
   };
   const cle = (uid) => 'locus-profil-' + (uid || '');
   const copie = (o) => JSON.parse(JSON.stringify(o));

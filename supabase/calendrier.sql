@@ -1,4 +1,4 @@
--- Locus : le Calendrier (27.11.2026) — les événements propres au calendrier (ce qui ne vit nulle part ailleurs).
+-- Locus : le Calendrier (27.11.2026 ; 29.11 : types congé et admin, modèles UMA) — les événements propres au calendrier (ce qui ne vit nulle part ailleurs).
 -- À coller une fois dans Supabase > SQL Editor > New query, puis « Run ». On peut le relancer sans risque.
 --
 -- Les projets, séances de la Forge et tâches placés restent où ils sont (p.days / p.weeks, h:<semaine>,
@@ -17,7 +17,7 @@ create table if not exists public.locus_evenements (
   moment       text        check (moment in ('matin', 'aprem')),
   debut        time,                                   -- heure précise ; gagne sur « moment »
   duree_min    integer     check (duree_min is null or duree_min between 5 and 1440),
-  type         text        not null default 'rdv' check (type in ('activite', 'job', 'rdv', 'projet', 'tache')),
+  type         text        not null default 'rdv',     -- activite, job, rdv, projet, tache, conge, admin (contrainte plus bas)
   titre        text        not null default '',
   lieu         text,
   note         text,
@@ -34,6 +34,11 @@ create table if not exists public.locus_evenements (
   primary key (user_id, id),
   check (jusqu_au is null or jusqu_au >= jour)
 );
+-- Les types (29.11 : congé et admin en plus). À relancer sans risque : la contrainte est remplacée.
+alter table public.locus_evenements drop constraint if exists locus_evenements_type_check;
+alter table public.locus_evenements add constraint locus_evenements_type_check
+  check (type in ('activite', 'job', 'rdv', 'projet', 'tache', 'conge', 'admin'));
+
 create index if not exists locus_evenements_jour on public.locus_evenements (user_id, jour);
 create index if not exists locus_evenements_jusqu on public.locus_evenements (user_id, jusqu_au) where jusqu_au is not null;
 

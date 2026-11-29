@@ -1383,7 +1383,7 @@ function vPlanning(){
   ui.wkShown=k;
   $view.innerHTML=`${nav}<div id="pl-cal"></div>${planBas()}`;
   if(!C){ document.getElementById('pl-cal').innerHTML='<p class="note">Calendrier pas encore prêt.</p>'; return; }
-  PLV=C.monter(document.getElementById('pl-cal'),{vue,semaine:k,mois,placer:'p',trayReplie:true,choixVue:VUES_PL,
+  PLV=C.monter(document.getElementById('pl-cal'),{vue,semaine:k,mois,placer:'p',trayReplie:true,regles:true,choixVue:VUES_PL,
     surVue:v=>{ garderVuePl(v); render(); },
     ouvrir:x=>{ if(x.src==='p') detail(x.id); else C.fiche(x,{semaine:k}); },
     vide:q=>{ if(q.mois){ garderVuePl(vueSemPl()); ui.planStart=q.jour; render(); window.scrollTo(0,0); return; } C.nouveau(q); },

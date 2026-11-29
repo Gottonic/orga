@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="fr" data-lieu="locus">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Admin · Locus</title>
+<meta name="theme-color" content="#413B4F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/tete-192.png">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
+<link rel="stylesheet" href="../commun/cadre.css">
+<link rel="stylesheet" href="../commun/lieux.css">
+<style>
+/* L'Admin de Locus (29.11, version simple du point 6 du cahier « Locus pour Chloé ») : le jour où une demi-journée « Admin »
+   est posée dans le calendrier, l'accueil l'ouvre. Les familles (Mon Locus › plus tard ; aujourd'hui le profil), une case par
+   chose faite, gardées pour ce jour-là dans biblio_rows (ad:<AAAA-MM-JJ>), et un minuteur (travail / pause) qui sonne et vibre.
+   Pas de couleur d'interface en dur : les jetons de commun/lieux.css. */
+*{box-sizing:border-box}
+body{margin:0;font-size:15px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-right,0px)) 40px max(12px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px}
+.carte{background:var(--surface);color:var(--ink);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.ey{font:600 10.5px/1.2 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.minu{align-items:center;text-align:center}
+.minu .phase{font:700 15px var(--f-display);letter-spacing:-.01em}
+.minu .reste{font:700 54px/1 var(--f-mono);letter-spacing:-.03em}
+.minu .suite{font-size:13px;color:var(--ink-3)}
+.minu.pause{background:var(--good-soft)}
+.barre{width:100%;height:6px;border-radius:3px;background:var(--surface-2);overflow:hidden}
+.barre i{display:block;height:100%;background:var(--accent);width:0}
+.etapes{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.etapes span{font:600 11px var(--f-mono);padding:3px 8px;border-radius:99px;background:var(--surface-2);color:var(--ink-3)}
+.etapes span.ici{background:var(--accent);color:var(--on-acc)}
+.etapes span.fait{text-decoration:line-through}
+.rang{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.btn{border:0;border-radius:99px;padding:10px 18px;font-weight:600;font-size:14.5px;cursor:pointer;background:var(--surface-2);color:var(--ink)}
+.btn.pri{background:var(--accent);color:var(--on-acc)}
+.fam h2{margin:0;font:700 15px/1.25 var(--f-display);letter-spacing:-.01em;flex:1}
+.fam .tete{display:flex;align-items:center;gap:10px}
+.fam.fini{opacity:.7}
+.fam.fini h2{text-decoration:line-through}
+.coche{display:flex;gap:10px;align-items:center;cursor:pointer}
+.coche input{width:22px;height:22px;accent-color:var(--accent);flex:none;margin:0}
+.chose{display:flex;align-items:center;gap:8px}
+.chose .t{flex:1}
+.chose.x .t{text-decoration:line-through;color:var(--ink-3)}
+.chose .ot{border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:14px;padding:4px 6px}
+.in{height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);padding:0 12px;font-size:15px;width:100%}
+.note{font-size:12.5px;color:var(--ink-3);margin:0}
+.aide{font-size:12.5px;color:var(--on-page);opacity:.8;margin:0}
+.login{position:fixed;inset:0;z-index:70;background:var(--page);display:grid;place-items:center;padding:20px}
+.login form{background:var(--surface);color:var(--ink);border-radius:20px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}
+.login h1{margin:0;font:700 20px var(--f-display)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--on-ink);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px)}
+</style>
+<script src="../commun/couleurs.js"></script>
+</head>
+<body>
+<div id="login" class="login" hidden><form id="f-login"><h1>Admin</h1><p class="note">Connecte-toi avec ton compte Locus.</p><input class="in" type="email" id="l-mail" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required><input class="in" type="password" id="l-pass" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required><button class="btn pri" type="submit">Se connecter</button><p class="note" id="l-err" hidden></p></form></div>
+<header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">Admin</h1><span class="oh-sub" id="sous"></span><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule aria-label="Bugs et idées"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button></div></header>
+<main id="main">
+  <section class="carte minu" id="minu"></section>
+  <div id="familles" style="display:flex;flex-direction:column;gap:12px"></div>
+  <p class="aide">Ce que tu coches est gardé pour ce jour-là. Le minuteur sonne et vibre à chaque changement (travail, pause) tant que la page est ouverte ; il garde l’écran allumé pendant qu’il tourne. Les familles se régleront dans « Mon Locus ».</p>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="../commun/supabase.js"></script>
+<script src="../commun/profil.js"></script>
+<script>
+'use strict';
+const SB_URL='https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY='sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
+const Q=new URLSearchParams(location.search), DANS=Q.get('dans')==='accueil'&&window.parent!==window;
+const dire=o=>{ if(!DANS) return; try{ parent.postMessage(Object.assign({locus:1},o),location.origin); }catch(e){} };
+const $=id=>document.getElementById(id), pad=n=>String(n).padStart(2,'0');
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const JOUR=/^\d{4}-\d\d-\d\d$/.test(Q.get('jour')||'')?Q.get('jour'):iso(new Date());
+const JOURS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'], MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+function toast(m){ const t=$('toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>{ t.hidden=true; },3000); }
+let sb=null, UID=null, D={choses:[],fini:{}}, PR={};
+const CLE='ad:'+JOUR, LS=()=>'locus-admin-'+UID+'-'+JOUR, LSM=()=>'locus-admin-minuteur-'+UID;
+
+/* ---------- les familles et les choses faites ---------- */
+function vFamilles(){
+  const F=PR.familles||[];
+  $('familles').innerHTML=F.map(f=>{ const L=(D.choses||[]).filter(c=>c.fam===f.id), fini=!!(D.fini||{})[f.id];
+    return `<section class="carte fam${fini?' fini':''}" data-fam="${esc(f.id)}"><div class="tete"><h2>${esc(f.nom)}</h2><label class="coche" style="font-size:13px;color:var(--ink-3)"><input type="checkbox" data-fini="${esc(f.id)}" ${fini?'checked':''}> terminé</label></div>
+      ${L.map(c=>`<div class="chose${c.x?' x':''}"><label class="coche" style="flex:1"><input type="checkbox" data-x="${esc(c.id)}" ${c.x?'checked':''}><span class="t">${esc(c.t)}</span></label><button class="ot" type="button" data-ot="${esc(c.id)}" aria-label="Enlever">✕</button></div>`).join('')}
+      <input class="in" data-ajout="${esc(f.id)}" placeholder="+ Une chose (Entrée)" enterkeyhint="done" autocomplete="off" aria-label="Ajouter une chose à ${esc(f.nom)}"></section>`; }).join('')||'<p class="aide">Aucune famille réglée.</p>'; }
+async function enregistrer(){ try{ localStorage.setItem(LS(),JSON.stringify(D)); }catch(e){}
+  if(!sb||!UID||!navigator.onLine) return;
+  try{ const {error}=await sb.from('biblio_rows').upsert({user_id:UID,key:CLE,data:D,deleted:false},{onConflict:'user_id,key'}); if(error) throw error; }
+  catch(e){ toast('Pas encore enregistré (réseau)'); } }
+async function lire(){ try{ const l=JSON.parse(localStorage.getItem(LS())||'null'); if(l) D=l; }catch(e){}
+  vFamilles();
+  try{ const {data,error}=await sb.from('biblio_rows').select('data,deleted').eq('key',CLE).maybeSingle(); if(!error&&data&&!data.deleted&&data.data){ D=data.data; D.choses=D.choses||[]; D.fini=D.fini||{}; vFamilles(); } }catch(e){} }
+$('familles').addEventListener('change',e=>{ const el=e.target;
+  if(el.dataset.fini){ D.fini=D.fini||{}; if(el.checked) D.fini[el.dataset.fini]=true; else delete D.fini[el.dataset.fini]; vFamilles(); enregistrer(); return; }
+  if(el.dataset.x){ const c=D.choses.find(x=>x.id===el.dataset.x); if(c){ c.x=el.checked||undefined; vFamilles(); enregistrer(); } } });
+$('familles').addEventListener('click',e=>{ const b=e.target.closest('[data-ot]'); if(!b) return; D.choses=D.choses.filter(x=>x.id!==b.dataset.ot); vFamilles(); enregistrer(); });
+$('familles').addEventListener('keydown',e=>{ const el=e.target; if(e.key!=='Enter'||!el.dataset.ajout) return; e.preventDefault(); const t=el.value.trim(); if(!t) return;
+  D.choses.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),fam:el.dataset.ajout,t}); vFamilles(); enregistrer();
+  const n=document.querySelector(`[data-ajout="${CSS.escape(el.dataset.ajout)}"]`); if(n) n.focus(); });
+
+/* ---------- le minuteur : [travail, pause, travail…] en minutes (profil, par défaut 60 / 15 / 45) ----------
+   Le temps se calcule depuis l'heure de départ (gardée sur l'appareil) : il rattrape le temps passé page fermée ou écran éteint,
+   mais ne sonne que page ouverte. Pendant qu'il tourne, l'écran reste allumé quand le téléphone le permet (Wake Lock). */
+let M={debut:null,cumul:0,ici:-1}, tic=null, audio=null, veille=null;
+const phases=()=>(PR.minuteur&&PR.minuteur.length?PR.minuteur:[60,15,45]).map((m,i)=>({min:+m||1,pause:i%2===1,nom:i%2===1?'Pause':'Travail'}));
+const ecoule=()=>M.cumul+(M.debut?Date.now()-M.debut:0);
+function ou(){ const P=phases(); let t=ecoule()/6e4; for(let i=0;i<P.length;i++){ if(t<P[i].min) return {i,reste:P[i].min-t,P}; t-=P[i].min; } return {i:P.length,reste:0,P}; }
+const fmt=m=>{ const s=Math.max(0,Math.ceil(m*60)); return pad(Math.floor(s/60))+':'+pad(s%60); };
+function vMinuteur(){ const {i,reste,P}=ou(), fini=i>=P.length, tourne=!!M.debut&&!fini, ph=P[i]||{}, demarre=M.debut||M.cumul;
+  $('minu').className='carte minu'+(ph.pause&&demarre&&!fini?' pause':'');
+  $('minu').innerHTML=`<span class="ey">Minuteur</span>
+    <span class="phase">${fini?'Terminé':!demarre?'Prêt':ph.nom+(tourne?'':' · en pause')}</span>
+    <span class="reste" id="m-reste">${fini?'00:00':fmt(demarre?reste:P[0].min)}</span>
+    <div class="barre"><i style="width:${fini?100:demarre?Math.round((1-reste/ph.min)*100):0}%"></i></div>
+    <span class="suite">${fini?'Bravo, c’est fait.':P[i+1]?'Ensuite : '+P[i+1].nom.toLowerCase()+' '+P[i+1].min+' min':'Dernière étape'}</span>
+    <div class="etapes">${P.map((p,j)=>`<span class="${j===i&&demarre&&!fini?'ici':''}${j<i||fini?' fait':''}">${p.nom} ${p.min}</span>`).join('')}</div>
+    <div class="rang">${!demarre||fini?`<button class="btn pri" type="button" data-m="go">${fini?'Recommencer':'Démarrer'}</button>`:tourne?`<button class="btn pri" type="button" data-m="pause">Pause</button>`:`<button class="btn pri" type="button" data-m="go">Reprendre</button>`}${demarre&&!fini?'<button class="btn" type="button" data-m="stop">Arrêter</button>':''}</div>`; }
+function garderM(){ try{ localStorage.setItem(LSM(),JSON.stringify(M)); }catch(e){} }
+function bips(n){ try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); if(audio.state==='suspended') audio.resume(); const t0=audio.currentTime;
+    for(let k=0;k<n;k++){ const o=audio.createOscillator(), g=audio.createGain(); o.frequency.value=880; o.connect(g); g.connect(audio.destination); const t=t0+k*0.35; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.4,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.25); o.start(t); o.stop(t+0.3); } }catch(e){}
+  try{ navigator.vibrate&&navigator.vibrate([400,200,400,200,400]); }catch(e){} }
+async function eveil(on){ try{ if(on&&!veille&&navigator.wakeLock) veille=await navigator.wakeLock.request('screen'); else if(!on&&veille){ await veille.release(); veille=null; } }catch(e){ veille=null; } }
+function tourner(){ clearInterval(tic); tic=setInterval(()=>{ const o=ou();
+    if(o.i!==M.ici){ const avant=M.ici; M.ici=o.i; garderM(); if(avant>=0){ const P=o.P; if(o.i>=P.length){ bips(4); toast('Terminé'); M.debut=null; M.cumul=P.reduce((a,p)=>a+p.min,0)*6e4; garderM(); eveil(false); clearInterval(tic); } else { bips(P[o.i].pause?2:3); toast(P[o.i].nom+' : '+P[o.i].min+' min'); } } }
+    if(document.getElementById('m-reste')) vMinuteur(); },500); }
+$('minu').addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(!b) return; const a=b.dataset.m;
+  try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); audio.resume(); }catch(x){} /* le son a besoin d'un premier toucher */
+  if(a==='go'){ if(ou().i>=phases().length){ M={debut:null,cumul:0,ici:-1}; } M.debut=Date.now(); if(M.ici<0) M.ici=0; garderM(); eveil(true); tourner(); }
+  if(a==='pause'){ M.cumul=ecoule(); M.debut=null; garderM(); eveil(false); clearInterval(tic); }
+  if(a==='stop'){ M={debut:null,cumul:0,ici:-1}; garderM(); eveil(false); clearInterval(tic); }
+  vMinuteur(); });
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&M.debut){ eveil(true); vMinuteur(); } });
+
+/* ---------- démarrage ---------- */
+async function entrer(user){ UID=user.id; $('login').hidden=true;
+  if(window.LocusProfil){ await LocusProfil.tirer(sb,UID).catch(()=>{}); PR=LocusProfil.lire(UID)||{}; }
+  try{ const m=JSON.parse(localStorage.getItem(LSM())||'null'); if(m) M=Object.assign(M,m); }catch(e){}
+  const d=new Date(JOUR+'T12:00'); $('sous').textContent=JOURS_L[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()];
+  vMinuteur(); if(M.debut) tourner(); await lire(); dire({etat:'pret'}); }
+document.querySelector('.oh-orga').addEventListener('click',e=>{ if(DANS){ e.preventDefault(); dire({etat:'fermer'}); } });
+(async function(){
+  if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js'); }catch(e){} }
+  if(!window.supabase||!window.supabase.createClient){ $('main').innerHTML='<p class="aide">Impossible de charger l’Admin. Recharge la page.</p>'; return; }
+  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'orga-auth'}});
+  let s=null; try{ s=(await sb.auth.getSession()).data.session; }catch(e){}
+  if(s&&s.user) await entrer(s.user); else { $('login').hidden=false; dire({etat:'pret'}); }
+  $('f-login').addEventListener('submit',async ev=>{ ev.preventDefault();
+    try{ const {data,error}=await sb.auth.signInWithPassword({email:$('l-mail').value.trim(),password:$('l-pass').value}); if(error) throw error; await entrer(data.user); }
+    catch(err){ const p=$('l-err'); p.hidden=false; p.textContent=/invalid/i.test((err&&err.message)||'')?'E-mail ou mot de passe incorrect.':'Connexion impossible : '+((err&&err.message)||err); } });
+  addEventListener('online',()=>enregistrer());
+})();
+</script>
+<script src="../commun/ampoule.js" data-app="orga" defer></script>
+<script src="../commun/cadre.js"></script>
+</body>
+</html>

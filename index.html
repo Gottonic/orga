@@ -318,6 +318,7 @@ function cartePrio(nom){ const m=prioMode(), R=Projets.priorites(PB?PB.liste():[
   const ligne=x=>`<a class="proj" href="etabli/#${esc(x.h)}" data-dans="etabli" data-hash="${esc(x.h)}"><span class="em">${esc(x.em||'')}</span><span class="tx"><b>${esc(x.b)}</b><small>${esc(x.s)}</small></span>${x.d?jxTxt(x.d):''}<span class="pt" style="background:${esc(x.c||'#888')}"></span></a>`;
   return `<article class="carte" data-lieu="etabli"><div class="c-tete"><a class="c-tete" href="etabli/#priorites" data-dans="etabli" data-hash="priorites" style="flex:1">${PL('priorites')}<h2>${esc(nom)}</h2></a><span class="prio-seg"><button type="button" data-prio="etapes" aria-pressed="${m==='etapes'}">Étape n°1</button><button type="button" data-prio="echeances" aria-pressed="${m==='echeances'}">Échéances</button></span></div>${L.length?L.slice(0,MAX).map(ligne).join(''):`<p class="note">${m==='etapes'?'Aucun projet en cours avec une tâche à faire.':'Aucune échéance.'}</p>`}${L.length>MAX?`<a class="prio-plus" href="etabli/#priorites" data-dans="etabli" data-hash="priorites">Tout voir (${L.length})</a>`:''}</article>`; }
 function carre(app,nom,href,bouton){ return `<article class="carre" data-lieu="${app}"><a href="${href}">${PL(app)}<span class="nom">${nom}</span></a>${bouton||''}</article>`; }
+const adminDuJour=()=>CAL?CAL.elements(AUJ(),AUJ()).filter(x=>x.src==='e'&&x.type==='admin'&&!x.lie):[];
 function vAccueil(){
   const N=semaineRoutine(), fait=((B['s:routine']||{}).fait||[]).includes(N);
   const o=objectifs(CUR()), P_=projetsDuJour(), S_=seancesDuJour(), pj=protJour();
@@ -327,6 +328,8 @@ function vAccueil(){
   let h='';
   if(!profilChoisi()) h+=`<section class="bienvenue"><b>Bienvenue dans Locus</b><span>Comment veux-tu ton accueil ? Tu pourras tout changer dans les Réglages, « Mon Locus ».</span><div class="choix2"><button type="button" data-style-init="village"><b>Village</b><small>Chaque app est un lieu, l’accueil montre ta journée</small></button><button type="button" data-style-init="neutre"><b>Neutre</b><small>Des noms simples, un accueil épuré</small></button></div></section>`;
   if(act('semaine')&&(epure||jourRoutine()&&!fait)) h+=`<button class="tuile-sem" type="button" id="b-routine"><span class="pl">${P('lecture')}</span><span class="tx"><b>${esc(nm('semaine'))}</b><small>${epure?(fait?'Faite cette semaine':'À faire cette semaine'):PRF&&PRF.style==='neutre'?'Vide-tête, tâches, semaine':'Humeur, journal, boîtes, Banque, vide-tête, tâches, semaine, puis Claude'}</small></span>${P('suivant')}</button>`;
+  /* Admin (29.11) : le jour où une demi-journée « Admin » est posée dans le calendrier, un bouton ouvre la page Admin */
+  const ADM=adminDuJour(); if(ADM.length) h+=`<button class="tuile-sem" type="button" id="b-admin"><span class="pl">${P('journal')}</span><span class="tx"><b>Admin</b><small>${esc(ADM.map(x=>x.debut?x.debut:x.moment==='matin'?'ce matin':x.moment==='aprem'?'cet après-midi':'aujourd’hui').join(', '))} · familles, cases à cocher, minuteur</small></span>${P('suivant')}</button>`;
   h+=`<form class="ligne" id="f-vide" autocomplete="off"><button type="button" class="sem-n" id="b-semaine" title="Voir la semaine ${wkNum(CUR())}" aria-label="Voir le planning de la semaine ${wkNum(CUR())}">${wkNum(CUR())}</button><input id="i-vide" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="rondb" type="submit" aria-label="Noter">${P('plus')}</button></form>`;
   /* les objectifs se notent / se corrigent ici (25.11 : avant, il fallait les écrire dans le journal de la Bibliothèque) */
   if(!epure&&(o.principal||o.secondaire||o.conseil)) h+=`<section class="obj" id="b-obj" role="button" tabindex="0" style="cursor:pointer" aria-label="Objectifs de la semaine, toucher pour modifier"><span class="eyebrow">Objectif de la semaine</span>${o.principal?`<b>${esc(o.principal)}</b>`:''}${o.secondaire?`<span>${esc(o.secondaire)}</span>`:''}${o.conseil?`<span class="conseil">${esc(o.conseil)}</span>`:''}</section>`;
@@ -405,7 +408,7 @@ function calCharger(){ if(!CAL) return; const m=Projets.lundi(semaineRoutine());
 function calDemonter(){ if(CALV){ CALV.detruire(); CALV=null; } if(CAL) CAL.fermerFiche(); }
 function calMonter(k){ const el=document.getElementById('r-cal'); if(CALV){ CALV.detruire(); CALV=null; } if(!el||!CAL) return;
   const N=semaineRoutine();
-  CALV=CAL.monter(el,{vue:vueCal(),semaine:N,placer:PLACER[k],sansSemaine:k==='agenda',filtre:k==='agenda'?(x=>x.src==='x'||x.src==='e'):null,
+  CALV=CAL.monter(el,{vue:vueCal(),semaine:N,placer:PLACER[k],regles:true,sansSemaine:k==='agenda',filtre:k==='agenda'?(x=>x.src==='x'||x.src==='e'):null,
     choixVue:['simple','heures'],surVue:v=>{ try{ localStorage.setItem('locus-cal-vuesem-'+UID,v); }catch(e){} },
     defile:document.getElementById('corps'),ouvrir:x=>CAL.fiche(x,{semaine:N}),vide:q=>CAL.nouveau(q)}); }
 /* ce que le calendrier a changé (jour d'une tâche, heures de la semaine) revient dans B, sans le renvoyer */
@@ -780,6 +783,7 @@ $main.addEventListener('click',e=>{ const t=e.target.closest('.apps>.carre,.apps
   const a=t.querySelector('a.c-tete,:scope>a'); if(a){ e.preventDefault(); a.click(); } });
 $main.addEventListener('click',e=>{ if(e.target.closest('section#b-obj')){ ouvrirObjectifs(); return; } const b=e.target.closest('button'); if(!b) return;
   if(b.id==='b-routine'){ ouvrirRoutine(); return; }
+  if(b.id==='b-admin'){ ouvrirDans('admin','plein=1&jour='+AUJ()); return; }
   /* le numéro de semaine ouvre le Calendrier (27.11, calendrier/ et commun/calendrier.js) ; l'ancienne vue (ouvrirSemaine) reste pour la routine */
   if(b.id==='b-semaine'){ ouvrirDans('calendrier','plein=1&sem='+CUR()); return; }
   if(b.dataset.styleInit&&window.LocusProfil){ PROFIL=LocusProfil.nouveauStyle(null,b.dataset.styleInit); LocusProfil.enregistrer(sb,UID,PROFIL).then(()=>PB&&PB.tirer().then(lu=>domainesNeutre(lu))); render(); toast(b.dataset.styleInit==='neutre'?'Style Neutre : tout se règle dans Réglages › Mon Locus':'Style Village'); return; }
@@ -805,7 +809,7 @@ function ouvrirDans(app,params,hash){
   if($dans) return;
   $fond=document.createElement('div'); $fond.className='dans-fond'; $fond.innerHTML='<span class="att" aria-label="Ouverture…"></span>'; document.body.appendChild($fond);
   $x=document.createElement('button'); $x.type='button'; $x.className='dans-x'; $x.setAttribute('aria-label','Revenir à l’accueil'); $x.innerHTML=P('supprimer'); $x.addEventListener('click',fermerDans); document.body.appendChild($x);
-  if(app==='forge'||app==='calendrier') $x.hidden=true; /* ces deux-là disent eux-mêmes quand fermer (le calendrier : son bouton retour) */
+  if(app==='forge'||app==='calendrier'||app==='admin') $x.hidden=true; /* ces deux-là disent eux-mêmes quand fermer (le calendrier : son bouton retour) */
   document.body.style.overflow='hidden';
   if(CHAUDES.includes(app)&&!/plein=1/.test(params||'')){ const c=chauffer(app), ordre={locus:'ouvrir',p:Object.fromEntries(new URLSearchParams(params||'')),hash:hash||''}; $dans=c.f; $dans.classList.add('actif');
     if(c.charge) c.f.contentWindow.postMessage(ordre,location.origin); else c.ordre=ordre; }
@@ -856,8 +860,10 @@ async function entrer(user){
   UID=user.id; reprendre(); PB=Projets.base(sb,UID); try{ AB=window.Achats?Achats.base(sb,UID):null; }catch(e){ AB=null; } PB.surChangement(()=>{ if($plein.hidden) render(); else if(CALV&&document.getElementById('r-cal')) CALV.dessiner(); else if($plein.dataset.e) vRoutine(); });
   /* le Calendrier (commun/calendrier.js) : étapes de la routine, planning du texte pour Claude */
   try{ CAL=window.Calendrier?Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'',ouvrirProjet:id=>ouvrirDans('etabli','','p:'+id)}):null; }catch(e){ CAL=null; }
-  if(CAL) CAL.surChangement(()=>{ miroirCal(); if(CALV&&document.getElementById('r-cal')){ CALV.dessiner(); if(etapeIci()==='agenda'){ const b=document.getElementById('r-cals'); if(b) b.innerHTML=vCalendriers(); } } });
-  PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); }
+  if(CAL) CAL.surChangement(()=>{ miroirCal(); if($plein.hidden&&!$dans&&document.getElementById('b-semaine')&&!!adminDuJour().length!==!!document.getElementById('b-admin')) render(); if(CALV&&document.getElementById('r-cal')){ CALV.dessiner(); if(etapeIci()==='agenda'){ const b=document.getElementById('r-cals'); if(b) b.innerHTML=vCalendriers(); } } });
+  PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); }
+/* la semaine en cours, pour le bouton Admin du jour (et le calendrier de la routine) */
+function calJour(){ if(!CAL) return; const m=Projets.lundi(CUR()); CAL.charger(m,plusJ(m,6)); }
 (async function(){
   const d=new Date(); document.getElementById('date').textContent=JOURS[(d.getDay()+6)%7]+' '+pad(d.getDate())+'.'+pad(d.getMonth()+1)+' · S'+wkNum(wkKey(d));
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js'); }catch(e){} }
@@ -869,7 +875,7 @@ async function entrer(user){
   if(s&&s.user&&LIEN) vMotDePasse(LIEN,s.user);
   else if(s&&s.user) await entrer(s.user); else vLogin(LIEN_ERR?'Ce lien ne marche plus (déjà utilisé ou trop vieux). Demande-en un nouveau avec « Mot de passe oublié ? ».':'');
   addEventListener('online',()=>{ vider(); tirer().then(render); });
-  document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='visible'){ Promise.all([tirer(),PB.tirer()]).then(()=>{ PROFIL=null; if($plein.hidden) render(); }); } });
+  document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='visible'){ calJour(); Promise.all([tirer(),PB.tirer()]).then(()=>{ PROFIL=null; if($plein.hidden) render(); }); } });
   setInterval(()=>{ if(UID&&CHRONO&&$plein.hidden&&document.visibilityState==='visible') render(); },30000);
 })();
 </script>

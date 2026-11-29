@@ -139,7 +139,7 @@ async function entrer(user){
   E.vue=VUES.includes(Q.get('vue'))?Q.get('vue'):vueGardee();
   if(/^\d{4}-W\d\d$/.test(Q.get('sem')||'')) E.sem=Q.get('sem');
   if(/^\d{4}-\d\d$/.test(Q.get('mois')||'')) E.mois=Q.get('mois'); else if(Q.get('sem')) E.mois=K.plusJ(lundi(E.sem),3).slice(0,7);
-  V=C.monter($('cal'),{vue:E.vue,semaine:E.sem,mois:E.mois,placer:'tout',trayReplie:true,ouvrir,
+  V=C.monter($('cal'),{vue:E.vue,semaine:E.sem,mois:E.mois,placer:'tout',trayReplie:true,regles:true,ouvrir,
     vide:q=>{ if(q.mois){ aller({vue:VUES.includes(vueSemaine())?vueSemaine():'simple',sem:K.wkKey(K.parse(q.jour))}); return; } formEv(null,q); },
     semaineChoisie:k=>aller({vue:vueSemaine(),sem:k})});
   C.surChangement(()=>{ V.dessiner(); etat(); });
