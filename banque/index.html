@@ -380,6 +380,8 @@ const ARBRE=[['Alimentation',['Courses','Restaurants & cafés']],['Maison',[]],[
   ['Numérique',['Téléphone & internet','Logiciels & abonnements']],['Finances',['Impôts','Assurances','Frais administratifs']],
   ['Revenus',['Salaire','Chômage & allocations','Ventes','Cadeaux reçus','Remboursements','Intérêts & dividendes']],
   ['Pro',['GDT','Isolation','Fertik','Parkour','Petits travaux']],['Autres',['Virement interne','Ajustement de solde']]];
+/* compte neuf (Chloé, 29.11) : les catégories de base, sans les catégories Pro de Nicolas */
+const ARBRE_BASE=ARBRE.filter(([m])=>m!=='Pro');
 /* palette des catégories, validée pour les graphiques (validate_palette.js : contraste, daltonisme, vision normale) */
 const COULEUR={alimentation:'#D02C2A',maison:'#C47D04',mobilite:'#9E1FC6',achats:'#1A99DA',sante:'#DF407F',loisirs:'#4A9D15',numerique:'#4E6AFD',finances:'#AC8B26',revenus:'#267F47',pro:'#3480FC',autres:'#9CA3AF'};
 const TYPES={courant:'Compte courant',epargne:'Épargne',especes:'Espèces',dette:'Dette / créance',placements:'Placements'};
@@ -410,9 +412,13 @@ function catChemin(id){ const c=S.cats[id]; if(!c) return 'Sans catégorie'; ret
 function couleur(id){ return COULEUR[maitreDe(id)]||'#A8A59A'; }
 function estPro(id){ return maitreDe(id)==='pro'; }
 function estVir(t){ return t.cat===VIR; }
-function semerCategories(){ ARBRE.forEach(([m,subs],i)=>{ const mid=slug(m); if(!S.cats[mid]) S.cats[mid]={id:mid,nom:m,parent:null,ordre:i}; subs.forEach((s,j)=>{ const id=mid+'.'+slug(s); if(!S.cats[id]) S.cats[id]={id,nom:s,parent:mid,ordre:j}; }); }); }
+function semerCategories(arbre){ (arbre||ARBRE).forEach(([m,subs],i)=>{ const mid=slug(m); if(!S.cats[mid]) S.cats[mid]={id:mid,nom:m,parent:null,ordre:i}; subs.forEach((s,j)=>{ const id=mid+'.'+slug(s); if(!S.cats[id]) S.cats[id]={id,nom:s,parent:mid,ordre:j}; }); }); }
 
 /* --- comptes et soldes --- */
+/* Ce qui est propre à Nicolas n'apparaît que s'il existe chez la personne : relevés Yuh / BAS (comptes yuh, bas-…), lien GDT, catégories ou comptes pro */
+function releves(){ return Object.values(S.comptes).some(c=>srcDe(c)); }
+function aGdt(){ return !!(S.regl.gdt||S.cats['pro.gdt']); }
+function aPro(){ return Object.values(S.cats).some(c=>!c.archive&&maitreDe(c.id)==='pro')||Object.values(S.comptes).some(c=>!c.archive&&groupeDe(c)==='pro'); }
 function comptesTous(){ return Object.values(S.comptes).sort((a,b)=>(a.ordre||0)-(b.ordre||0)); }
 function groupeDe(c){ return c.groupe||(c.type==='placements'?'invest':c.pro?'pro':'prive'); }
 function comptesTri(){ return Object.values(S.comptes).filter(c=>!c.archive).sort((a,b)=>(a.ordre||0)-(b.ordre||0)); }
@@ -530,13 +536,14 @@ function totalCHF(cs){ return r2(cs.filter(c=>!(c.devise&&c.devise!=='CHF')).red
 const GROUPES=[['prive','Comptes privés','Total privé'],['pro','Comptes pro','Total pro'],['invest','Investissements','Total investi']];
 function vAccueil(){
   const cs=comptesTri();
-  if(!cs.length) return '<div class="card"><h2>Bienvenue</h2><p class="note" style="margin-top:6px">Banque est vide pour l’instant. Charge tes données de départ dans <b>Réglages</b>, puis note tes dépenses avec le bouton +.</p><p style="margin:12px 0 0"><button class="btn sm" data-tab="reglages">Aller aux réglages</button></p></div>';
+  if(!cs.length) return vVide();
   const autres=cs.filter(c=>c.devise&&c.devise!=='CHF');
   let h='<div class="big"><span class="cap">Patrimoine en CHF</span><b>'+fmt(totalCHF(cs))+'</b></div>';
   if(autres.length) h+='<p class="note" style="margin-top:-12px;text-align:right">+ '+autres.map(c=>fmt(solde(c))+' '+esc(c.devise)+' ('+esc(c.nom)+')').join(', ')+'</p>';
-  GROUPES.forEach(([g,titre,tot])=>{ const L=cs.filter(c=>groupeDe(c)===g); if(!L.length) return;
+  const pro=aPro();
+  GROUPES.forEach(([g,titre,tot])=>{ const L=cs.filter(c=>groupeDe(c)===g); if(!L.length) return; if(g==='prive'&&!pro){ titre='Comptes'; tot='Total'; }
     h+='<section class="sect" aria-labelledby="t-'+g+'"><div class="st"><h2 id="t-'+g+'">'+titre+'</h2></div><div class="tiles">'+L.map(tuile).join('')+'</div><div class="totrow"><span>'+tot+' en CHF</span><b>'+fmt(totalCHF(L))+'</b></div></section>'; });
-  const pt=pointSemaine(); h+=pt||carteYuh();
+  const pt=pointSemaine(); h+=pt||(releves()?carteYuh():'');
   h+=carteDettes(cs);
   h+=carteAvenir();
   /* ce mois-ci */
@@ -545,7 +552,7 @@ function vAccueil(){
     for(const l of lignes(t)){ const s=sensLigne(l); if(!s||!txScope(l.cat)) continue; if(s==='dep'){ dep+=l.montant; const k=maitreDe(l.cat)||'?'; parCat[k]=(parCat[k]||0)+l.montant; } else rev+=l.montant; } }
   dep=r2(dep); rev=r2(rev);
   const top=Object.entries(parCat).filter(x=>x[1]<-0.005).sort((a,b)=>a[1]-b[1]).slice(0,6), max=top.length?-top[0][1]:1;
-  h+='<section class="card" aria-labelledby="t-mois"><div class="st"><h2 id="t-mois" style="text-transform:capitalize">'+esc(mLong(m))+'</h2></div><div style="margin-top:10px">'+seg('scope',ui.scope,[['prive','Privé'],['pro','Pro'],['tout','Tout']],'Dépenses privées, pro ou toutes')+'</div><div class="kpis"><div><span class="cap">Dépenses</span><div class="v neg">'+fmt(dep)+'</div></div><div><span class="cap">Revenus</span><div class="v pos">'+fmt(rev,true)+'</div></div><div><span class="cap">Net</span><div class="v">'+fmt(r2(dep+rev),true)+'</div></div></div>';
+  h+='<section class="card" aria-labelledby="t-mois"><div class="st"><h2 id="t-mois" style="text-transform:capitalize">'+esc(mLong(m))+'</h2></div>'+(aPro()?'<div style="margin-top:10px">'+seg('scope',ui.scope,[['prive','Privé'],['pro','Pro'],['tout','Tout']],'Dépenses privées, pro ou toutes')+'</div>':'')+'<div class="kpis"><div><span class="cap">Dépenses</span><div class="v neg">'+fmt(dep)+'</div></div><div><span class="cap">Revenus</span><div class="v pos">'+fmt(rev,true)+'</div></div><div><span class="cap">Net</span><div class="v">'+fmt(r2(dep+rev),true)+'</div></div></div>';
   h+=top.length?'<div class="bars">'+top.map(([k,v])=>'<div class="bar"><span class="dot" style="background:'+couleur(k)+'">'+svg(icCat(k),15,'#fff',2.2)+'</span><span>'+esc(S.cats[k]?S.cats[k].nom:k)+'</span><span class="num">'+fmt(v)+'</span><div class="track"><div class="fill" style="width:'+Math.max(3,Math.round(-v/max*100))+'%;background:'+couleur(k)+'"></div></div></div>').join('')+'</div>':'<p class="empty">Aucune dépense ce mois-ci.</p>';
   h+='</section>';
   h+=carteBudgets();
@@ -669,21 +676,22 @@ function pointSemaine(){
   const nC=aClasser().length, nO=orphelines().length;
   const esp=comptesTri().find(c=>typeDe(c)==='especes'), espOk=!esp||S.regl.especesVu===L;
   const E=[];
-  E.push([yuhOk,'Importer le relevé Yuh',yuhOk?'Fait, jusqu’au '+dCourte(dernier('yuh'))+'.':(dernier('yuh')?'Le dernier s’arrête au '+dCourte(dernier('yuh'))+'.':''),yuhOk?'':'<button class="btn sm" data-act="importyuh" style="width:auto">Importer</button>']);
+  const rel=releves();
+  if(S.comptes.yuh) E.push([yuhOk,'Importer le relevé Yuh',yuhOk?'Fait, jusqu’au '+dCourte(dernier('yuh'))+'.':(dernier('yuh')?'Le dernier s’arrête au '+dCourte(dernier('yuh'))+'.':''),yuhOk?'':'<button class="btn sm" data-act="importyuh" style="width:auto">Importer</button>']);
   if(basRetard) E.push([false,'Importer aussi la BAS',db?'Dernier relevé il y a '+jours(t,db)+' jours (une fois par mois suffit).':'Pas encore importée.','<button class="btn ghost sm" data-act="importyuh" style="width:auto">Importer</button>']);
-  E.push([!nC,'Classer les opérations',nC?nC+' opération'+(nC>1?'s':'')+' à classer.':'Tout est classé.',nC?'<button class="btn ghost sm" data-tab="rappro" style="width:auto">Classer</button>':'']);
-  E.push([!nO,'Vérifier les saisies',nO?nO+' saisie'+(nO>1?'s':'')+' pas retrouvée'+(nO>1?'s':'')+' dans le relevé.':'Toutes retrouvées dans les relevés.',nO?'<button class="btn ghost sm" data-tab="rappro" style="width:auto">Vérifier</button>':'']);
+  if(rel) E.push([!nC,'Classer les opérations',nC?nC+' opération'+(nC>1?'s':'')+' à classer.':'Tout est classé.',nC?'<button class="btn ghost sm" data-tab="rappro" style="width:auto">Classer</button>':'']);
+  if(rel) E.push([!nO,'Vérifier les saisies',nO?nO+' saisie'+(nO>1?'s':'')+' pas retrouvée'+(nO>1?'s':'')+' dans le relevé.':'Toutes retrouvées dans les relevés.',nO?'<button class="btn ghost sm" data-tab="rappro" style="width:auto">Vérifier</button>':'']);
   const gd=gdtCfg(); if(gd.me) E.push([!gd.aVoir,'Vérifier GDT',gd.aVoir?gd.aVoir+' élément'+(gd.aVoir>1?'s':'')+' GDT à vérifier.':'GDT colle avec tes relevés.',gd.aVoir?'<button class="btn ghost sm" data-act="gdtsync" style="width:auto">Vérifier</button>':'']);
   if(esp) E.push([espOk,'Compter tes espèces',espOk?'C’est vérifié : '+fmt(solde(esp))+'.':'Banque dit '+fmt(solde(esp))+'. Tape ce que tu as vraiment, ou valide tel quel.',espOk?'':'<div class="vrow"><input class="input num" id="p-esp" inputmode="decimal" placeholder="'+esc(String(solde(esp)))+'" aria-label="Espèces que tu as vraiment"><button class="btn ghost sm" data-act="espok" style="width:auto">Valider</button></div>']);
   const fait=E.filter(e=>e[0]).length;
-  let h='<section class="card rappel" aria-labelledby="t-pt"><div class="st"><h2 id="t-pt">Point de la semaine</h2><span class="note">'+fait+' / '+E.length+'</span></div><ol class="etapes">'
-    +E.map(([ok,titre,txt,act],i)=>'<li class="etape'+(ok?' ok':'')+'"><span class="no" aria-hidden="true">'+(ok?svg(P.check,15,'#fff',3):i+1)+'</span><span class="tx"><b>'+esc(titre)+'</b>'+(ok?'<span class="sr"> (fait)</span>':'')+(txt?'<span class="note">'+esc(txt)+'</span>':'')+(act&&act.startsWith('<div')?act:'')+'</span>'+(act&&!act.startsWith('<div')?'<span class="act">'+act+'</span>':'')+'</li>').join('')+'</ol>';
+  let h='<section class="card rappel" aria-labelledby="t-pt"><div class="st"><h2 id="t-pt">Point de la semaine</h2>'+(E.length?'<span class="note">'+fait+' / '+E.length+'</span>':'')+'</div>'+(E.length?'<ol class="etapes">':'')
+    +E.map(([ok,titre,txt,act],i)=>'<li class="etape'+(ok?' ok':'')+'"><span class="no" aria-hidden="true">'+(ok?svg(P.check,15,'#fff',3):i+1)+'</span><span class="tx"><b>'+esc(titre)+'</b>'+(ok?'<span class="sr"> (fait)</span>':'')+(txt?'<span class="note">'+esc(txt)+'</span>':'')+(act&&act.startsWith('<div')?act:'')+'</span>'+(act&&!act.startsWith('<div')?'<span class="act">'+act+'</span>':'')+'</li>').join('')+(E.length?'</ol>':'');
   /* la semaine passée */
   const W=depSemaine(a,z), p0=comptesTri().reduce((d,c)=>c.date_initiale&&c.date_initiale<d?c.date_initiale:d,t); let tot=0, nb=0;
   for(let k=2;k<=13;k++){ const wa=plus(L,-7*k); if(wa<p0) break; tot+=depSemaine(wa,plus(wa,6)).s; nb++; }
   const moy=nb>=4?r2(tot/nb):null, top=Object.entries(W.parCat).filter(x=>x[1]>0.005).sort((x,y)=>y[1]-x[1]).slice(0,3);
-  h+='<div class="sem"><span class="cap">Semaine du '+esc(dJM(a))+' au '+esc(dJM(z))+' (privé)</span><p class="sem-v"><b>'+fmt(W.s)+'</b> dépensés'+(moy!=null?' · ta moyenne : '+fmt0(moy)+' par semaine'+(W.s>moy*1.25?' <span class="vite">(plus que d’habitude)</span>':W.s<moy*0.8?' <span class="bon">(moins que d’habitude)</span>':''):'')+'</p>'
-    +(top.length?'<p class="note">'+top.map(([k,v])=>esc(S.cats[k]?S.cats[k].nom:k)+' '+fmt0(v)).join(' · ')+'</p>':'')+(yuhOk?'':'<p class="note">Complet une fois le relevé Yuh importé.</p>')+'</div>';
+  h+='<div class="sem"><span class="cap">Semaine du '+esc(dJM(a))+' au '+esc(dJM(z))+' '+(aPro()?'(privé)':'')+'</span><p class="sem-v"><b>'+fmt(W.s)+'</b> dépensés'+(moy!=null?' · ta moyenne : '+fmt0(moy)+' par semaine'+(W.s>moy*1.25?' <span class="vite">(plus que d’habitude)</span>':W.s<moy*0.8?' <span class="bon">(moins que d’habitude)</span>':''):'')+'</p>'
+    +(top.length?'<p class="note">'+top.map(([k,v])=>esc(S.cats[k]?S.cats[k].nom:k)+' '+fmt0(v)).join(' · ')+'</p>':'')+(yuhOk||!S.comptes.yuh?'':'<p class="note">Complet une fois le relevé Yuh importé.</p>')+'</div>';
   const B=Object.values(S.budgets).filter(b=>!b.archive).map(etatBudget);
   if(B.length){ const dep=B.filter(e=>e.part>1).length, vite=B.filter(e=>e.part<=1&&e.rythme!=null&&e.part>e.rythme*1.1&&e.part>0.2).length, ok=B.length-dep-vite;
     h+='<p class="note" style="margin-top:6px">Budgets : '+[ok?ok+' dans le rythme':'',vite?'<span class="vite">'+vite+' un peu vite</span>':'',dep?'<span class="retard">'+dep+' dépassé'+(dep>1?'s':'')+'</span>':''].filter(Boolean).join(', ')+'.</p>'; }
@@ -978,19 +986,72 @@ function appliquerClassement(){
 
 function vReglages(){
   let h='<section class="card"><h2>Compte</h2><p class="note" style="margin-top:6px">Connecté : <b>'+esc(EMAIL)+'</b></p><p class="note">'+esc(document.getElementById('sync').title)+(dirty.size?' ('+dirty.size+' en attente)':'')+'</p><div class="pills" style="margin-top:12px"><button class="btn ghost sm" data-act="synchro">Synchroniser maintenant</button><button class="btn warn sm" data-act="logout">Se déconnecter</button></div></section>';
-  if(!comptesTous().length) h+='<section class="card"><h2>Données de départ</h2><p class="note" style="margin-top:6px">Charge le fichier <b>cash_depart.json</b> (ta remise en ordre 2026). Le recharger ne crée pas de doublons et ne touche pas à ce que tu as déjà modifié.</p><p style="margin:12px 0 0"><button class="btn sm" data-act="charger">Choisir le fichier…</button></p><p class="note" id="r-import"></p></section>';
+  if(!comptesTous().length) h+='<section class="card"><h2>Comptes</h2><p class="note" style="margin-top:6px">Pas encore de compte.</p><p style="margin:12px 0 0"><button class="btn sm" data-act="commencer" style="width:auto">Créer un compte</button></p></section>';
+  if(!comptesTous().length) h+='<section class="card"><h2>Données de départ (option)</h2><p class="note" style="margin-top:6px">Si tu as un fichier de départ (<b>cash_depart.json</b>, une remise en ordre préparée avec Claude), charge-le ici. Le recharger ne crée pas de doublons et ne touche pas à ce que tu as déjà modifié.</p><p style="margin:12px 0 0"><button class="btn sm" data-act="charger">Choisir le fichier…</button></p><p class="note" id="r-import"></p></section>';
   const cs=comptesTous();
-  if(cs.length) h+=carteGdt();
+  if(cs.length&&aGdt()) h+=carteGdt();
   if(cs.length) h+='<section class="card"><h2>Comptes</h2><p class="note" style="margin-top:6px">Un compte masqué garde son historique, mais disparaît de l’accueil et de la saisie.</p>'+cs.map(c=>{ const dev=c.devise&&c.devise!=='CHF', g=groupeDe(c);
       return '<div class="cpt'+(c.archive?' off':'')+'"><div class="cpt-l"><input class="input" data-nomc="'+esc(c.id)+'" value="'+esc(c.nom)+'" aria-label="Nom du compte"><select class="sel" data-groupe="'+esc(c.id)+'" aria-label="Groupe de '+esc(c.nom)+'">'+[['prive','Privé'],['pro','Pro'],['invest','Investissement']].map(([k,n])=>'<option value="'+k+'"'+(g===k?' selected':'')+'>'+n+'</option>').join('')+'</select></div>'
         +'<div class="cpt-r"><span class="note">'+(g==='invest'?'Valeur actuelle':'Solde au départ ('+esc((c.date_initiale||'').split('-').reverse().join('.'))+')')+'</span>'
         +(g==='invest'?'<input class="input num" inputmode="decimal" data-valeur="'+esc(c.id)+'" value="'+esc(solde(c)==null?'':solde(c))+'" aria-label="Valeur actuelle de '+esc(c.nom)+'">':'<input class="input num" inputmode="decimal" data-solde="'+esc(c.id)+'" value="'+esc(c.solde_initial==null?'':c.solde_initial)+'" aria-label="Solde au départ de '+esc(c.nom)+'">')
-        +'<span class="note">Aujourd’hui : <b>'+fmt(solde(c))+(dev?' '+esc(c.devise):'')+'</b></span><label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-archive="'+esc(c.id)+'"'+(c.archive?' checked':'')+'> Masqué</label></div></div>'; }).join('')+'</section>';
+        +'<span class="note">Aujourd’hui : <b>'+fmt(solde(c))+(dev?' '+esc(c.devise):'')+'</b></span><label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" data-archive="'+esc(c.id)+'"'+(c.archive?' checked':'')+'> Masqué</label><button class="pill" data-ecpt="'+esc(c.id)+'" style="height:32px">Modifier</button></div></div>'; }).join('')+'<p style="margin:12px 0 0"><button class="btn ghost sm" data-act="ncompte" style="width:auto">+ Nouveau compte</button></p></section>';
   h+='<section class="card"><h2>Organisation</h2><p class="note" style="margin-top:6px">Renommer, ajouter, fusionner ou masquer.</p><div class="pills" style="margin-top:12px"><button class="btn ghost sm" data-tab="cats" style="width:auto">Catégories</button><button class="btn ghost sm" data-tab="tags" style="width:auto">Étiquettes</button></div></section>';
   h+='<section class="card"><h2>Export</h2><p class="note" style="margin-top:6px">Pour une analyse détaillée par une IA, ou dans un tableur : tu choisis la période, les comptes et ce qu’il faut inclure.</p><p style="margin:12px 0 0"><button class="btn sm" data-act="exporter" style="width:auto">Préparer un export</button></p></section>';
   h+='<section class="card"><h2>Sauvegarde</h2><p class="note" style="margin-top:6px">'+Object.keys(S.tx).length+' opérations, '+Object.keys(S.cats).length+' catégories, '+Object.keys(S.tags).length+' étiquettes.</p><p style="margin:12px 0 0"><button class="btn ghost sm" data-act="export">Télécharger une sauvegarde complète</button></p></section>';
   return h;
 }
+
+/* =============================== Compte neuf, comptes à la main (29.11) =============================== */
+/* Banque vide : « Commencer » sème les catégories de base (sans Pro) puis ouvre la fiche d'un compte. Le fichier de départ reste une option. */
+function vVide(){
+  return '<section class="card"><h2>Bienvenue</h2><p class="note" style="margin-top:6px">Pour commencer, crée ton premier compte : ton compte courant, ton épargne ou ton porte-monnaie. Tu pourras en ajouter d’autres ensuite, puis noter tes dépenses avec le bouton +.</p>'
+    +'<p style="margin:14px 0 0"><button class="btn" data-act="commencer">'+svg(P.check,20)+'Commencer</button></p>'
+    +'<p class="note" style="margin-top:16px">Tu as déjà un fichier de départ (<b>cash_depart.json</b>) ?</p><p style="margin:8px 0 0"><button class="btn ghost sm" data-act="charger" style="width:auto">Charger le fichier</button></p><p class="note" id="r-import"></p></section>';
+}
+function semerBase(){ if(!Object.keys(S.cats).length){ semerCategories(ARBRE_BASE); save(); } }
+const TYPES_C=[['courant','Compte courant'],['epargne','Épargne'],['especes','Espèces'],['placements','Placements']];
+let ecpt=null;
+function ouvrirCompte(id){ const c=id&&S.comptes[id]; sheetErr='';
+  ecpt=c?{id:c.id,nom:c.nom,type:typeDe(c)||'courant',devise:c.devise||'CHF',solde:c.type==='placements'&&c.devise&&c.devise!=='CHF'?(c.valeur==null?'':String(c.valeur)):(c.solde_initial==null?'':String(c.solde_initial)),date:c.date_initiale||today(),archive:!!c.archive}
+    :{id:null,nom:'',type:comptesTous().length?'epargne':'courant',devise:'CHF',solde:'',date:today(),archive:false};
+  vCompteEdit(); }
+function lireCompte(){ const g=id=>document.getElementById(id); if(!ecpt||!g('k-nom')) return;
+  ecpt.nom=g('k-nom').value; ecpt.type=g('k-type').value; ecpt.devise=(g('k-dev').value||'CHF').trim().toUpperCase(); ecpt.solde=g('k-solde').value; ecpt.date=g('k-date').value||today(); if(g('k-arch')) ecpt.archive=g('k-arch').checked; }
+function vCompteEdit(){
+  const e=ecpt, C=e.id?S.comptes[e.id]:null, n=C?Object.values(S.tx).filter(t=>t.compte===C.id||t.autre===C.id).length:0;
+  const types=TYPES_C.some(([k])=>k===e.type)?TYPES_C:TYPES_C.concat([[e.type,TYPES[e.type]||e.type]]);
+  const enDevise=e.type==='placements'&&e.devise!=='CHF';
+  let h='<div class="sh"><button class="ibtn" data-act="fermer" aria-label="Fermer">'+svg(P.x,24)+'</button><h2 id="sh-titre">Compte</h2>'+okBtn('cptsave')+'</div>';
+  h+='<div class="field"><label class="lbl" for="k-nom">Nom</label><input class="input" id="k-nom" value="'+esc(e.nom)+'" placeholder="Ex. Compte courant, Épargne, Porte-monnaie" autocomplete="off"></div>';
+  h+='<div class="field"><label class="lbl" for="k-type">Type</label><select class="sel" id="k-type">'+types.map(([k,nm])=>'<option value="'+esc(k)+'"'+(e.type===k?' selected':'')+'>'+esc(nm)+'</option>').join('')+'</select></div>';
+  h+='<div class="field"><label class="lbl" for="k-dev">Devise</label><input class="input" id="k-dev" value="'+esc(e.devise)+'" list="k-devs" maxlength="4" autocapitalize="characters" style="max-width:120px"><datalist id="k-devs"><option value="CHF"><option value="EUR"><option value="USD"><option value="GBP"></datalist></div>';
+  h+='<div class="field"><label class="lbl" for="k-solde">'+(enDevise?'Valeur':'Solde de départ')+'</label><input class="input num" id="k-solde" inputmode="decimal" value="'+esc(e.solde)+'" placeholder="0.00"></div>';
+  h+='<div class="field"><label class="lbl" for="k-date">'+(enDevise?'Valeur au':'Solde au')+'</label><input class="input" id="k-date" type="date" value="'+esc(e.date)+'"><p class="note">Ce que le compte contenait ce jour-là'+(enDevise?'.':', avant les opérations de ce jour. Les opérations notées ensuite s’y ajoutent.')+'</p></div>';
+  if(C) h+='<label class="note chk"><input type="checkbox" id="k-arch"'+(e.archive?' checked':'')+'> Masqué (garde son historique, mais disparaît de l’accueil et de la saisie)</label>';
+  if(sheetErr) h+='<p class="err" role="alert">'+esc(sheetErr)+'</p>';
+  if(C&&!n) h+='<button class="btn warn" data-act="cptsuppr" style="margin-top:12px">Supprimer (aucune opération)</button>';
+  ouvrir(h); setTimeout(()=>{ const x=document.getElementById('k-nom'); if(x&&!e.nom) x.focus(); },60);
+}
+function enregistrerCompte(){
+  lireCompte(); const e=ecpt, nom=(e.nom||'').trim(), v=e.solde===''?0:num(e.solde);
+  if(!nom){ sheetErr='Donne-lui un nom.'; vCompteEdit(); return; }
+  if(v==null){ sheetErr='Le solde n’est pas un nombre.'; vCompteEdit(); return; }
+  if(!/^[A-Z]{3,4}$/.test(e.devise)){ sheetErr='La devise s’écrit en 3 lettres (CHF, EUR…).'; vCompteEdit(); return; }
+  semerBase();
+  const enDevise=e.type==='placements'&&e.devise!=='CHF';
+  let c=e.id&&S.comptes[e.id];
+  if(!c){ const id='c'+uid(), ordre=Math.max(-1,...Object.values(S.comptes).map(x=>x.ordre||0))+1;
+    c=S.comptes[id]={id,nom,type:e.type,pro:false,devise:e.devise,solde_initial:0,date_initiale:e.date,ordre,cree:new Date().toISOString()};
+    if(!S.regl.dernierCompte&&e.type!=='placements') S.regl.dernierCompte=id; }
+  c.nom=nom; c.type=e.type; c.devise=e.devise; c.date_initiale=e.date;
+  if(enDevise){ c.valeur=r2(v); c.valeur_le=e.date; c.solde_initial=c.solde_initial||0; } else c.solde_initial=r2(v);
+  if(e.id) c.archive=!!e.archive;
+  save(); fermer(); render();
+}
+function supprimerCompte(){ const c=ecpt&&S.comptes[ecpt.id]; if(!c) return;
+  if(Object.values(S.tx).some(t=>t.compte===c.id||t.autre===c.id)){ sheetErr='Ce compte a des opérations : masque-le plutôt.'; vCompteEdit(); return; }
+  if(!confirm('Supprimer le compte « '+c.nom+' » ?')) return;
+  delete S.comptes[c.id]; if(S.regl.dernierCompte===c.id) delete S.regl.dernierCompte; save(); fermer(); render(); }
 
 /* =============================== Saisie =============================== */
 let draft=null, sheetErr='';
@@ -998,7 +1059,7 @@ function okBtn(act){ return '<button class="okb" data-act="'+act+'">'+svg(P.chec
 function ouvrir(html){ const sc=$sheet.scrollTop; $sheet.innerHTML=html; $scrim.hidden=false; document.body.style.overflow='hidden'; $sheet.scrollTop=sc; }
 function fermer(){ cl=null;
  if(draft&&draft.newId&&!S.tx[draft.newId]&&draft.docs&&draft.docs.length){ draft.docs.forEach(supprimerDoc); save(); }
-  $scrim.hidden=true; $sheet.innerHTML=''; draft=null; imp=null; dd=null; ec=null; et=null; eb=null; ex=null; er=null; document.body.style.overflow=''; }
+  $scrim.hidden=true; $sheet.innerHTML=''; draft=null; imp=null; dd=null; ec=null; ecpt=null; et=null; eb=null; ex=null; er=null; document.body.style.overflow=''; }
 function dernierCompte(){ return (S.regl.dernierCompte&&S.comptes[S.regl.dernierCompte])?S.regl.dernierCompte:(comptesTri()[0]||{}).id; }
 function nouvelleSaisie(){
   if(!comptesTri().length){ ouvrir('<div class="sh"><button class="ibtn" data-act="fermer" aria-label="Fermer">'+svg(P.x,24)+'</button><h2 id="sh-titre">Saisie</h2></div><p class="note">Commence par charger tes données de départ (Réglages) : c’est là que tes comptes sont créés.</p>'); return; }
@@ -1057,7 +1118,7 @@ function vSaisie(){
   if(d.mine&&d.mine.mandat) h+='<p class="note">⛏️ Mandat : '+esc(d.mine.mandat)+' (la Mine la rattache)</p>';
   if(sheetErr) h+='<p class="err" role="alert">'+esc(sheetErr)+'</p>';
   if(d.id&&!fixe) h+='<button class="btn warn" data-act="supprimer">Supprimer cette opération</button>';
-  if(!d.id) h+='<p class="note" style="text-align:center">Elle sera reliée à sa ligne au prochain import du relevé (Yuh ou BAS).</p>';
+  if(!d.id&&S.comptes[d.compte]&&srcDe(S.comptes[d.compte])) h+='<p class="note" style="text-align:center">Elle sera reliée à sa ligne au prochain import du relevé (Yuh ou BAS).</p>';
   ouvrir(h); remplirVignettes();
 }
 /* étiquettes de la saisie : les 6 plus utilisées ces derniers temps (+ celles déjà choisies ou en cours), le reste replié */
@@ -1624,7 +1685,7 @@ function vStats(){
   TIPS={}; const D=statsCalc(), W=chartW(), an=today().slice(0,4), plusAns=D.mois.length&&D.mois[0].slice(0,4)!==D.mois[D.mois.length-1].slice(0,4), sens=ui.sSens||'dep';
   let h='<div class="filt">'+seg('sper',ui.sPer,[['annee','Année'],['12m','12 mois'],['tout','Tout']],'Période');
   if(ui.sPer==='annee') h+='<div class="pnav"><button class="rond" data-an="-1" aria-label="Année précédente">'+svg(P.chevL,18)+'</button><b>'+esc(ui.sAn)+'</b><button class="rond" data-an="1" aria-label="Année suivante"'+(ui.sAn>=an?' disabled':'')+'>'+svg(P.chevR,18)+'</button></div>';
-  h+='</div>'+seg('scope',ui.scope,[['prive','Privé'],['pro','Pro'],['tout','Tout']],'Privé, pro ou tout');
+  h+='</div>'+(aPro()?seg('scope',ui.scope,[['prive','Privé'],['pro','Pro'],['tout','Tout']],'Privé, pro ou tout'):'');
   let dep=0, rev=0; D.mois.forEach(m=>{ dep+=D.parMois[m].dep; rev+=D.parMois[m].rev; });
   const net=r2(rev-dep);
   h+='<div class="kpis" style="margin:0"><div><span class="cap">Dépenses</span><div class="v">'+fmt(r2(dep))+'</div><span class="note">≈ '+fmt0(dep/D.nbm)+' / mois</span></div><div><span class="cap">Revenus</span><div class="v">'+fmt(r2(rev))+'</div><span class="note">≈ '+fmt0(rev/D.nbm)+' / mois</span></div><div><span class="cap">'+(net>=0?'Mis de côté':'Manque')+'</span><div class="v '+(net>=0?'pos':'neg')+'">'+fmt(net,true)+'</div></div></div>';
@@ -1767,7 +1828,7 @@ function vDette(){
     const C=candidatsPaiement(D);
     h+='<section class="card"><p style="margin:0"><b>'+esc(D.personne)+'</b> · '+esc(D.objet||'')+'</p><p class="note">'+(D.sens==='je_dois'?'Tu dois ':'On te doit ')+'<b>'+fmt(D.montant)+' CHF</b>'+(D.date?' depuis le '+esc(dDate(D.date)):'')+'.</p></section>';
     h+=C.length?'<section class="card"><h2>Choisis le paiement</h2><p class="note" style="margin-top:4px">'+(D.sens==='je_dois'?'Les sorties':'Les entrées')+' qui collent le mieux. L’opération prend la catégorie de la dette si elle n’en a pas.</p><ul class="ops" style="margin-top:6px">'+C.map(({t,groupe})=>'<li><button class="op" data-payeavec="'+esc(t.id)+'"'+(groupe?' data-groupe="1"':'')+'><span class="ic vide">'+svg(t.montant>0?P.down:P.card,22)+'</span><span class="mid"><span class="ti">'+esc(t.tiers||catNom(t.cat))+'</span><span class="sub">'+esc(dDate(t.date))+' · '+esc(S.comptes[t.compte]?S.comptes[t.compte].nom:'')+(t.cat?' · '+esc(catNom(t.cat)):'')+(groupe?' · règle toutes ses dettes':'')+(Math.abs(Math.abs(t.montant)-D.montant)>=0.005&&!groupe&&Math.abs(t.montant)<D.montant?' · paiement partiel':'')+'</span></span><span class="end"><span class="mt '+(t.montant<0?'neg':'pos')+'">'+fmt(t.montant,true)+'</span></span></button></li>').join('')+'</ul></section>'
-      :'<p class="note" style="text-align:center">Aucune opération ne colle encore. Si le paiement arrive par Yuh, il sera proposé au prochain import.</p>';
+      :'<p class="note" style="text-align:center">Aucune opération ne colle encore.'+(releves()?' Si le paiement arrive par Yuh, il sera proposé au prochain import.':' Note le paiement, puis reviens ici.')+'</p>';
     h+='<button class="btn ghost" data-act="payesans">Payée sans opération (espèces, compensé…)</button><button class="btn ghost" data-act="paieretour">Retour</button>';
     return ouvrir(h);
   }
@@ -2175,7 +2236,7 @@ function vRecurEdit(){
   const x=er;
   let h='<div class="sh"><button class="ibtn" data-act="fermer" aria-label="Fermer">'+svg(P.x,24)+'</button><h2 id="sh-titre">Récurrent</h2>'+okBtn('recursave')+'</div>';
   h+='<p class="note">Pour un paiement régulier que l’historique ne montre pas encore, par exemple une prime annuelle. Il apparaît dans « À venir » ; rien n’est créé dans tes comptes.</p>';
-  h+='<div class="field"><label class="lbl" for="r-nom">Nom</label><input class="input" id="r-nom" value="'+esc(x.nom)+'" placeholder="Taxe annuelle carte BAS, Infomaniak…"></div>';
+  h+='<div class="field"><label class="lbl" for="r-nom">Nom</label><input class="input" id="r-nom" value="'+esc(x.nom)+'" placeholder="Ex. Loyer, abonnement téléphone"></div>';
   h+=seg('rsens',x.sens,[['sortie','Sortie'],['entree','Rentrée']],'Sens');
   h+='<div class="field"><label class="lbl" for="r-montant">Montant (CHF)</label><input class="input num" id="r-montant" inputmode="decimal" value="'+esc(x.montant)+'"></div>';
   h+='<div class="field"><label class="lbl" for="r-compte">Compte</label><select class="sel" id="r-compte">'+comptesTri().filter(c=>!(c.devise&&c.devise!=='CHF')).map(c=>'<option value="'+esc(c.id)+'"'+(x.compte===c.id?' selected':'')+'>'+esc(c.nom)+'</option>').join('')+'</select></div>';
@@ -2239,6 +2300,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.voirrec){ const x=recurrents().find(y=>y.k===b.dataset.voirrec); if(x){ Object.assign(ui,{tab:'ops',fCompte:x.compte,fCat:'',fTag:'',q:x.vir?'':x.nom,periode:'tout',limite:150}); window.scrollTo(0,0); render(); } return; }
   if(b.dataset.erecur){ const c=(S.regl.recurrents||{})[b.dataset.erecur]; if(c){ er=Object.assign({},c,{sens:c.montant<0?'sortie':'entree',montant:String(Math.abs(c.montant))}); sheetErr=''; vRecurEdit(); } return; }
   if(er&&(b.dataset.rsens||b.dataset.rryt)){ lireRecur(); if(b.dataset.rsens) er.sens=b.dataset.rsens; if(b.dataset.rryt) er.rythme=b.dataset.rryt; vRecurEdit(); return; }
+  if(b.dataset.ecpt){ ouvrirCompte(b.dataset.ecpt); return; }
   if(b.dataset.dette){ ouvrirDette(b.dataset.dette); return; }
   if(b.dataset.payer){ ouvrirDette(b.dataset.payer,true); return; }
   if(b.dataset.dsens&&dd){ lireDette(); dd.sens=b.dataset.dsens; vDette(); return; }
@@ -2257,7 +2319,10 @@ document.addEventListener('click',e=>{
     if(b.dataset.partX!=null){ lireChamps(); draft.parts.splice(+b.dataset.partX,1); if(!draft.parts.length) draft.parts=null; vSaisie(); return; }
   }
   const a=b.dataset.act; if(!a) return;
-  if(a==='saisie') nouvelleSaisie();
+  if(a==='saisie'){ if(!comptesTri().length){ semerBase(); ouvrirCompte(); sheetErr='Crée d’abord un compte : tes dépenses s’y notent.'; vCompteEdit(); } else nouvelleSaisie(); }
+  else if(a==='commencer'||a==='ncompte'){ semerBase(); ouvrirCompte(); }
+  else if(a==='cptsave') enregistrerCompte();
+  else if(a==='cptsuppr') supprimerCompte();
   else if(a==='fermer') fermer();
   else if(a==='enregistrer') enregistrer();
   else if(a==='supprimer') supprimer();
@@ -2330,6 +2395,7 @@ document.addEventListener('click',e=>{
   else if(a==='logout'){ if(!confirm('Te déconnecter ?'+(dirty.size?' '+dirty.size+' changement(s) ne sont pas encore envoyés.':''))) return; try{ localStorage.removeItem(CK()); }catch(err){} UID=null; sb.auth.signOut().finally(()=>location.reload()); }
 });
 document.addEventListener('change',e=>{
+  if(ecpt&&(e.target.id==='k-type'||e.target.id==='k-dev')){ lireCompte(); vCompteEdit(); return; }
   const t=e.target;
   if(t.dataset&&t.dataset.tp&&tp){ tp[t.dataset.tp]=t.value; return; }
   if(t.id==='f-periode'){ ui.periode=t.value; ui.limite=150; render(); }
@@ -2397,7 +2463,7 @@ async function enter(user){
   if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; }
   S=fromRows(prev); booted=true; render(); setSync();
   try{ if(window.Projets&&sb){ PB=Projets.base(sb,UID); PB.tirer(); } }catch(e){ PB=null; }
-  await pull(!c); if(!Object.keys(S.cats).length){ semerCategories(); save(); render(); }
+  await pull(!c);  /* plus de catégories semées d'office (29.11) : un compte neuf passe par « Commencer » (catégories de base, sans Pro) */
   { const v=versLocus('banque'); if(v&&v.act==='saisie'){ const f=document.querySelector('.fab'); if(f) f.click(); } }
   push(); setTimeout(envoyerDocs,2500);
   try{ if(/[?&]dans=accueil/.test(location.search)&&window.parent!==window) parent.postMessage({locus:1,etat:'charge'},location.origin); }catch(e){} /* prête pour les fenêtres rapides de l'accueil */
