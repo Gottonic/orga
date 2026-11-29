@@ -112,7 +112,9 @@ a.carre:active,.carte a:active{filter:brightness(.95)}
 .login h2{margin:0;font:700 24px/1.1 var(--f-display);letter-spacing:-.02em}
 .login input{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:0 14px}
 .login button{height:46px;border:0;border-radius:var(--pill);background:var(--accent);color:var(--on-acc);font-weight:600;cursor:pointer}
-.login .err{color:#F2B8B5}
+.login button.lien-oubli{height:auto;background:none;color:var(--on-page-2);font-weight:500;text-decoration:underline;padding:4px;align-self:center}
+.login input[readonly]{opacity:.75}
+.login .err{color:color-mix(in srgb,var(--bad) 70%,var(--on-page))}
 /* plein écran : recherche et routine du lundi */
 .plein{position:fixed;inset:0;z-index:60;background:var(--page);color:var(--on-page);display:flex;flex-direction:column;overflow:hidden}
 .plein header{background:var(--head);color:var(--on-head);flex:none;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top,0px)) 10px 0;min-height:56px}
@@ -824,10 +826,24 @@ addEventListener('message',e=>{ const d=e.data; if(e.origin!==location.origin||!
   if(d.etat==='fermer') fermerDans(); });
 
 /* =============================== Connexion (une seule, pour toutes les apps) =============================== */
-function vLogin(msg){ $main.innerHTML=`<form class="login" id="f-login"><h2>Bienvenue dans Locus</h2><p class="note">Connecte-toi une fois : toutes les apps s'ouvriront avec ce compte.</p><input type="email" id="l-mail" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required><input type="password" id="l-pass" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required><button type="submit">Se connecter</button>${msg?`<p class="err">${esc(msg)}</p>`:''}</form>`;
+function vLogin(msg,mail){ $main.innerHTML=`<form class="login" id="f-login"><h2>Bienvenue dans Locus</h2><p class="note">Connecte-toi une fois : toutes les apps s'ouvriront avec ce compte.</p><input type="email" id="l-mail" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required value="${esc(mail||'')}"><input type="password" id="l-pass" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required><button type="submit">Se connecter</button><button type="button" class="lien-oubli" id="l-oubli">Mot de passe oublié ?</button>${msg?`<p class="err">${esc(msg)}</p>`:''}</form>`;
+  /* mot de passe oublié (29.11) : Supabase envoie un lien qui revient ici (« type=recovery ») ; on choisit alors un nouveau mot de passe */
+  document.getElementById('l-oubli').addEventListener('click',async()=>{ const m=document.getElementById('l-mail').value.trim(); if(!m){ vLogin('Écris d’abord ton adresse e-mail, puis touche « Mot de passe oublié ? ».'); return; }
+    try{ const {error}=await sb.auth.resetPasswordForEmail(m,{redirectTo:location.origin+location.pathname}); if(error) throw error; vLogin('Si ce compte existe, un e-mail vient de partir. Ouvre son lien, puis choisis ton nouveau mot de passe.',m); }
+    catch(err){ vLogin('Envoi impossible : '+((err&&err.message)||err),m); } });
   document.getElementById('f-login').addEventListener('submit',async ev=>{ ev.preventDefault(); ev.stopPropagation();
     try{ const {data,error}=await sb.auth.signInWithPassword({email:document.getElementById('l-mail').value.trim(),password:document.getElementById('l-pass').value}); if(error) throw error; await entrer(data.user); }
     catch(err){ vLogin(/invalid/i.test((err&&err.message)||'')?'E-mail ou mot de passe incorrect.':'Connexion impossible : '+((err&&err.message)||err)); } }); }
+/* Choisir son mot de passe (29.11) : en arrivant par le lien d'une invitation (Supabase › Authentication › Users › « Invite user »)
+   ou d'un « mot de passe oublié ». Le lien connecte déjà ; il reste à fixer le mot de passe, qui sert ensuite partout (et dans l'app installée). */
+function vMotDePasse(type,user){ const inv=type==='invite';
+  $main.innerHTML=`<form class="login" id="f-mdp"><h2>${inv?'Bienvenue dans Locus':'Nouveau mot de passe'}</h2><p class="note">${inv?'Choisis ton mot de passe. Avec ton adresse e-mail, il te servira à te connecter sur tous tes appareils.':'Choisis un nouveau mot de passe.'}</p>
+    <input type="email" value="${esc(user.email||'')}" autocomplete="username" readonly aria-label="Adresse e-mail"><input type="password" id="m-1" autocomplete="new-password" placeholder="Mot de passe (8 caractères au moins)" aria-label="Mot de passe" minlength="8" required><input type="password" id="m-2" autocomplete="new-password" placeholder="Le même, encore une fois" aria-label="Confirmer le mot de passe" required><button type="submit">Enregistrer</button><p class="note">Sur iPhone : ajoute ensuite Locus à l’écran d’accueil (Partager › Sur l’écran d’accueil) et connecte-toi une fois dans l’app avec ce mot de passe.</p><p class="err" id="m-err" hidden></p></form>`;
+  document.getElementById('f-mdp').addEventListener('submit',async ev=>{ ev.preventDefault(); const a=document.getElementById('m-1').value, b=document.getElementById('m-2').value, er=document.getElementById('m-err');
+    const dire=t=>{ er.textContent=t; er.hidden=false; };
+    if(a.length<8){ dire('8 caractères au moins.'); return; } if(a!==b){ dire('Les deux mots de passe ne sont pas pareils.'); return; }
+    try{ const {data,error}=await sb.auth.updateUser({password:a}); if(error) throw error; toast('Mot de passe enregistré'); await entrer((data&&data.user)||user); }
+    catch(err){ dire('Pas enregistré : '+((err&&err.message)||err)); } }); }
 /* Compte en style Neutre (27.11) : domaines « Pro » et « Perso » créés et épinglés au premier passage (une fois : profil.domaines0).
    Un domaine du même nom qui existe déjà est seulement épinglé. Seulement après une lecture réussie des projets (pas de doublon hors ligne). */
 async function domainesNeutre(lu){ const p=prof(); if(!lu||!p||p.style!=='neutre'||p.domaines0||!PB||!window.LocusProfil) return;
@@ -846,9 +862,12 @@ async function entrer(user){
   const d=new Date(); document.getElementById('date').textContent=JOURS[(d.getDay()+6)%7]+' '+pad(d.getDate())+'.'+pad(d.getMonth()+1)+' · S'+wkNum(wkKey(d));
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('sw.js'); }catch(e){} }
   if(!window.supabase||!window.supabase.createClient){ $main.innerHTML='<p class="note">Impossible de charger Locus. Recharge la page.</p>'; return; }
+  /* lien d'invitation ou de mot de passe oublié : lu avant que Supabase ne vide l'adresse (29.11) */
+  const H=new URLSearchParams(location.hash.slice(1)), LIEN=/^(invite|recovery)$/.test(H.get('type')||'')?H.get('type'):'', LIEN_ERR=H.get('error_description')||'';
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'orga-auth'}});
   let s=null; try{ s=(await sb.auth.getSession()).data.session; }catch(e){}
-  if(s&&s.user) await entrer(s.user); else vLogin();
+  if(s&&s.user&&LIEN) vMotDePasse(LIEN,s.user);
+  else if(s&&s.user) await entrer(s.user); else vLogin(LIEN_ERR?'Ce lien ne marche plus (déjà utilisé ou trop vieux). Demande-en un nouveau avec « Mot de passe oublié ? ».':'');
   addEventListener('online',()=>{ vider(); tirer().then(render); });
   document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='visible'){ Promise.all([tirer(),PB.tirer()]).then(()=>{ PROFIL=null; if($plein.hidden) render(); }); } });
   setInterval(()=>{ if(UID&&CHRONO&&$plein.hidden&&document.visibilityState==='visible') render(); },30000);

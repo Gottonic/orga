@@ -44,10 +44,19 @@ self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return; /* les données (Supabase) ne passent jamais par le cache */
   if (url.pathname.endsWith('/programme.json')) return;              /* le programme de Forge vient toujours du réseau */
-  if (req.mode === 'navigate') {
-    /* une page : toujours la plus récente si le réseau répond, sinon la copie locale */
-    e.respondWith(fetch(req).then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(cle(req.url), cp)); } return r; })
-      .catch(() => caches.match(cle(req.url)).then(hit => hit || caches.match(cle('./')))));
+  /* Les pages ET leur code (.js, .css, .json, manifeste) : toujours la version en ligne si le réseau répond (29.11).
+     Avant, le code venait du cache : après une mise à jour, une page neuve tournait avec d'anciens fichiers communs
+     (tuiles qui manquaient sur l'accueil jusqu'à un rechargement). « no-cache » revalide aussi le cache HTTP de GitHub Pages (10 min).
+     Sans réseau (ou après 4 s), la copie locale. Polices et images restent servies par le cache. */
+  const code = req.mode === 'navigate' || /\.(js|css|json|webmanifest)$/.test(url.pathname);
+  if (code) {
+    const enLigne = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) /* par l'adresse : une requête de navigation ne se recopie pas avec des options */.then(r => { if (r.ok) { const cp = r.clone(); caches.open(VERSION).then(c => c.put(cle(req.url), cp)); } return r; });
+    const local = () => caches.match(cle(req.url)).then(hit => hit || (req.mode === 'navigate' ? caches.match(cle('./')) : undefined));
+    e.respondWith(new Promise(ok => {
+      let fini = false; const t = setTimeout(() => local().then(h => { if (!fini && h) { fini = true; ok(h); } }), 4000);
+      enLigne.then(r => { if (!fini) { fini = true; clearTimeout(t); ok(r); } })
+        .catch(() => local().then(h => { if (!fini) { fini = true; clearTimeout(t); ok(h || Response.error()); } }));
+    }));
     return;
   }
   e.respondWith(caches.match(cle(req.url)).then(hit => hit || fetch(req).then(r => {
