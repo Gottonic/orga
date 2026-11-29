@@ -1667,8 +1667,8 @@ function annulDansFiche(){ const h=$sheet.querySelector('.shead'); if(!h||!UNDO|
 document.addEventListener('locus:annulable',e=>{ const n=(e.detail&&e.detail.n)||0; document.querySelectorAll('#sheet .annulb').forEach(b=>{ b.hidden=!n; }); });
 function closeSheet(fromPop){
   /* une fiche projet ouverte depuis la vue d'un domaine ou les Priorités revient à cet écran (27.11) */
-  const r=ui.retour; if(r&&sheetKey&&/^d:/.test(sheetKey)&&(r.k==='prio'||D(r.id))){ ui.retour=null; ui.edit=false; if(nbFrame){ nbFrame.remove(); nbFrame=null; } if(fromPop===true&&!histSheet){ histSheet=true; histPush('sheet'); } if(r.k==='prio') prioSheet(); else domainSheet(r.id); return; }
-  ui.retour=null; ui.edit=false; if(nbFrame){ nbFrame.remove(); nbFrame=null; } if(fromPop!==true&&histSheet){ histSheet=false; histDrop(1); } $scrim.hidden=true; sheetKey=null; sheetId=null; ctx=null; draft=null; render();}
+  const r=ui.retour; if(r&&sheetKey&&/^d:/.test(sheetKey)&&(r.k==='prio'||D(r.id))){ ui.retour=null; ui.edit=false; if(nbFrame){ nbJeter(nbFrame); nbFrame=null; } if(fromPop===true&&!histSheet){ histSheet=true; histPush('sheet'); } if(r.k==='prio') prioSheet(); else domainSheet(r.id); return; }
+  ui.retour=null; ui.edit=false; if(nbFrame){ nbJeter(nbFrame); nbFrame=null; } if(fromPop!==true&&histSheet){ histSheet=false; histDrop(1); } $scrim.hidden=true; sheetKey=null; sheetId=null; ctx=null; draft=null; render();}
 $scrim.addEventListener('click',e=>{if(e.target===$scrim) closeSheet();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$scrim.hidden) closeSheet();});
 
@@ -2013,13 +2013,23 @@ function planSummary(p){ const m=iso(wkMon(CUR)), up=placedOf(p).filter(x=>x.o>=
    La fiche est redessinée souvent (openSheet) : on met le cadre de côté avant et on le replace après, avec moveBefore quand le navigateur
    le permet (le cadre ne se recharge pas, le curseur reste) ; sinon il se recharge, sans rien perdre. « Plein écran » ouvre la même chose en grand. */
 let histNotes=false, nbFrame=null, nbHolder=null; const nbH={};
+/* 29.11 (bug Nicolas : notes écrites sur le Fairphone, absentes sur le Dumber) : la Bibliothèque du cadre envoie ses lignes
+   0,9 s après la frappe ; fermer la fiche avant ça les laissait sur l'appareil. Le cadre dit ce qui attend (biblioAttente) ;
+   nbJeter le garde caché jusqu'à ce que tout soit parti (30 s au plus ; sinon commun/cadre.js relance l'envoi à la prochaine page). */
+const nbAtt=new WeakMap();
+function nbJeter(f){ if(!f) return; const n=nbAtt.get(f)||0; if(!n||!f.isConnected){ f.remove(); return; }
+  if(!nbHolder){ nbHolder=document.createElement('div'); nbHolder.hidden=true; document.body.appendChild(nbHolder); }
+  if(f.parentNode!==nbHolder){ if(nbHolder.moveBefore) try{ nbHolder.moveBefore(f,null); }catch(e){ nbHolder.appendChild(f); } else nbHolder.appendChild(f); }
+  f.dataset.jete='1'; try{ f.contentWindow.postMessage({biblioEnvoyer:true},location.origin); }catch(e){} setTimeout(()=>f.remove(),30000); }
+addEventListener('message',e=>{ const d=e.data; if(!d||typeof d.biblioAttente!=='number'||e.origin!==location.origin) return;
+  document.querySelectorAll('iframe').forEach(f=>{ if(f.contentWindow===e.source){ nbAtt.set(f,d.biblioAttente-(d.biblioBloque||0)); if(f.dataset.jete&&!d.biblioEnvoi&&d.biblioAttente-(d.biblioBloque||0)<=0) f.remove(); } }); });
 function notesGarder(){ if(!nbFrame||!$sheet.contains(nbFrame)) return;
   if(!nbHolder){ nbHolder=document.createElement('div'); nbHolder.hidden=true; document.body.appendChild(nbHolder); }
   if(nbHolder.moveBefore) try{ nbHolder.moveBefore(nbFrame,null); return; }catch(e){}
   nbFrame=null; }
 function notesPlacer(){ const slot=$sheet.querySelector('.nbslot'); if(!slot) return; const id=slot.dataset.nb;
   if(nbFrame&&nbFrame.dataset.id===id&&nbFrame.isConnected){ if(slot.moveBefore) try{ slot.moveBefore(nbFrame,null); return; }catch(e){} }
-  if(nbFrame) nbFrame.remove();
+  if(nbFrame) nbJeter(nbFrame);
   nbFrame=document.createElement('iframe'); nbFrame.className='nbframe'; nbFrame.title='Notes du projet'; nbFrame.dataset.id=id;
   nbFrame.src='../bibliotheque/?seul=p:'+encodeURIComponent(id)+'&dans=fiche'; nbFrame.style.opacity='0'; nbFrame.style.height=(nbH[id]||60)+'px'; const fr=nbFrame, voir=()=>{ fr.style.opacity=''; }; fr.addEventListener('load',()=>{ nbStyle(fr); requestAnimationFrame(()=>requestAnimationFrame(voir)); }); setTimeout(voir,2500); slot.appendChild(nbFrame); }
 addEventListener('message',e=>{ const d=e.data; if(!d||typeof d.biblioH!=='number'||e.origin!==location.origin) return;
@@ -2028,8 +2038,8 @@ function notesBib(id){ const p=P(id); let o=document.getElementById('notesbib');
   if(!o){ o=document.createElement('div'); o.id='notesbib'; o.dataset.lieu='bibliotheque'; document.body.appendChild(o); }
   o.innerHTML=`<div class="nb-bar"><button class="xbtn" data-act="notesBibOk">‹ Fiche</button><b>${esc(p?(p.emoji?p.emoji+' ':'')+p.name:'Projet')}</b><span>Notes</span></div><iframe src="../bibliotheque/?seul=p:${id}" title="Notes du projet"></iframe>`; const fr=o.querySelector('iframe'); if(fr) fr.addEventListener('load',()=>nbStyle(fr));
   o.dataset.id=id; o.hidden=false; document.body.classList.add('nb-open'); histNotes=true; histPush('notes');
-  if(nbFrame){ nbFrame.remove(); nbFrame=null; } /* une seule Bibliothèque ouverte à la fois sur ces notes */ }
-function notesBibFermer(fromPop){ const o=document.getElementById('notesbib'); if(!o||o.hidden) return; if(fromPop!==true&&histNotes){ histNotes=false; histDrop(1); } const id=o.dataset.id; o.hidden=true; o.innerHTML=''; document.body.classList.remove('nb-open');
+  if(nbFrame){ nbJeter(nbFrame); nbFrame=null; } /* une seule Bibliothèque ouverte à la fois sur ces notes */ }
+function notesBibFermer(fromPop){ const o=document.getElementById('notesbib'); if(!o||o.hidden) return; if(fromPop!==true&&histNotes){ histNotes=false; histDrop(1); } const id=o.dataset.id; o.hidden=true; { const fr=o.querySelector('iframe'); if(fr) nbJeter(fr); } o.innerHTML=''; document.body.classList.remove('nb-open');
   notesPlacer(); }
 /* L'éditeur vient de la Bibliothèque (même adresse) : l'Établi lui donne ses couleurs (graphite, jaune du mètre) et une barre d'outils qui tient sur une ligne */
 const NB_CSS=()=>{ const v=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return `.outils{background:${v('--surface')}!important;border:1px solid ${v('--line')};border-radius:12px;gap:3px!important;padding:5px!important;flex-wrap:nowrap!important;justify-content:stretch!important}

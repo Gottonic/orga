@@ -101,6 +101,7 @@ h2.titre{align-items:center}
 .teintes button{width:36px;height:36px;border-radius:50%;border:2px solid transparent;background:color-mix(in srgb,var(--pc) 70%,#fff);font:700 .8rem var(--mono);color:#2B2320}
 .teintes button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}
 .code{font:700 1.15rem/1.4 var(--mono);letter-spacing:.08em;background:var(--card);border:1px dashed var(--line2);border-radius:12px;padding:12px;text-align:center;word-break:break-all}
+.syncd{color:var(--bad);font-size:.82rem;margin:0 0 6px}
 .chpied{margin-top:8px;text-align:center}
 .sansdos .dos-b{display:none}
 .ln.dos>.bul{color:var(--bord)}
@@ -220,6 +221,8 @@ const SEUL=(()=>{ try{ const v=new URLSearchParams(location.search).get('seul');
 if(SEUL) document.documentElement.classList.add('seul');
 /* DANS : montrée dans la fiche du projet de l'Établi (&dans=fiche) : fond transparent, hauteur au contenu, envoyée à l'Établi */
 const DANS=!!SEUL&&window.parent!==window&&/[?&]dans=/.test(location.search);
+/* ENVOI : Bibliothèque ouverte en cadre caché par commun/cadre.js (?envoi=1) juste pour envoyer ce qui attend sur cet appareil */
+const ENVOI=window.parent!==window&&/[?&]envoi=1/.test(location.search)?{fait:false}:null;
 if(DANS) document.documentElement.classList.add('dans');
 const ui={tab:'projets', page:null, zoom:null, arch:false, wk:null, q:'', focus:null, caret:null, archP:false};
 const $view=document.getElementById('view'), $scrim=document.getElementById('scrim'), $sheet=document.getElementById('sheet'), $toast=document.getElementById('toast'), $outils=document.getElementById('outils');
@@ -263,11 +266,12 @@ const ecrireN=n=>{ const k='n:'+n.id, old=prev[k];
   if(old){ let o=null; try{ o=JSON.parse(old); }catch(e){} if(o&&canon(Object.assign({},n,{m:o.m}))===old) return; }
   if(!HIST.rejeu) n.m=Date.now(); ecrire(k,n); };
 function effacerN(id){ delete N[id]; ecrire('n:'+id,null); }
+/* une ligne des notes retenue sur l'appareil : masquage actif et pas encore de clé (première ouverture hors ligne) */
+const bloque=k=>chOn()&&!CH.cle&&k.startsWith('n:')&&(k in prev)&&(()=>{ let d=null; try{ d=JSON.parse(prev[k]); }catch(e){} return !!(d&&!d.z&&racineData(d)); })();
 async function push(){
   if(!sb||!UID||pushing||!dirty.size||!navigator.onLine){ setSync(); return; }
   /* chiffrement (26.11) : une ligne des notes ne part jamais en clair quand le chiffrement est activé ; sans la clé sur cet appareil, elle attend */
   if(chOn()&&!CH.cle&&!chV1()){ try{ await cleCompte(); }catch(e){} }
-  const bloque=k=>chOn()&&!CH.cle&&k.startsWith('n:')&&(k in prev)&&(()=>{ const d=JSON.parse(prev[k]); return d&&!d.z&&racineData(d); })();
   const keys=[...dirty].filter(k=>!bloque(k)).slice(0,300), sent={}, zz={}; if(!keys.length){ setSync(); return; }
   pushing=true; setSync();
   let rows; try{ rows=await Promise.all(keys.map(async k=>{ sent[k]=prev[k]; if(!(k in prev)) return {user_id:UID,key:k,data:null,deleted:true};
@@ -278,7 +282,7 @@ async function push(){
   }catch(e){ pushing=false; syncErr=(e&&e.message)||String(e); setSync(); clearTimeout(pushTimer); pushTimer=setTimeout(push,15000); } }
 async function pull(full){
   if(!sb||!UID||!navigator.onLine){ setSync(); return false; }
-  try{ const since=full?null:lastPull; let ch=false, max=lastPull, de=0;
+  try{ const since=full||!lastPull?null:new Date(Date.parse(lastPull)-120000).toISOString(); let ch=false, max=lastPull, de=0;
     for(;;){ let q=sb.from(TABLE).select('key,data,deleted,updated_at').order('updated_at',{ascending:true}).range(de,de+999); if(since) q=q.gte('updated_at',since);
       const {data,error}=await q; if(error) throw error;
       for(const r of (data||[])){ if(!max||r.updated_at>max) max=r.updated_at; if(dirty.has(r.key)) continue;
@@ -288,11 +292,21 @@ async function pull(full){
       if(!data||data.length<1000) break; de+=1000; }
     lastPull=max; syncErr=''; persist(); if(ch){ charger(); if(chOn()&&!CH.cle&&REG.chiffre&&REG.chiffre.k){ try{ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); }catch(e){} } aRechiffrer(); if(!editing()) render(); } setSync(); return true;
   }catch(e){ syncErr=(e&&e.message)||String(e); setSync(); return false; } }
-function setSync(){ const el=document.getElementById('sync'); if(!el) return; let t='✓', tip='Tout est enregistré';
+function setSync(){ setTimeout(annoncerAttente,0); const el=document.getElementById('sync'); if(!el) return; let t='✓', tip='Tout est enregistré';
   if(!navigator.onLine){ t='hors ligne'+(dirty.size?' · '+dirty.size:''); tip='Hors ligne : les changements partiront au retour du réseau'; }
   else if(syncErr){ t='⚠'+(dirty.size?' '+dirty.size:''); tip='Problème de synchro : '+syncErr+(/biblio_rows/.test(syncErr)?' (lance supabase/biblio.sql)':''); }
   else if(pushing||dirty.size){ t='↻'+(dirty.size?' '+dirty.size:''); tip='Envoi en cours'; }
   el.textContent=t; el.title=tip; }
+/* 29.11 : ce qui n'est pas encore parti se voit aussi quand l'en-tête est caché (notes dans la fiche de l'Établi), et le cadre
+   parent le sait (message biblioAttente) : l'Établi ne jette pas un cadre qui a encore des lignes à envoyer, il le laisse finir. */
+function attenteTexte(){ const n=dirty.size; if(!n) return ''; const b=[...dirty].filter(bloque).length, L=x=>x+' ligne'+(x>1?'s':'');
+  if(!navigator.onLine) return 'Hors ligne : '+L(n)+' pas encore envoyée'+(n>1?'s, elles partiront':', elle partira')+' au retour du réseau.';
+  if(b) return L(b)+' en attente de la clé des notes (il faut une connexion).';
+  if(syncErr) return '⚠ '+L(n)+' pas encore envoyée'+(n>1?'s':'')+' : '+syncErr;
+  return ''; }
+function annoncerAttente(){ const el=document.getElementById('syncd'); if(el){ const t=attenteTexte(); el.textContent=t; el.hidden=!t; }
+  if(window.parent!==window){ try{ parent.postMessage({biblioAttente:dirty.size,biblioBloque:[...dirty].filter(bloque).length,biblioEnvoi:pushing},location.origin); }catch(e){} }
+  if(ENVOI&&booted&&!pushing&&!ENVOI.fait&&(!dirty.size||[...dirty].every(bloque)||!navigator.onLine)){ ENVOI.fait=true; try{ parent.postMessage({biblioEnvoye:true,reste:dirty.size},location.origin); }catch(e){} } }
 
 /* =============================== Notes chiffrées : le « rideau » (26.11, option A choisie par Nicolas) ===============================
    But : que le texte des notes ne soit pas lisible en ouvrant la base (Supabase, administrateur), sans rien à retenir pour la personne :
@@ -519,8 +533,8 @@ function vPage(){
   <div class="chips"><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>${vide?'<button class="chip" data-act="modele">+ Plan / À faire / Ressources / Journal</button>':''}${did!=='autres'?`<a class="chip" href="../etabli/#projets" style="text-decoration:none">Domaine dans l’Établi</a>`:''}</div>
   ${editeur(r)}`; }
 /* mode « seul » : les notes d'un projet, montrées dans l'Établi */
-function vSeul(){ const vide=!enfants(SEUL).length;
-  return `${verrouHtml()}<div class="chips"${DANS&&!vide?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}${vide?'<button class="chip" data-act="modele">+ Plan / À faire / Ressources / Journal</button>':''}</div>${editeur(SEUL)}`; }
+function vSeul(){ const vide=!enfants(SEUL).length; setTimeout(annoncerAttente,0);
+  return `${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="chips"${DANS&&!vide?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}${vide?'<button class="chip" data-act="modele">+ Plan / À faire / Ressources / Journal</button>':''}</div>${editeur(SEUL)}`; }
 function vJournal(){
   const k=ui.wk||(ui.wk=wkKey(new Date())), w=W[k]||{};
   return `<h2 class="titre">Journal</h2>
@@ -815,7 +829,9 @@ async function start(){
   sb.auth.onAuthStateChange(ev=>{ if(ev==='SIGNED_OUT'&&UID){ UID=null; showLogin(); } });
   addEventListener('online',()=>{ setSync(); pull().then(()=>push()); if(PB) PB.tirer(); });
   addEventListener('offline',()=>setSync());
-  document.addEventListener('visibilitychange',()=>{ if(!UID) return; if(document.visibilityState==='visible'){ pull(); if(PB) PB.tirer(); } else push(); });
+  document.addEventListener('visibilitychange',()=>{ if(!UID) return; if(document.visibilityState==='visible'){ pull(); if(PB) PB.tirer(); } else { clearTimeout(pushTimer); push(); } });
+  addEventListener('pagehide',()=>{ if(UID&&dirty.size){ clearTimeout(pushTimer); push(); } });
+  addEventListener('message',e=>{ if(e.origin===location.origin&&e.data&&e.data.biblioEnvoyer&&UID){ clearTimeout(pushTimer); push(); } });
   setInterval(()=>{ if(UID&&document.visibilityState==='visible'&&!editing()) pull(); },60000);
 }
 start();

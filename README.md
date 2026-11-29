@@ -189,6 +189,11 @@ Dans chaque app, le petit carré en haut à gauche ramène à l'accueil ORGA.
   est dans la base). Par défaut pour tout le monde ; `s:chiffre.off` = plus de chiffrement. La recherche de l'en-tête et « Ranger » de l'accueil
   lisent la copie locale (`biblio-cache-<uid>`).
 - **Dossiers** : « Modifier le dossier » (nom, couleur) depuis Post-its et Liste ; un domaine se modifie dans l'Établi.
+- **Lignes pas encore envoyées** (29.11) : la Bibliothèque envoie 0,9 s après la frappe et garde sur l'appareil ce qui n'est pas parti
+  (`dirty` de `biblio-cache-<uid>`). Envoi immédiat en quittant la page (`pagehide`, page cachée). Dans la fiche de l'Établi, le cadre
+  dit ce qui attend (message `biblioAttente`) et l'Établi le garde caché jusqu'à l'envoi (`nbJeter`, 30 s au plus). Sur toute autre page,
+  `commun/cadre.js` ouvre une Bibliothèque cachée (`?envoi=1`) s'il reste des lignes, qui répond `biblioEnvoye`. Sous les notes intégrées,
+  une ligne dit ce qui n'est pas parti (hors ligne, clé des notes manquante, erreur). La lecture reprend 2 minutes avant la dernière.
 - **Trois vues des Notes** (26.11) : Post-its (toutes les notes mélangées, filtres par dossier, la dernière modifiée en haut), Liste
   (dossiers puis notes, comme Notes sur iPhone) et Arbre (Workflowy), sur les mêmes lignes. Dossier = ligne de premier niveau marquée `dos`
   ou domaine de l'Établi (sa couleur) ; note = ligne d'un dossier (texte = titre, contenu = corps) ; dossier automatique « Notes » pour les

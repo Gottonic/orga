@@ -95,6 +95,24 @@
     if (document.title.indexOf(VILLAGE[app]) >= 0) document.title = document.title.replace(VILLAGE[app], nom);
   }
   monLocus(); /* tout de suite : la palette avant le premier affichage */
-  function tout() { appliquer(); annuler(); chercher(); }
+  /* Notes pas encore envoyées (29.11, bug de Nicolas : notes écrites sur le Fairphone, absentes sur le Dumber) : la Bibliothèque
+     garde sur l'appareil ce qui n'est pas parti (biblio-cache-<uid>, « dirty »), par exemple quand on ferme l'app juste après avoir écrit.
+     Sur toute autre page de Locus, si quelque chose attend, une Bibliothèque cachée (?envoi=1) s'ouvre quelques secondes pour l'envoyer. */
+  function envoyerNotes() {
+    try {
+      if (/\/bibliotheque\//.test(location.pathname) || window.parent !== window || !navigator.onLine) return;
+      const a = JSON.parse(localStorage.getItem('orga-auth') || 'null'), u = a && (a.user || (a.currentSession && a.currentSession.user));
+      if (!u || !u.id) return;
+      const c = JSON.parse(localStorage.getItem('biblio-cache-' + u.id) || 'null');
+      if (!c || !(c.dirty || []).length || document.getElementById('locus-envoi-notes')) return;
+      const f = document.createElement('iframe'); f.id = 'locus-envoi-notes'; f.title = 'Envoi des notes'; f.setAttribute('aria-hidden', 'true');
+      f.style.cssText = 'position:absolute;width:1px;height:1px;border:0;opacity:0;pointer-events:none;left:-9999px';
+      f.src = new URL('../bibliotheque/?envoi=1', ICI || location.href).href;
+      const fin = () => { removeEventListener('message', lu); f.remove(); };
+      const lu = (e) => { if (e.origin === location.origin && e.source === f.contentWindow && e.data && e.data.biblioEnvoye) fin(); };
+      addEventListener('message', lu); setTimeout(fin, 60000); document.body.appendChild(f);
+    } catch (e) {}
+  }
+  function tout() { appliquer(); annuler(); chercher(); setTimeout(envoyerNotes, 2500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tout); else tout();
 })();
