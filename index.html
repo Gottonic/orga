@@ -394,7 +394,7 @@ function ecrireObjectifs(N,v){ const L=lignes('j:'+N); let o=L.length?Math.min(.
   OBJ_L.slice().reverse().forEach(([k,l,re])=>{ const t=(v[k]||'').replace(/\s+/g,' ').trim(), n=L.find(x=>re.test(String(x.t||'')));
     if(n){ if(!t) ecrireB('n:'+n.id,null); else if(n.t!==l+' : '+t) ecrireB('n:'+n.id,Object.assign({},n,{t:l+' : '+t})); }
     else if(t){ const x={id:uid(),p:'j:'+N,o:--o,t:l+' : '+t,cree:AUJ()}; ecrireB('n:'+x.id,x); } }); }
-function ouvrirRoutine(){ calCharger(); NOTES_T=0; R.plusieurs=false; R.etape=1; R.note=null; R.tri=null; R.coche=new Set(); $plein.hidden=false; document.body.style.overflow='hidden'; vRoutine(); }
+function ouvrirRoutine(){ R.calK=null; calCharger(); NOTES_T=0; R.plusieurs=false; R.etape=1; R.note=null; R.tri=null; R.coche=new Set(); $plein.hidden=false; document.body.style.overflow='hidden'; vRoutine(); }
 function fermerPlein(){ VUE_OBJ=false; calDemonter(); $plein.hidden=true; $plein.innerHTML=''; document.body.style.overflow=''; render(); }
 /* =============================== Le Calendrier dans la routine (27.11, commun/calendrier.js) ===============================
    Les étapes « L'agenda », « Placer les projets / les entraînements / les tâches » montent le même calendrier que la page
@@ -406,7 +406,10 @@ function vueCal(){ try{ const v=localStorage.getItem('locus-cal-vuesem-'+UID); i
   const p=prof(); return p&&(p.cal==='simple'||p.cal==='heures')?p.cal:(p&&p.semaine==='demi'?'simple':'heures'); }
 function calCharger(){ if(!CAL) return; const m=Projets.lundi(semaineRoutine()); vider(); CAL.charger(m,plusJ(m,6)); }
 function calDemonter(){ if(CALV){ CALV.detruire(); CALV=null; } if(CAL) CAL.fermerFiche(); }
+/* 30.11 : en arrivant sur une étape du calendrier, on relit tout. Les tâches rangées plus tôt dans la même routine (vide-tête, étape 7)
+   n'existaient pas encore quand la routine s'est ouverte : « Placer les tâches » les disait « toutes placées ». */
 function calMonter(k){ const el=document.getElementById('r-cal'); if(CALV){ CALV.detruire(); CALV=null; } if(!el||!CAL) return;
+  if(R.calK!==k){ R.calK=k; calCharger(); }
   const N=semaineRoutine();
   CALV=CAL.monter(el,{vue:vueCal(),semaine:N,placer:PLACER[k],regles:true,sansSemaine:k==='agenda',filtre:k==='agenda'?(x=>x.src==='x'||x.src==='e'):null,
     choixVue:['simple','heures'],surVue:v=>{ try{ localStorage.setItem('locus-cal-vuesem-'+UID,v); }catch(e){} },
