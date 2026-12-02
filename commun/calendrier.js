@@ -190,8 +190,8 @@
         if (r.deleted) return; const f = r.jusqu_au || r.jour, multi = f > r.jour;
         for (let d = r.jour; d <= f; d = plusJ(d, 1)) {
           if (!dans(d)) continue;
-          const lie = !!r.modele && r.modele_role !== 'ancre';
-          out.push(el({ src: 'e', id: r.id, jour: d, titre: r.titre || TYPE_N[r.type] || 'Événement', type: r.type, coul: r.couleur || TYPE_C[r.type] || null,
+          const lie = !!r.modele && r.modele_role !== 'ancre', pid = r.lien && r.lien.projet, pj = pid && PB ? PB.get(pid) : null;
+          out.push(el({ src: 'e', id: r.id, jour: d, projet: pid || null, titre: (pj && pj.emoji ? pj.emoji + ' ' : '') + (r.titre || TYPE_N[r.type] || 'Événement'), type: r.type, coul: r.couleur || TYPE_C[r.type] || null,
             moment: multi ? null : r.debut ? null : r.moment || null, debut: multi ? null : r.debut || null, min: r.duree_min || DUREE.e, row: r, multi, lieu: r.lieu, options: r.options || {},
             lie, ancre: r.modele && r.modele_role === 'ancre', etiquettes: (r.options && r.options.etiquettes) || [] }));
         }
@@ -244,6 +244,24 @@
         return Object.assign({}, r, { valeur: v, ok: v >= (+r.cible || 0), mois: r.periode === 'mois' ? MOIS[+mo.slice(5, 7) - 1] : null });
       });
     }
+    /* les règles en bulles à placer (02.12, retours de Chloé) : ce qui manque à chaque règle, une bulle par fois ou par
+       demi-journée (arrondi vers le haut). Une séance de la Forge pas encore placée compte déjà comme une bulle d'une règle
+       « forge » (elle s'affiche à part, comme avant) : pas de bulle en double. Poser une bulle crée un événement du type et
+       des étiquettes de la règle ; tout ce qui compte pour la règle (une UMA pour le sport) en fait disparaître une. */
+    const COUL_R = '#9BD08F';
+    function bulles(N) {
+      const FS = seances(N).filter((x) => typeof x.day !== 'number' && !x.done && !x.opt).length, out = [];
+      compter(N).forEach((r) => {
+        let k = (+r.cible || 0) - r.valeur; if (r.forge) k -= FS; const n = Math.ceil(k - 1e-9); if (n <= 0) return;
+        const coul = (r.types && r.types[0] && TYPE_C[r.types[0]]) || COUL_R;
+        for (let i = 0; i < n; i++) out.push(el({ src: 'r', id: r.id + ':' + i, regle: r, tray: true, semaine: N, titre: r.nom + (r.mois ? ' · ' + r.mois : ''), coul, min: r.unite === 'demi' ? 240 : 60 }));
+      });
+      return out;
+    }
+    /* Organiser une semaine (02.12) : h:<semaine>.org = 'rdv' | 'bulles' | 'reste' | 'fait' (rien = pas commencée) */
+    const ORG = ['rdv', 'bulles', 'reste', 'fait'];
+    const org = (N) => { const v = (S.H[N] || {}).org; return ORG.includes(v) ? v : ''; };
+    async function setOrg(N, v) { await hEdit(N, (h) => { if (v) h.org = v; else delete h.org; }); prevenir(); }
     const elProjet = (id) => { const p = PB && PB.get(id); return p ? el({ src: 'p', id, tray: true, titre: ((p.emoji || '') + ' ' + p.name).trim(), coul: p.color || null, min: DUREE.p }) : null; };
 
     /* ---------- écritures ---------- */
@@ -279,6 +297,7 @@
         else if (x.src === 'f') { if (!(await poserF(x, c, q))) return false; }
         else if (x.src === 't') await poserT(x, c, q);
         else if (x.src === 'e') await poserE(x, c, q);
+        else if (x.src === 'r') await poserR(x, c, q);
         else return refus('Ce rendez-vous vient de Proton : il se change là-bas');
       } catch (e) { toast('Pas enregistré : ' + msg(e)); prevenir(); return false; }
       prevenir(); return true;
@@ -337,6 +356,10 @@
       if (r.modele_role === 'ancre' && !q.debut) q = { debut: r.debut || DEFAUT.e, moment: null };
       if (!x.multi) { r.debut = q.debut || null; r.moment = q.debut ? null : q.moment || null; }
       await ecrireEv(r);
+    }
+    async function poserR(x, c, q) {
+      const r = x.regle || {}, ty = (r.types && r.types[0]) || 'activite';
+      await ecrireEv({ type: ty, titre: r.nom || TYPE_N[ty], jour: c.jour, moment: q.moment, debut: q.debut, duree_min: q.debut ? x.min : null, options: (r.etiquettes || []).length ? { etiquettes: r.etiquettes.slice() } : {} });
     }
     /* enlever un élément de son jour (ou de sa semaine) ; les événements se suppriment depuis leur fiche */
     async function oter(x) {
@@ -415,6 +438,14 @@
       } catch (e) { toast('Tâche pas enregistrée : ' + msg(e)); }
       garder(); prevenir(); return id;
     }
+    /* événements ↔ projets (02.12) : un événement peut être lié à un projet (lien = {projet}) ; ses tâches sont celles du
+       projet. Pour la fiche projet (L'établi 2) : C.evDuProjet(pid) (alias evenementsDuProjet) → les événements liés,
+       et C.nouveau({ jour, projet: pid }) ouvre un nouvel événement déjà lié (le champ « Projet lié » est déjà choisi). */
+    /* cocher une tâche du projet lié (même règle que l'Établi : cocher une étape coche tout ce qu'elle contient) */
+    function cocherTacheProjet(pid, i, v) {
+      const p = PB && PB.get(pid); if (!p) return false; const L = (p.tasks || []).map((x) => Object.assign({}, x));
+      window.Projets.cocher(L, i, v); p.tasks = window.Projets.trierTaches(L); p.touche = auj(); PB.ecrire(p); prevenir(); return true;
+    }
     async function cocherTache(id, v) {
       try { S.T[id] = await modifLigne('biblio_rows', 'n:' + id, (n) => { if (v) { n.x = true; n.xLe = auj(); } else { delete n.x; delete n.xLe; } }); }
       catch (e) { toast('Pas enregistré : ' + msg(e)); } garder(); prevenir();
@@ -423,7 +454,7 @@
     return {
       charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, evDuProjet, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, nouvelleTache, cocherTache, vider,
       surChangement: (f) => ecoute.push(f), prevenir, ev: (id) => S.EV[id] || null, tache: (id) => S.T[id] || null, coulCal,
-      h: (N) => S.H[N] || {}, taches: () => S.T, compter, profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
+      h: (N) => S.H[N] || {}, taches: () => S.T, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
       etat: () => ({ erreur, evAbsent, proton: S.PX, protonEnCours: pxEn, attente: attente().length, forge: !!forge() }),
     };
   }
@@ -473,6 +504,8 @@
     function fiche(x, ctx) {
       ctx = ctx || {}; X = x;
       if (x.src === 'e') { const r = C.ev(x.id); if (x.lie && r) { const a = C.chaineDe(r.modele).find((y) => y.modele_role === 'ancre'); if (a) { nouveau(null, a); return; } } nouveau(null, r); return; }
+      if (x.src === 'r') { const r = x.regle || {}, ty = (r.types && r.types[0]) || 'activite', N = x.semaine || ctx.semaine || wkKey(new Date()), m = lundi(N);
+        nouveau({ jour: auj() >= m && auj() <= plusJ(m, 6) ? auj() : m, preset: { type: ty, titre: r.nom || '', options: (r.etiquettes || []).length ? { etiquettes: r.etiquettes.slice() } : {} } }, null); return; }
       if (x.src === 'x') {
         const e = x.ev || {}, cal = ((C.etat().proton || {}).cals || []).find((c) => c.id === e.cal);
         ouvrirF(tete(esc(x.titre), esc(cal ? cal.nom : 'Proton')) + `<div class="info"><b>${esc(quandL(x))}</b>${e.lieu ? `<span class="note">${esc(e.lieu)}</span>` : ''}</div>${e.note ? `<p class="note" style="white-space:pre-wrap">${esc(e.note)}</p>` : ''}<p class="note">Ce rendez-vous vient de Proton : il se change là-bas, puis « Actualiser ».</p><div class="pied"><a class="btn pri" href="https://calendar.proton.me/" target="_blank" rel="noopener">Ouvrir Proton Calendar</a></div>`);
@@ -496,7 +529,7 @@
     function nouveau(ctx, r) {
       ctx = ctx || {}; X = null;
       const jour = ctx.jour || auj();
-      R = r ? Object.assign({}, r) : { type: 'rdv', titre: '', jour, moment: ctx.moment || null, debut: ctx.debut || null, duree_min: 60, options: {}, lien: ctx.projet ? { projet: ctx.projet } : null };
+      R = r ? Object.assign({}, r) : Object.assign({ type: 'rdv', titre: '', jour, moment: ctx.moment || null, debut: ctx.debut || null, duree_min: 60, options: {} }, ctx.preset || {}, ctx.projet ? { lien: { projet: ctx.projet } } : {});
       const pb = PB0(), pLie = R.lien && R.lien.projet && pb ? (pb.get ? pb.get(R.lien.projet) : (pb.liste() || []).find((p) => p.id === R.lien.projet)) : null; /* événement lié à un projet (02.12) */
       const op = R.options || {}, m = R.debut ? 'heure' : R.moment || (r ? 'jour' : ctx.debut ? 'heure' : ctx.moment ? ctx.moment : ctx.jour ? 'jour' : 'heure');
       const projets = C.projets().filter((p) => p.size !== 'perm').sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
@@ -510,7 +543,6 @@
         + (!r && !modeles.length ? '<div class="pied" style="justify-content:flex-start;margin:0"><button type="button" class="xb" data-r="modeles">Modèles (UMA…)</button></div>' : '')
         + (chaine.length ? `<p class="note" id="e-chaine">Avec : ${chaine.map((y) => esc(y.titre) + ' ' + (y.jour !== r.jour ? '(veille) ' : '') + hCourt(y.debut)).join(' · ')}. Déplacer ou supprimer l’ensemble se fait ici.</p>` : '')
         + (r && r.type === 'admin' ? `<div class="pied" style="justify-content:flex-start;margin:0">${lien(base + 'admin/?jour=' + encodeURIComponent(r.jour), 'Ouvrir l’Admin', 'pri')}</div>` : '')
-        + (pLie ? `<div class="info" id="e-lie"><span class="note">Projet : <b>${esc(((pLie.emoji || '') + ' ' + pLie.name).trim())}</b></span>${r && o.ouvrirProjet ? '<button type="button" class="xb" data-r="projetLie">Ouvrir le projet</button>' : ''}</div>` : '')
         + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (r || pLie ? !['projet', 'tache'].includes(k) || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
         + (absent ? '<p class="note" id="e-absent">Pour les activités, jobs et rendez-vous : lance d’abord supabase/calendrier.sql dans Supabase. Projet et tâche marchent déjà.</p>' : '')
         + `<div class="champ" id="e-projet-c" hidden><span class="lbl">Projet</span><select class="in" id="e-projet"><option value="">— un bloc libre (titre ci-dessous)</option>${projets.map((p) => `<option value="${esc(p.id)}">${esc(((p.emoji || '') + ' ' + p.name).trim())}</option>`).join('')}</select><span class="note">Un projet de l’Établi se place comme dans la routine (son jour, sa demi-journée ou son heure).</span></div>`
@@ -520,6 +552,7 @@
         + `<div class="champ"><span class="lbl">Quand</span><div class="choix" id="q-mom">${MOMS.map(([k, l]) => `<button type="button" data-q="${k}" aria-pressed="${m === k}">${l}</button>`).join('')}</div>
           <div class="rang" id="q-h"${m === 'heure' ? '' : ' hidden'}><input class="in" type="time" id="q-heure" value="${esc(R.debut || ctx.debut || '09:00')}" step="900" aria-label="Heure" style="flex:0 1 130px"><select class="in" id="e-duree" aria-label="Durée" style="flex:0 1 130px">${durees.map((d) => `<option value="${d}"${(R.duree_min || 60) === d ? ' selected' : ''}>${fmtMin(d)}</option>`).join('')}</select></div></div>`
         + `<div class="champ" id="e-etiq-c"><span class="lbl">Étiquettes</span><div class="choix" id="e-etiq">${sugg.map((t) => `<button type="button" data-etiq="${esc(t)}" aria-pressed="${ETIQ.has(t)}">${esc(t)}</button>`).join('')}</div><input class="in" id="e-etiq-n" placeholder="Une autre étiquette (Entrée)" autocomplete="off" style="height:36px;font-size:14px"><span class="note">Elles comptent dans les règles de la semaine (sport, temps libre…).</span></div>`
+        + `<div class="champ" id="e-lien-c"><span class="lbl">Projet lié</span><select class="in" id="e-lien"><option value="">— aucun</option>${projets.map((p) => `<option value="${esc(p.id)}"${R.lien && R.lien.projet === p.id ? ' selected' : ''}>${esc(((p.emoji || '') + ' ' + p.name).trim())}</option>`).join('')}</select><div id="e-lien-t"></div></div>`
         + `<div class="champ" id="e-lieu-c"><span class="lbl">Lieu</span><input class="in" id="e-lieu" value="${esc(R.lieu || '')}" autocomplete="off"></div>`
         + `<details id="e-opt"${op.declare || op.trajet_min || op.prepa_min ? ' open' : ''}><summary class="lbl" style="cursor:pointer">Options</summary><div class="champ" style="margin-top:8px">
             <label class="coche" id="e-decl-c"><input type="checkbox" id="e-decl" ${op.declare ? 'checked' : ''}> Déclaré (gain intermédiaire)</label>
@@ -530,14 +563,22 @@
       MOD = null; majForm(); if (!r) setTimeout(() => { const t = $('e-titre'); if (t) t.focus(); }, 60);
     }
     let MOD = null, ETIQ = new Set();
+    /* les tâches de l'événement = celles du projet lié (décision 11), à cocher ici */
+    function vLienT() {
+      const z = $('e-lien-t'), sel = $('e-lien'); if (!z || !sel) return; const p = sel.value && C.projet(sel.value);
+      if (!p) { z.innerHTML = ''; return; }
+      const L = p.tasks || [], ouv = L.map((x, i) => [x, i]).filter(([x]) => x && !window.Projets.estSection(x));
+      z.innerHTML = ouv.length ? `<div class="taches-p">${ouv.map(([x, i]) => `<label class="coche" style="font-size:14px;padding-left:${(window.Projets.niveau(x) || 0) * 16}px${x.d ? ';opacity:.55' : ''}"><input type="checkbox" data-tp="${i}" ${x.d ? 'checked' : ''}> ${window.Projets.estEtape(L, i) ? '<b>' + esc(x.t || '') + '</b>' : esc(x.t || '')}</label>`).join('')}</div>`
+        + (o.ouvrirProjet ? '<button class="xb" type="button" data-r="lienProjet">Ouvrir le projet</button>' : lien(base + 'etabli/#p:' + encodeURIComponent(p.id), 'Ouvrir le projet')) : `<span class="note">Pas de tâche dans ce projet. ${o.ouvrirProjet ? '' : lien(base + 'etabli/#p:' + encodeURIComponent(p.id), 'Ouvrir le projet')}</span>`;
+    }
     function majForm() {
-      const md = !!MOD; ['e-type', 'e-titre-c', 'e-lieu-c', 'e-opt', 'e-note-c', 'e-etiq-c', 'e-plus-c'].forEach((id) => { const n = $(id); if (n) n.hidden = md; });
+      const md = !!MOD; ['e-type', 'e-titre-c', 'e-lien-c', 'e-lieu-c', 'e-opt', 'e-note-c', 'e-etiq-c', 'e-plus-c'].forEach((id) => { const n = $(id); if (n) n.hidden = md; });
       if (md) { $('e-projet-c').hidden = true; $('e-plus').checked = false; $('e-jusqu-c').hidden = true; $('e-duree').hidden = true; $f.querySelectorAll('#q-mom button').forEach((b) => { b.hidden = b.dataset.q !== 'heure'; }); $('q-h').hidden = false; return; }
       $f.querySelectorAll('#q-mom button').forEach((b) => { b.hidden = false; });
       const ty = R.type, pj = ty === 'projet' && $('e-projet').value, ta = ty === 'tache' && !R.id;
       $('e-etiq-c').hidden = !!pj || ta;
       $('e-projet-c').hidden = ty !== 'projet' || !!R.id; $('e-titre-c').hidden = !!pj; $('e-decl-c').hidden = ty !== 'job';
-      $('e-lieu-c').hidden = !!pj || ta; $('e-opt').hidden = !!pj || ta; $('e-note-c').hidden = !!pj || ta; $('e-plus-c').hidden = !!pj || ta;
+      $('e-lieu-c').hidden = !!pj || ta; $('e-lien-c').hidden = ty === 'projet' || ta; vLienT(); $('e-opt').hidden = !!pj || ta; $('e-note-c').hidden = !!pj || ta; $('e-plus-c').hidden = !!pj || ta;
       if (pj || ta) { $('e-plus').checked = false; $('e-jusqu-c').hidden = true; }
       $('e-duree').hidden = !!pj || ta;
     }
@@ -552,6 +593,7 @@
       if (R.type === 'tache' && !R.id) { fermer(); await C.nouvelleTache(t, jour, q); toast('Tâche ajoutée'); return; }
       const plus = $('e-plus').checked ? $('e-jusqu').value : null;
       const n = (v) => { const x = Math.max(0, Math.round(+v || 0)); return x || undefined; };
+      const li = $('e-lien').value; R.lien = li ? Object.assign({}, R.lien || {}, { projet: li }) : null;
       const opt = Object.assign({}, R.options || {}, { declare: R.type === 'job' && $('e-decl').checked ? true : undefined, trajet_min: n($('e-trajet').value), prepa_min: n($('e-prepa').value), etiquettes: ETIQ.size ? [...ETIQ] : undefined });
       Object.keys(opt).forEach((x) => { if (opt[x] === undefined) delete opt[x]; });
       const r = Object.assign({}, R, { titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? +$('e-duree').value : R.duree_min || null,
@@ -570,10 +612,11 @@
       const r = b.dataset.r; if (!r) return;
       if (r === 'fermer') { fermer(); return; }
       if (r === 'evOk') { evOk(); return; }
-      if (r === 'modeles') { ficheModeles(); return; }
+      if (r === 'modeles') { ficheModeles(MOD && MOD.id); return; }
       if (r.startsWith('rg') || r.startsWith('md')) { regl(r, b); return; }
       if (r === 'projet') { const x = X; fermer(); if (x && o.ouvrirProjet) o.ouvrirProjet(x.id); return; }
       if (r === 'projetLie') { const pid = R && R.lien && R.lien.projet; fermer(); if (pid && o.ouvrirProjet) o.ouvrirProjet(pid); return; }
+      if (r === 'lienProjet') { const id = $('e-lien').value; fermer(); if (id && o.ouvrirProjet) o.ouvrirProjet(id); return; }
       if (r === 'evSuppr') {
         if (!b.dataset.sur) { b.dataset.sur = '1'; b.textContent = 'Supprimer ?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sur; b.textContent = 'Supprimer'; } }, 4000); return; }
         fermer(); if (await C.supprimerEv(R.id)) toast('Supprimé'); return;
@@ -586,6 +629,8 @@
       if (el.id === 't-fait' && X) { C.cocherTache(X.id, el.checked); return; }
       if (el.id === 'e-plus') { $('e-jusqu-c').hidden = !el.checked; if (el.checked && $('e-jusqu').value < $('e-jour').value) $('e-jusqu').value = $('e-jour').value; return; }
       if (el.id === 'e-projet') majForm();
+      if (el.id === 'e-lien') vLienT();
+      if (el.dataset.tp != null) { C.cocherTacheProjet($('e-lien').value, +el.dataset.tp, el.checked); setTimeout(vLienT, 0); }
     }
     /* ---------- régler les règles et les modèles (en attendant Mon Locus) : rangés dans le profil ---------- */
     const TYPES_R = [['conge', 'Congé'], ['admin', 'Admin'], ['activite', 'Activité'], ['job', 'Job'], ['rdv', 'Rendez-vous']];
@@ -608,28 +653,42 @@
     function lireRg() { $f.querySelectorAll('.regle').forEach((d) => { const r = RG[+d.dataset.i]; if (!r) return; const v = (k) => d.querySelector(`[data-k="${k}"]`);
       r.nom = v('nom').value.trim(); r.cible = Math.max(0, +v('cible').value || 0); r.unite = v('unite').value; r.periode = v('periode').value; r.forge = v('forge').checked || undefined;
       r.types = [...d.querySelectorAll('[data-type-r]')].filter((x) => x.checked).map((x) => x.dataset.typeR); r.etiquettes = liste(v('etiquettes').value); }); }
-    function ficheModeles() { MD = JSON.parse(JSON.stringify(C.profil().modeles || [])); vMd(); }
+    /* les modèles (02.12, retours de Chloé) : on choisit d'abord lequel régler (un seul à la fois), et on saisit l'heure de fin
+       plutôt que la durée (la durée se calcule ; elle sert à créer l'ancre) */
+    let MDI = null;
+    function ficheModeles(id) { MD = JSON.parse(JSON.stringify(C.profil().modeles || [])); const k = MD.findIndex((m) => m.id === id); MDI = k >= 0 ? k : MD.length === 1 ? 0 : null; vMd(); }
+    const finDe = (m) => m.fin || hhmm(((enMin(m.debut || '08:30') || 0) + (m.duree || 240)) % 1440);
     function vMd() {
-      ouvrirF(tete('Modèles', 'UMA et autres : un début, des éléments à leurs heures') + MD.map((m, i) => `<div class="regle" data-m="${i}">
-        <div class="rang"><input class="in" data-k="nom" value="${esc(m.nom || '')}" placeholder="Nom (UMA matin…)" aria-label="Nom du modèle"><button class="xb" type="button" data-r="mdSuppr" data-i="${i}" aria-label="Supprimer le modèle">✕</button></div>
-        <div class="rang"><span class="note">début</span><input class="in" data-k="debut" type="time" step="300" value="${esc(m.debut || '08:30')}" style="flex:0 1 120px"><span class="note">durée</span><input class="in" data-k="duree" type="number" min="15" step="15" value="${esc(m.duree || 240)}" style="flex:0 1 80px"><span class="note">min</span></div>
+      const pied = `<div class="pied"><button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="mdOk">Enregistrer</button></div>`;
+      if (MDI == null || !MD[MDI]) {
+        ouvrirF(tete('Modèles', 'Choisis celui à régler') + `<div class="choix">${MD.map((m, i) => `<button type="button" data-r="mdChoix" data-i="${i}">${esc(m.nom || '(sans nom)')}</button>`).join('')}<button type="button" data-r="mdPlus">+ Un modèle</button></div>`
+          + '<p class="note">Un modèle (UMA…) crée l’activité et ses éléments liés (réveil, train, repas…) en une fois.</p>' + pied);
+        return;
+      }
+      const m = MD[MDI], i = MDI;
+      ouvrirF(tete(esc(m.nom || 'Nouveau modèle'), MD.length > 1 ? `<button type="button" class="xb" data-r="mdListe" style="margin-top:4px">‹ Les autres modèles</button>` : 'Un début, une fin, des éléments à leurs heures') + `<div class="regle" data-m="${i}">
+        <input class="in" data-k="nom" value="${esc(m.nom || '')}" placeholder="Nom (UMA matin…)" aria-label="Nom du modèle">
+        <div class="rang"><span class="note">de</span><input class="in" data-k="debut" type="time" step="300" value="${esc(m.debut || '08:30')}" aria-label="Heure de début" style="flex:0 1 120px"><span class="note">à</span><input class="in" data-k="fin" type="time" step="300" value="${esc(finDe(m))}" aria-label="Heure de fin" style="flex:0 1 120px"></div>
         <input class="in" data-k="etiquettes" value="${esc((m.etiquettes || []).join(', '))}" placeholder="Étiquettes (sport…)" aria-label="Étiquettes">
         <span class="lbl">Éléments (heure saisie à la main)</span>
         ${(m.elements || []).map((e, j) => `<div class="rang" data-e="${j}"><input class="in" data-k="titre" value="${esc(e.titre || '')}" placeholder="Réveil, train…" aria-label="Élément" style="flex:2 1 120px"><input class="in" data-k="heure" type="time" step="300" value="${esc(e.heure || '')}" aria-label="Heure" style="flex:0 1 110px"><label class="coche" style="font-size:13px"><input type="checkbox" data-k="veille" ${e.veille ? 'checked' : ''}> la veille</label><button class="xb" type="button" data-r="mdESuppr" data-i="${i}" data-j="${j}" aria-label="Enlever">✕</button></div>`).join('')}
-        <div class="pied" style="justify-content:flex-start;margin:0"><button class="xb" type="button" data-r="mdEPlus" data-i="${i}">+ Un élément</button></div></div>`).join('')
-        + `<div class="pied" style="justify-content:flex-start"><button class="btn" type="button" data-r="mdPlus">+ Un modèle</button></div>
+        <div class="pied" style="justify-content:flex-start;margin:0"><button class="xb" type="button" data-r="mdEPlus" data-i="${i}">+ Un élément</button></div></div>
         <p class="note">Les heures des éléments sont celles d’un jour où le modèle commence à son heure de début ; si tu le poses plus tôt ou plus tard, tout se décale d’autant.</p>
-        <div class="pied"><button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="mdOk">Enregistrer</button></div>`);
+        <div class="pied"><button class="btn dang gauche" type="button" data-r="mdSuppr">Supprimer ce modèle</button><button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="mdOk">Enregistrer</button></div>`);
     }
     function lireMd() { $f.querySelectorAll('[data-m]').forEach((d) => { const m = MD[+d.dataset.m]; if (!m) return; const v = (k) => d.querySelector(`:scope > .rang [data-k="${k}"], :scope > [data-k="${k}"]`);
-      m.nom = v('nom').value.trim(); m.debut = v('debut').value || '08:30'; m.duree = Math.max(15, +v('duree').value || 240); m.etiquettes = liste(v('etiquettes').value); m.type = m.type || 'activite';
+      m.nom = v('nom').value.trim(); m.debut = v('debut').value || '08:30'; m.fin = v('fin').value || finDe(m);
+      let du = (enMin(m.fin) || 0) - (enMin(m.debut) || 0); if (du <= 0) du += 1440; m.duree = Math.max(15, du);
+      m.etiquettes = liste(v('etiquettes').value); m.type = m.type || 'activite';
       m.elements = [...d.querySelectorAll('[data-e]')].map((r) => { const e = m.elements[+r.dataset.e] || {}; return Object.assign(e, { titre: r.querySelector('[data-k="titre"]').value.trim(), heure: r.querySelector('[data-k="heure"]').value, veille: r.querySelector('[data-k="veille"]').checked || undefined, role: e.role || 'el' + Math.random().toString(36).slice(2, 6), duree: e.duree || 15 }); }); }); }
     async function regl(r, b) {
       if (r === 'rgPlus') { lireRg(); RG.push({ id: 'r' + Date.now().toString(36), nom: '', cible: 1, unite: 'fois', periode: 'semaine', types: [], etiquettes: [] }); vRg(); return; }
       if (r === 'rgSuppr') { lireRg(); RG.splice(+b.dataset.i, 1); vRg(); return; }
       if (r === 'rgOk') { lireRg(); const L = RG.filter((x) => x.nom); fermer(); if (await C.enregistrerProfil({ regles: L })) toast('Règles enregistrées'); else toast('Enregistrées sur cet appareil (réseau ?)'); return; }
-      if (r === 'mdPlus') { lireMd(); MD.push({ id: 'm' + Date.now().toString(36), nom: '', type: 'activite', etiquettes: [], debut: '08:30', duree: 240, elements: [] }); vMd(); return; }
-      if (r === 'mdSuppr') { lireMd(); MD.splice(+b.dataset.i, 1); vMd(); return; }
+      if (r === 'mdPlus') { lireMd(); MD.push({ id: 'm' + Date.now().toString(36), nom: '', type: 'activite', etiquettes: [], debut: '08:30', fin: '12:30', duree: 240, elements: [] }); MDI = MD.length - 1; vMd(); return; }
+      if (r === 'mdChoix') { lireMd(); MDI = +b.dataset.i; vMd(); return; }
+      if (r === 'mdListe') { lireMd(); MDI = null; vMd(); return; }
+      if (r === 'mdSuppr') { if (!b.dataset.sur) { b.dataset.sur = '1'; b.textContent = 'Supprimer ?'; return; } MD.splice(MDI, 1); MDI = null; vMd(); return; }
       if (r === 'mdEPlus') { lireMd(); const m = MD[+b.dataset.i]; m.elements = (m.elements || []).concat([{ role: 'el' + Date.now().toString(36), titre: '', heure: '', duree: 15 }]); vMd(); return; }
       if (r === 'mdESuppr') { lireMd(); const m = MD[+b.dataset.i]; m.elements.splice(+b.dataset.j, 1); vMd(); return; }
       if (r === 'mdOk') { lireMd(); const L = MD.filter((x) => x.nom).map((m) => Object.assign(m, { elements: (m.elements || []).filter((e) => e.titre && e.heure) })); fermer(); if (await C.enregistrerProfil({ modeles: L })) toast('Modèles enregistrés'); else toast('Enregistrés sur cet appareil (réseau ?)'); }
@@ -669,18 +728,25 @@
 .cal-sem .cal-chips{flex:1}
 .cal-sem .vide,.cal-s-c .vide{font-size:12px;color:var(--ink-3)}
 .cal-cible{outline:2px solid var(--accent);outline-offset:-2px;background:color-mix(in srgb,var(--accent) 16%,var(--surface))!important}
-/* vue simple */
-.cal-s{display:flex;flex-direction:column;gap:4px}
-.cal-s-tete,.cal-s-j{display:grid;grid-template-columns:42px minmax(0,1fr) minmax(0,1fr);gap:4px}
-.cal-s-tete span{font:600 10.5px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--on-page);opacity:.75;padding:0 6px}
-.cal-s-l{grid-row:1/3;font:600 11px/1.1 var(--f-mono);text-transform:uppercase;color:var(--on-page);opacity:.8;display:flex;flex-direction:column;align-items:center;padding-top:6px}
+/* vue simple (02.12, retours de Chloé) : par jour, le matin au-dessus de l'après-midi, chacun haut comme 3 bulles ;
+   3 rangées selon l'heure ; ce qui prend toute la journée, dans une colonne à gauche, sur toute la hauteur */
+.cal-s{display:flex;flex-direction:column;gap:8px}
+.cal-s-j{display:grid;grid-template-columns:42px minmax(0,1fr);gap:4px}
+.cal-s-l{font:600 11px/1.1 var(--f-mono);text-transform:uppercase;color:var(--on-page);opacity:.8;display:flex;flex-direction:column;align-items:center;padding-top:6px;border-radius:10px}
 .cal-s-l b{font:700 17px/1.1 var(--f-display);letter-spacing:-.03em;opacity:1}
 .cal-s-j.auj .cal-s-l{opacity:1}
 .cal-s-j.auj .cal-s-l b{background:var(--accent);color:var(--on-acc);border-radius:8px;padding:2px 5px}
-.cal-s-jour{grid-column:2/4;display:flex;flex-wrap:wrap;gap:4px;border-radius:10px;padding:3px;background:color-mix(in srgb,var(--surface) 55%,transparent)}
+.cal-s-b{display:flex;gap:4px;min-width:0}
+.cal-s-jour{flex:0 0 30%;max-width:130px;display:flex;flex-direction:column;gap:3px;border-radius:10px;padding:3px;background:color-mix(in srgb,var(--surface) 55%,transparent)}
 .cal-s-jour.vide{display:none}
-.cal.glisse .cal-s-l{outline:1.5px dashed color-mix(in srgb,var(--on-page) 45%,transparent);outline-offset:-2px;border-radius:10px}
-.cal-s-c{background:var(--surface);border-radius:10px;padding:4px;min-height:46px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-s-jour .cal-el{flex:1;align-items:flex-start;flex-direction:column;gap:1px}
+.cal-s-jour .cal-el .t{white-space:normal;overflow-wrap:anywhere}
+.cal-s-hs{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal.glisse .cal-s-l{outline:1.5px dashed color-mix(in srgb,var(--on-page) 45%,transparent);outline-offset:-2px}
+.cal-s-c{position:relative;background:var(--surface);border-radius:10px;padding:4px;min-height:86px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-s-c::after{content:attr(data-lab);position:absolute;right:7px;top:4px;font:600 9.5px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);opacity:.7;pointer-events:none}
+.cal-s-c .r{flex:1 0 auto;min-height:24px;display:flex;flex-wrap:wrap;gap:3px;align-items:flex-start;align-content:flex-start;min-width:0}
+.cal-s-c .r .cal-el{max-width:calc(100% - 4px)}
 .cal-s-j.we .cal-s-c{background:color-mix(in srgb,var(--surface) 70%,var(--page))}
 /* vue en heures */
 .cal-h{background:var(--surface);color:var(--ink);border-radius:16px;padding:8px 10px}
@@ -704,6 +770,31 @@
 .cal-h-t{display:flex;gap:6px}
 .cal-h-t .cal-p{background:none;height:14px}
 .cal-h-t span{position:absolute;transform:translateX(-50%);font:10px var(--f-mono);color:var(--ink-3)}
+/* vue journée (02.12) : un jour, les heures de haut en bas */
+.cal-js{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal-js button{border:0;border-radius:10px;padding:5px 0;background:var(--surface);color:var(--ink);font:600 10.5px/1.15 var(--f-mono);text-transform:uppercase;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
+.cal-js button b{font:700 16px/1.1 var(--f-display);letter-spacing:-.03em;text-transform:none}
+.cal-js button.we{background:color-mix(in srgb,var(--surface) 70%,var(--page))}
+.cal-js button.auj b{color:var(--accent-ink)}
+.cal-js button[aria-pressed="true"]{background:var(--accent);color:var(--on-acc)}
+.cal-js button[aria-pressed="true"] b{color:var(--on-acc)}
+.cal-js button i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.55}
+.cal-js button i.non{opacity:0}
+.cal-j{background:var(--surface);color:var(--ink);border-radius:16px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.cal-j-band{display:flex;flex-wrap:wrap;gap:4px;min-height:26px;border-radius:8px;padding:2px}
+.cal-j-band .vide{font-size:12px;color:var(--ink-3);align-self:center}
+.cal-j-g{display:flex;gap:6px}
+.cal-j-h{width:34px;flex:none;position:relative}
+.cal-j-h span{position:absolute;right:0;transform:translateY(-50%);font:10.5px var(--f-mono);color:var(--ink-3)}
+.cal-pv{position:relative;flex:1;min-width:0;border-radius:6px;background-image:linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:100% ${100 / PLAGE}%}
+.cal-pv .cal-el{position:absolute;padding:2px 6px;font-size:12px;border-radius:6px;align-items:flex-start;flex-direction:column;gap:0}
+.cal-pv .cal-el .h{font-size:10px}
+.cal-pv .cal-el.court{flex-direction:row;align-items:center;gap:6px;padding-top:0;padding-bottom:0}
+.cal-pv .maint{position:absolute;left:-2px;right:-2px;height:2px;background:var(--bad);border-radius:1px;z-index:2;pointer-events:none}
+.cal-pv .marge{position:absolute;border-radius:4px;pointer-events:none;background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--c) 40%,transparent) 0 3px,transparent 3px 6px)}
+.cal-pv .poignee{position:absolute;left:0;right:0;height:11px;touch-action:none;cursor:ns-resize;z-index:1}
+.cal-pv .poignee.g{top:-3px}.cal-pv .poignee.d{bottom:-3px}
+.cal-pv .poignee::after{content:"";position:absolute;left:40%;right:40%;height:2px;border-radius:1px;background:currentColor;opacity:.5;top:4px}
 /* vue mois */
 .cal-m{display:grid;grid-template-columns:30px repeat(7,minmax(0,1fr));gap:3px}
 .cal-m-t{font:600 10.5px var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--on-page);opacity:.75;text-align:center}
@@ -757,21 +848,35 @@
 .cal-r.regl{border:0;background:none;color:var(--on-page);text-decoration:underline;cursor:pointer;padding:4px 4px}
 .cal-manque{margin:0;font-size:12.5px;color:var(--on-page);opacity:.85}
 .cal-el.lie{opacity:.8;font-style:italic}
+.cal-org{border:2px solid var(--accent)}
+.cal-org-t{display:flex;align-items:center;gap:10px}
+.cal-org-t b{font:700 15px/1.2 var(--f-display);letter-spacing:-.01em}
+.cal-org-pas{display:inline-flex;gap:4px}
+.cal-org-pas span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:600 11px var(--f-mono);background:var(--surface-2);color:var(--ink-3)}
+.cal-org-pas span.ici{background:var(--accent);color:var(--on-acc)}
+.cal-org-pas span.fait{background:var(--good-soft);color:var(--ink)}
+.cal-org-pied{display:flex;gap:8px;justify-content:flex-end}
+.cal-org-b{border:0;border-radius:99px;padding:8px 16px;font:600 14px var(--f-body);cursor:pointer;background:var(--surface-2);color:var(--ink)}
+.cal-org-b.pri{background:var(--accent);color:var(--on-acc)}
+.cal-boite .cal-r.regl{color:var(--ink-3)}
+
 .cal-sheet .regle{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .cal-sheet .regle .rang .in{flex:1 1 90px}
+.cal-sheet .taches-p{display:flex;flex-direction:column;gap:4px;margin:4px 0;max-height:220px;overflow:auto}
+.cal-sheet a.xb{text-decoration:none;align-self:flex-start}
 .cal-seg{display:inline-flex;background:var(--creux);border-radius:99px;padding:3px;gap:2px;align-self:flex-start}
 .cal-seg button{border:0;background:none;color:var(--on-page);border-radius:99px;padding:6px 12px;font:600 13.5px var(--f-body);cursor:pointer}
 .cal-seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-acc)}
 .cal-m-j.off,.cal-s-j.off .cal-s-c{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 9%,transparent) 0 4px,transparent 4px 9px)}
-@media (max-width:420px){.cal-s-tete,.cal-s-j{grid-template-columns:34px minmax(0,1fr) minmax(0,1fr)}.cal-el{font-size:12px}.cal-m{grid-template-columns:22px repeat(7,minmax(0,1fr))}.cal-m-j{min-height:62px}}`;
+@media (max-width:420px){.cal-s-j{grid-template-columns:34px minmax(0,1fr)}.cal-el{font-size:12px}.cal-m{grid-template-columns:22px repeat(7,minmax(0,1fr))}.cal-m-j{min-height:62px}}`;
     document.head.appendChild(s);
   }
 
   /* un élément affiché ; zone = 's' (vue simple), 'h' (vue en heures, positionné), 'm' (mois), 'c' (puce) */
   function puce(V, x, zone, style) {
     V.map.set(x.k, x);
-    const cl = ['cal-el', x.src === 'x' ? 'x' : x.src === 'd' ? 'd' : '', x.lie ? 'lie' : '', x.fait ? 'fait' : '', x.imp ? 'imp' : '', x.pale ? 'pale' : '', zone === 'h' && x.flou ? 'flou' : '', style && style.etroit ? 'etroit' : ''].filter(Boolean).join(' ');
-    const h = x.debut && zone !== 'h' ? `<span class="h">${hCourt(x.debut)}</span>` : '';
+    const cl = ['cal-el', x.src === 'x' ? 'x' : x.src === 'd' ? 'd' : '', x.lie ? 'lie' : '', x.fait ? 'fait' : '', x.imp ? 'imp' : '', x.pale ? 'pale' : '', (zone === 'h' || zone === 'v') && x.flou ? 'flou' : '', style && style.etroit ? 'etroit' : '', style && style.court ? 'court' : ''].filter(Boolean).join(' ');
+    const h = x.debut && zone !== 'h' ? `<span class="h">${hCourt(x.debut)}${zone === 'v' && x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : ''}</span>` : '';
     const mo = !x.debut && x.moment && zone === 'm' ? `<span class="m">${x.moment === 'matin' ? 'mat.' : 'ap.-m.'}</span>` : '';
     const pre = x.src === 't' ? (x.fait ? '☑ ' : x.imp ? '★ ' : '☐ ') : x.src === 'd' ? '⏰ ' : '';
     const dec = x.src === 'e' && x.options && x.options.declare ? ' · déclaré' : '';
@@ -781,6 +886,7 @@
     return `<button type="button" class="${cl}" data-cal-k="${x.k}"${x.mobile ? ' data-cal-drag' : ''}${style && style.ab ? ` data-a="${style.ab[0]}" data-b="${style.ab[1]}"` : ''} title="${esc(tip)}"${pos}>${bords}${h}${mo}<span class="t">${esc(pre + x.titre + dec)}</span></button>`;
   }
   const ordre = (x) => (x.debut ? enMin(x.debut) : x.moment ? enMin(MOMENT_H[x.moment]) - 1 : -1);
+  const NOMS_VUE = { simple: 'Simple', heures: 'Heures', journee: 'Journée', mois: 'Mois' };
   const parOrdre = (a, b) => ordre(a) - ordre(b) || String(a.titre).localeCompare(String(b.titre), 'fr');
 
   function monter(C, root, opts) {
@@ -792,10 +898,10 @@
     function dessiner() {
       if (GL && GL.on) return; /* pas pendant un glisser */
       V.map.clear(); const o = V.o; let h = '';
-      if (o.choixVue) h += `<div class="cal-seg" role="group" aria-label="Vue">${o.choixVue.map((v) => `<button type="button" data-cal-vue="${v}" aria-pressed="${o.vue === v}">${({ simple: 'Simple', heures: 'Heures', mois: 'Mois' })[v]}</button>`).join('')}</div>`;
-      if (o.regles && o.vue !== 'mois') h += vRegles();
+      if (o.choixVue) h += `<div class="cal-seg" role="group" aria-label="Vue">${o.choixVue.map((v) => `<button type="button" data-cal-vue="${v}" aria-pressed="${o.vue === v}">${NOMS_VUE[v]}</button>`).join('')}</div>`;
+      const et = o.vue !== 'mois' ? etapeOrg() : null;
       if (o.vue === 'mois') h += vMois();
-      else { if (o.placer) h += vTray(); if (!o.sansSemaine) h += vSem(); h += o.vue === 'heures' ? vHeures() : vSimple(); }
+      else { if (et) h += vOrganiser(et); else if (o.placer) h += vTray(); if (!o.sansSemaine) h += vSem(); h += o.vue === 'heures' ? vHeures() : o.vue === 'journee' ? vJournee() : vSimple(); }
       const y = V.o.defile ? V.o.defile.scrollTop : null;
       root.innerHTML = h;
       if (y != null) V.o.defile.scrollTop = y;
@@ -807,40 +913,82 @@
     const pa = (x) => !V.o.placer || V.o.placer === 'tout' || V.o.placer === x.src || x.src === 'x' || x.src === 'e' || x.src === 'd';
     /* ce que la routine ne place pas à cette étape reste visible, un peu pâle, mais immobile */
     const vu = (x) => { if (!pa(x)) { x.mobile = false; x.pale = true; } return x; };
-    /* les compteurs des règles, en haut de la semaine ; rien n'est bloqué, une règle pas remplie est signalée */
-    function vRegles() {
-      const R = C.compter(semaine()); if (!R.length && !V.o.reglerRegles) return '';
-      const nb = (x) => String(Math.round(x * 10) / 10).replace('.', ',');
-      const manque = R.filter((r) => !r.ok).map((r) => { const k = (+r.cible || 0) - r.valeur; return nb(k) + ' ' + (r.unite === 'fois' ? 'fois ' : 'demi-journée' + (k > 1 ? 's ' : ' ')) + r.nom.toLowerCase() + (r.mois ? ' (' + r.mois + ')' : ''); });
-      return `<div class="cal-regles">${R.map((r) => `<span class="cal-r${r.ok ? ' ok' : ' manque'}" title="${esc(r.nom)} : ${nb(r.valeur)} sur ${nb(+r.cible || 0)}${r.mois ? ' en ' + r.mois : ' cette semaine'}">${esc(r.nom)} <b>${nb(r.valeur)}/${nb(+r.cible || 0)}</b>${r.mois ? ' <small>' + r.mois + '</small>' : ''}</span>`).join('')}${V.o.reglerRegles !== false ? '<button type="button" class="cal-r regl" data-cal-regles>Règles</button>' : ''}</div>`
-        + (manque.length ? `<p class="cal-manque">Il manque : ${esc(manque.join(' · '))}</p>` : '');
+    /* les règles ne sont plus des scores (02.12) : ce qui leur manque devient des bulles à placer, dans « À placer »
+       ou dans l'étape 2 d'« Organiser » ; le mécanisme est celui des séances de la Forge (elles sont dans la même rangée). */
+    const avecBulles = () => V.o.regles && V.o.placer && V.o.placer !== 't' && V.o.placer !== 'p';
+    const bRegles = () => (V.o.reglerRegles !== false && V.o.regles ? '<button type="button" class="cal-r regl" data-cal-regles>Règles</button>' : '');
+    function vBulles(N, pl) {
+      const ok = (s2) => pl === 'tout' || pl === s2, A = C.aPlacer(N), ch = (L) => L.map((x) => puce(V, x, 'c')).join('');
+      const L = (V.o.regles ? C.bulles(N) : []).concat(ok('f') ? A.seances : []);
+      const regl = V.o.regles && (C.profil().regles || []).length;
+      const vide = regl ? '<span class="cal-note">tout est placé ✓</span>' : `<span class="cal-note">${ok('f') && !A.forge ? 'les séances apparaîtront après la prochaine ouverture de la Forge' : 'toutes placées'}</span>`;
+      return `<div class="cal-chips">${ch(L) || vide}${bRegles()}</div>` + (ok('f') && A.facultatives.length ? `<details data-cal-det="fac"${V.ouvert.fac ? ' open' : ''}><summary class="cal-note">Séances facultatives (${A.facultatives.length})</summary><div class="cal-chips" style="margin-top:6px">${ch(A.facultatives)}</div></details>` : '');
+    }
+    /* ---------- Organiser la semaine (02.12, brique commune ; la routine du lundi l'appelle) ----------
+       Une bande en haut, une étape à la fois : 1. les rendez-vous → « Fait » → 2. les bulles (règles, séances) → 3. le reste.
+       opts.organiser = true (la page : quand la semaine, l'actuelle ou une suivante, n'est pas encore organisée) ou
+       { etape, routine: true } (la routine : l'étape vient de la routine, pas de « Fait », c'est son « Suivant » qui avance).
+       « Plus tard » la cache pour cette semaine sur cet appareil ; « Organiser la semaine » (dans « À placer ») la rouvre. */
+    const ETAPES_ORG = [['rdv', 'Place tes rendez-vous'], ['bulles', 'Place tes bulles'], ['reste', 'Place le reste']];
+    const ORG_K = ['rdv', 'bulles', 'reste', 'fait'];
+    const PT = 'locus-cal-orgtard-' + (C.opts.uid || '');
+    const plusTard = () => { try { return JSON.parse(localStorage.getItem(PT) || '[]'); } catch (e) { return []; } };
+    function etapeOrg() {
+      const o = V.o.organiser; if (!o) return null; if (o.etape) return o.etape;
+      const N = semaine(); if (lundi(N) < lundi(wkKey(new Date())) || plusTard().includes(N)) return null;
+      const v = C.org(N); return v === 'fait' ? null : v || 'rdv';
+    }
+    function vOrganiser(et) {
+      const N = semaine(), i = ETAPES_ORG.findIndex((e) => e[0] === et), rt = V.o.organiser && V.o.organiser.routine, pl = rt ? V.o.placer || 'tout' : 'tout';
+      const ok = (s2) => pl === 'tout' || pl === s2, ch = (L) => L.map((x) => puce(V, x, 'c')).join('');
+      let c = '';
+      if (et === 'rdv') { const px = (C.etat().proton || {}).cals || []; c = `<p class="cal-note">Les rendez-vous de la semaine${px.length ? ' (ceux de Proton sont déjà là)' : ''} : touche une case vide ou « + Un rendez-vous ».</p><div class="cal-chips"><button type="button" class="cal-r regl" data-cal-org-plus>+ Un rendez-vous</button></div>`; }
+      else if (et === 'bulles') c = vBulles(N, pl);
+      else { const A = C.aPlacer(N); let h2 = '';
+        if (ok('p')) h2 += `<span class="cal-ey">Projets</span><div class="cal-chips">${ch(A.projets) || '<span class="cal-note">aucun prévu cette semaine</span>'}</div>` + (A.autres.length ? `<details data-cal-det="autres"${V.ouvert.autres ? ' open' : ''}><summary class="cal-note">Autres projets (${A.autres.length})</summary><div class="cal-chips" style="margin-top:6px">${ch(A.autres)}</div></details>` : '');
+        if (ok('t')) h2 += `<span class="cal-ey">Tâches</span><div class="cal-chips">${ch(A.taches) || '<span class="cal-note">toutes placées</span>'}</div>`;
+        c = h2 || '<p class="cal-note">Rien d’autre à placer.</p>'; }
+      const pas = ETAPES_ORG.map((e, k) => `<span class="${k < i ? 'fait' : k === i ? 'ici' : ''}">${k + 1}</span>`).join('');
+      return `<div class="cal-boite cal-org" data-org="${et}"><div class="cal-org-t"><span class="cal-org-pas">${pas}</span><b>${ETAPES_ORG[i][1]}</b></div>${c}`
+        + (rt ? '' : `<div class="cal-org-pied"><button type="button" class="cal-org-b" data-cal-org="tard">Plus tard</button><button type="button" class="cal-org-b pri" data-cal-org="fait">${i < 2 ? 'Fait' : 'Terminé'}</button></div>`) + '</div>';
+    }
+    async function orgAction(a) {
+      const N = semaine();
+      if (a === 'tard') { const L = plusTard().filter((x) => x >= wkKey(new Date())); if (!L.includes(N)) L.push(N); try { localStorage.setItem(PT, JSON.stringify(L)); } catch (e) {} dessiner(); return; }
+      if (a === 'ouvrir') { try { localStorage.setItem(PT, JSON.stringify(plusTard().filter((x) => x !== N))); } catch (e) {} await C.setOrg(N, 'rdv'); dessiner(); return; }
+      const k = ORG_K.indexOf(etapeOrg()); await C.setOrg(N, ORG_K[k + 1] || 'fait'); if (V.o.surOrganise && ORG_K[k + 1] === 'fait') V.o.surOrganise(N); dessiner();
     }
     function vTray() {
-      const N = semaine(), A = C.aPlacer(N), pl = V.o.placer, ok = (s) => pl === 'tout' || pl === s;
+      const N = semaine(), A = C.aPlacer(N), pl = V.o.placer, ok = (s2) => pl === 'tout' || pl === s2;
       const ch = (L) => L.map((x) => puce(V, x, 'c')).join('');
       const det = (id, t, L) => (L.length ? `<details data-cal-det="${id}"${V.ouvert[id] ? ' open' : ''}><summary class="cal-note">${t} (${L.length})</summary><div class="cal-chips" style="margin-top:6px">${ch(L)}</div></details>` : '');
-      let h = '';
-      if (ok('p')) h += `<span class="cal-ey">Projets</span><div class="cal-chips">${ch(A.projets) || '<span class="cal-note">aucun prévu cette semaine</span>'}</div>` + det('autres', 'Autres projets', A.autres);
-      if (ok('f')) h += `<span class="cal-ey">Séances</span><div class="cal-chips">${ch(A.seances) || `<span class="cal-note">${A.forge ? 'toutes placées' : 'elles apparaîtront après la prochaine ouverture de la Forge'}</span>`}</div>` + det('fac', 'Séances facultatives', A.facultatives);
-      if (ok('t')) h += `<span class="cal-ey">Tâches</span><div class="cal-chips">${ch(A.taches) || '<span class="cal-note">toutes placées</span>'}</div>`;
-      const n = A.projets.length + A.seances.length + A.taches.length;
-      return V.o.trayReplie ? `<details class="cal-boite" data-cal-det="tray"${V.ouvert.tray ? ' open' : ''}><summary class="cal-ey">À placer${n ? ' · ' + n : ''}</summary>${h}</details>` : `<div class="cal-boite"><span class="cal-ey">À placer</span>${h}</div>`;
+      let h = '', nb = 0;
+      if (avecBulles() || ok('f')) { const B = V.o.regles ? C.bulles(N) : []; nb += B.length + (ok('f') ? A.seances.length : 0); h += `<span class="cal-ey">${V.o.regles && (C.profil().regles || []).length ? 'Bulles' : 'Séances'}</span>` + vBulles(N, pl); }
+      if (ok('p')) { nb += A.projets.length; h += `<span class="cal-ey">Projets</span><div class="cal-chips">${ch(A.projets) || '<span class="cal-note">aucun prévu cette semaine</span>'}</div>` + det('autres', 'Autres projets', A.autres); }
+      if (ok('t')) { nb += A.taches.length; h += `<span class="cal-ey">Tâches</span><div class="cal-chips">${ch(A.taches) || '<span class="cal-note">toutes placées</span>'}</div>`; }
+      const orgB = V.o.organiser && !V.o.organiser.etape && lundi(N) >= lundi(wkKey(new Date())) ? '<button type="button" class="cal-r regl" data-cal-org="ouvrir">Organiser la semaine</button>' : '';
+      return V.o.trayReplie ? `<details class="cal-boite" data-cal-det="tray"${V.ouvert.tray ? ' open' : ''}><summary class="cal-ey">À placer${nb ? ' · ' + nb : ''}</summary>${orgB ? `<div class="cal-chips">${orgB}</div>` : ''}${h}</details>` : `<div class="cal-boite"><div class="cal-chips" style="align-items:center;justify-content:space-between"><span class="cal-ey">À placer</span>${orgB}</div>${h}</div>`;
     }
     function vSem() {
       const N = semaine(), m = lundi(N), L = els(m, plusJ(m, 6)).filter((x) => x.sem === N).map(vu);
       return `<div class="cal-sem" data-cal-depot data-sem="${N}"><span class="lab">Semaine</span><div class="cal-chips">${L.map((x) => puce(V, x, 'c')).join('') || '<span class="vide">glisse ici un projet pour toute la semaine</span>'}</div></div>`;
     }
+    /* la rangée d'un élément dans sa demi-journée : 0 en haut, 2 en bas (12 h en bas du matin, le soir en bas de l'après-midi) */
+    const rangee = (x) => { if (!x.debut) return 0; const m = enMin(x.debut); return m < DEMI ? (m < 540 ? 0 : m < 660 ? 1 : 2) : (m < 930 ? 0 : m < 1110 ? 1 : 2); };
+    function demi(d, mo, L) {
+      const R = [[], [], []]; L.forEach((x) => R[rangee(x)].push(x));
+      return `<div class="cal-s-c" data-cal-depot data-jour="${d}" data-moment="${mo}" data-lab="${mo === 'matin' ? 'matin' : 'ap.-midi'}">${R.map((r) => `<div class="r">${r.map((x) => puce(V, x, 's')).join('')}</div>`).join('')}</div>`;
+    }
     function vSimple() {
       const N = semaine(), m = lundi(N), E = els(m, plusJ(m, 6)).filter((x) => !x.sem).map(vu), A = auj();
-      let h = '<div class="cal-s"><div class="cal-s-tete"><span></span><span>matin</span><span>après-midi</span></div>';
+      let h = '<div class="cal-s">';
       for (let i = 0; i < 7; i++) {
         const d = plusJ(m, i), L = E.filter((x) => x.jour === d).sort(parOrdre);
         const jour = L.filter((x) => !x.debut && !x.moment), mat = L.filter((x) => (x.debut ? momentDe(x.debut) : x.moment) === 'matin'), apm = L.filter((x) => (x.debut ? momentDe(x.debut) : x.moment) === 'aprem');
         /* le jour lui-même (à gauche) reçoit ce qui va sur toute la journée : rien ne bouge dans la page pendant un glisser */
-        h += `<div class="cal-s-j${d === A ? ' auj' : ''}${i > 4 ? ' we' : ''}${jc(d)}"><div class="cal-s-l" data-cal-depot data-jour="${d}" data-moment="" title="Toute la journée">${JOURS[i]}<b>${parse(d).getDate()}</b></div>`
-          + `<div class="cal-s-jour${jour.length ? '' : ' vide'}" data-cal-depot data-jour="${d}" data-moment="">${jour.map((x) => puce(V, x, 's')).join('')}</div>`
-          + `<div class="cal-s-c" data-cal-depot data-jour="${d}" data-moment="matin">${mat.map((x) => puce(V, x, 's')).join('')}</div>`
-          + `<div class="cal-s-c" data-cal-depot data-jour="${d}" data-moment="aprem">${apm.map((x) => puce(V, x, 's')).join('')}</div></div>`;
+        h += `<div class="cal-s-j${d === A ? ' auj' : ''}${i > 4 ? ' we' : ''}${jc(d)}" data-jour-l="${d}"><div class="cal-s-l" data-cal-depot data-jour="${d}" data-moment="" title="Toute la journée"${V.o.jourChoisi ? ' data-cal-jour="' + d + '"' : ''}>${JOURS[i]}<b>${parse(d).getDate()}</b></div>`
+          + `<div class="cal-s-b"><div class="cal-s-jour${jour.length ? '' : ' vide'}" data-cal-depot data-jour="${d}" data-moment="">${jour.map((x) => puce(V, x, 's')).join('')}</div>`
+          + `<div class="cal-s-hs">${demi(d, 'matin', mat)}${demi(d, 'aprem', apm)}</div></div></div>`;
       }
       return h + '</div>';
     }
@@ -881,21 +1029,51 @@
       const g0 = lundi(wkDe(d1)), g1 = plusJ(lundi(wkDe(dn)), 6), E = els(g0, g1).filter((x) => !x.sem), A = auj();
       let h = '<div class="cal-m"><span></span>' + JOURS.map((j) => `<span class="cal-m-t">${j}</span>`).join('');
       for (let d = g0; d <= g1; d = plusJ(d, 1)) {
-        const i = jIdx(d); if (i === 0) h += `<button type="button" class="cal-m-s" data-cal-semaine="${wkDe(d)}" title="Ouvrir la semaine">S${wkNum(wkDe(d))}</button>`;
+        const i = jIdx(d); if (i === 0) h += `<button type="button" class="cal-m-s" data-cal-semaine="${wkDe(d)}" title="Ouvrir la semaine">${V.o.dates ? '›' : 'S' + wkNum(wkDe(d))}</button>`;
         const L = E.filter((x) => x.jour === d).sort(parOrdre), max = 4;
         h += `<div class="cal-m-j${d.slice(0, 7) !== mo ? ' hors' : ''}${d === A ? ' auj' : ''}${i > 4 ? ' we' : ''}${jc(d)}" data-cal-depot data-mois data-jour="${d}"><span class="n">${parse(d).getDate()}</span>${L.slice(0, L.length > max ? max - 1 : max).map((x) => puce(V, x, 'm')).join('')}${L.length > max ? `<span class="plus">+${L.length - max + 1}</span>` : ''}</div>`;
       }
       return h + '</div>';
     }
 
+    /* vue journée (02.12, Chloé) : un jour, les heures de haut en bas (7 h → 22 h, 48 px l'heure) ; en haut, les jours de la semaine */
+    const HPX = 48;
+    const pv = (mn) => ((Math.min(Math.max(mn / 60, H0), H1) - H0) * HPX);
+    function jourVu() { const N = semaine(), m = lundi(N), j = V.o.jour; return j && wkDe(j) === N ? j : auj() >= m && auj() <= plusJ(m, 6) ? auj() : m; }
+    function vJournee() {
+      const N = semaine(), m = lundi(N), d = jourVu(), A = auj(), Ew = els(m, plusJ(m, 6)).filter((x) => !x.sem);
+      let h = '<div class="cal-js" role="group" aria-label="Jours">';
+      for (let i = 0; i < 7; i++) { const j = plusJ(m, i), n = Ew.filter((x) => x.jour === j).length;
+        h += `<button type="button" class="${i > 4 ? 'we' : ''}${j === A ? ' auj' : ''}${jc(j)}" data-cal-jour="${j}" data-cal-depot data-jour="${j}" data-mois aria-pressed="${j === d}">${JOURS[i]}<b>${parse(j).getDate()}</b><i class="${n ? '' : 'non'}"></i></button>`; }
+      h += '</div>';
+      const L = Ew.filter((x) => x.jour === d).map(vu);
+      const band = L.filter((x) => !x.debut && !x.moment);
+      const blocs = L.filter((x) => !band.includes(x)).map((x) => { const a = x.debut ? enMin(x.debut) : enMin(x.moment ? MOMENT_H[x.moment] : DEFAUT[x.src]); x.flou = !x.debut; return { x, a, b: a + Math.max(x.min || 60, 20) }; });
+      blocs.sort((p, q) => p.a - q.a || q.b - p.b); const fins = []; blocs.forEach((b) => { let l = fins.findIndex((f) => f <= b.a); if (l < 0) { l = fins.length; fins.push(0); } fins[l] = b.b; b.l = l; });
+      const nl = Math.max(1, fins.length), haut = PLAGE * HPX;
+      h += `<div class="cal-j"><div class="cal-j-band" data-cal-depot data-jour="${d}" data-moment="" title="Toute la journée">${band.map((x) => puce(V, x, 's')).join('') || '<span class="vide">toute la journée</span>'}</div><div class="cal-j-g"><div class="cal-j-h" style="height:${haut}px">`;
+      for (let t = H0; t <= H1; t++) h += `<span style="top:${(t - H0) * HPX}px">${t}</span>`;
+      h += `</div><div class="cal-pv" data-cal-depot data-piste data-v data-jour="${d}" style="height:${haut}px">`;
+      if (d === A) { const n = new Date(), mn = n.getHours() * 60 + n.getMinutes(); if (mn >= H0 * 60 && mn <= H1 * 60) h += `<i class="maint" style="top:${pv(mn)}px"></i>`; }
+      blocs.forEach((b) => {
+        const x = b.x, top = pv(b.a), ht = Math.max(20, pv(b.b) - top), lw = 100 / nl, left = b.l * lw;
+        const o2 = x.options || {}, av = (o2.prepa_min || 0) + (o2.trajet_min || 0), ap = o2.trajet_min || 0;
+        if (x.debut && av) h += `<i class="marge" style="--c:${esc(x.coul || 'var(--ink-3)')};top:${pv(b.a - av)}px;height:${top - pv(b.a - av)}px;left:${left}%;width:${lw}%" title="préparation et trajet"></i>`;
+        if (x.debut && ap) h += `<i class="marge" style="--c:${esc(x.coul || 'var(--ink-3)')};top:${pv(b.b)}px;height:${pv(b.b + ap) - pv(b.b)}px;left:${left}%;width:${lw}%" title="trajet"></i>`;
+        const bords = x.mobile && (x.debut || x.moment) && ((x.src === 'p' && x.idx >= 0) || (x.src === 'e' && !x.multi));
+        h += puce(V, x, 'v', { pos: `top:${top}px;height:${ht}px;left:calc(${left}% + 1px);width:calc(${lw}% - 2px)`, ab: [b.a, b.b], bords, court: ht < 36 });
+      });
+      return h + '</div></div></div>';
+    }
     /* ---------- glisser-déposer (moteur de la routine du lundi, 23.11, élargi aux trois vues) ----------
        Un appui qui bouge de plus de 6 px soulève l'élément ; on le lâche sur une demi-journée, la ligne « journée », une heure
        (vue en heures, arrondie à la demi-heure), un jour du mois (il garde son moment ou son heure) ou « Semaine » (projets).
        Lâché hors du calendrier, un projet, une séance ou une tâche est enlevé de son jour. Les bords d'un bloc s'étirent. */
     let GL = null, AVALE = false;
-    const pxParMin = (row) => { const p = row || root.querySelector('.cal-p[data-piste]'); return p ? p.getBoundingClientRect().width / (PLAGE * 60) : 0.3; };
+    const vert = (row) => !!row && row.dataset.v != null;
+    const pxParMin = (row) => { const p = row || root.querySelector('[data-piste]'); if (!p) return 0.3; const r = p.getBoundingClientRect(); return (vert(p) ? r.height : r.width) / (PLAGE * 60); };
     function cibleSous(x, y) { const t = document.elementFromPoint(x, y), r = t && t.closest && t.closest('[data-cal-depot]'); return r && root.contains(r) ? r : null; }
-    function minuteSous(row, x, decal) { const r = row.getBoundingClientRect(); let mn = H0 * 60 + (x - r.left) / r.width * PLAGE * 60 - (decal || 0); mn = Math.round(mn / 30) * 30; return Math.min(Math.max(mn, H0 * 60), H1 * 60 - 30); }
+    function minuteSous(row, x, decal, y) { const r = row.getBoundingClientRect(); let mn = vert(row) ? H0 * 60 + (y - r.top) / r.height * PLAGE * 60 - (decal || 0) : H0 * 60 + (x - r.left) / r.width * PLAGE * 60 - (decal || 0); mn = Math.round(mn / 30) * 30; return Math.min(Math.max(mn, H0 * 60), H1 * 60 - 30); }
     function fin() { if (!GL) return; if (GL.fant) GL.fant.remove(); if (GL.row) GL.row.classList.remove('cal-cible'); if (GL.src) GL.src.style.opacity = ''; cancelAnimationFrame(GL.raf); root.classList.remove('glisse'); GL = null; }
     function decrire(row, mn) {
       if (!row) return GL.x0 != null && !GL.el.tray && GL.el.src !== 'e' && GL.el.src !== 'x' ? 'enlever' : '…';
@@ -908,10 +1086,11 @@
     function bouger() {
       const g = GL; if (!g || !g.on) return; const row = cibleSous(g.x, g.y);
       if (row !== g.row) { if (g.row) g.row.classList.remove('cal-cible'); if (row) row.classList.add('cal-cible'); g.row = row; }
-      const pm = pxParMin(row && row.dataset.piste != null ? row : null), mn = row && row.dataset.piste != null ? minuteSous(row, g.x, g.decal) : null;
-      let left = g.x - 20, top = g.y - 34, w = '';
-      if (mn != null) { const r = row.getBoundingClientRect(); left = r.left + (mn - H0 * 60) * pm; top = r.top + 2; w = Math.max(46, g.dur * pm) + 'px'; }
-      g.fant.style.width = w; g.fant.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
+      const pm = pxParMin(row && row.dataset.piste != null ? row : null), mn = row && row.dataset.piste != null ? minuteSous(row, g.x, g.decal, g.y) : null;
+      let left = g.x - 20, top = g.y - 34, w = '', ht = '';
+      if (mn != null && vert(row)) { const r = row.getBoundingClientRect(); left = r.left + 4; top = r.top + (mn - H0 * 60) * pm; w = Math.max(90, r.width * 0.7) + 'px'; ht = Math.max(22, g.dur * pm) + 'px'; }
+      else if (mn != null) { const r = row.getBoundingClientRect(); left = r.left + (mn - H0 * 60) * pm; top = r.top + 2; w = Math.max(46, g.dur * pm) + 'px'; }
+      g.fant.style.width = w; g.fant.style.height = ht; g.fant.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
       g.fant.querySelector('small').textContent = decrire(row, mn); g.min = mn;
     }
     function defiler() {
@@ -921,11 +1100,12 @@
       if (v) { sc.scrollTop += v; bouger(); } GL.raf = requestAnimationFrame(defiler);
     }
     function redim() {
-      const g = GL, dm = Math.round((g.x - g.x0) / g.pm / 30) * 30;
+      const g = GL, dm = Math.round(((g.v ? g.y - g.y0 : g.x - g.x0)) / g.pm / 30) * 30;
       if (g.bord === 'g') g.a = Math.min(Math.max(g.a0 + dm, H0 * 60), g.b0 - 30); else g.b = Math.max(Math.min(g.b0 + dm, H1 * 60), g.a0 + 30);
-      g.src.style.left = pc(g.a) + '%'; g.src.style.width = Math.max(2.5, +pc(g.b) - +pc(g.a)).toFixed(2) + '%';
+      if (g.v) { g.src.style.top = pv(g.a) + 'px'; g.src.style.height = Math.max(20, pv(g.b) - pv(g.a)) + 'px'; }
+      else { g.src.style.left = pc(g.a) + '%'; g.src.style.width = Math.max(2.5, +pc(g.b) - +pc(g.a)).toFixed(2) + '%'; }
       const r = g.src.getBoundingClientRect(), k = g.b - g.a;
-      g.fant.style.transform = `translate(${Math.round(Math.min(Math.max(4, g.bord === 'g' ? r.left : r.right - 60), (window.innerWidth || 372) - 130))}px,${Math.round(r.top)}px)`;
+      g.fant.style.transform = g.v ? `translate(${Math.round(Math.min(r.left, (window.innerWidth || 372) - 130))}px,${Math.round(g.bord === 'g' ? r.top - 20 : r.bottom + 2)}px)` : `translate(${Math.round(Math.min(Math.max(4, g.bord === 'g' ? r.left : r.right - 60), (window.innerWidth || 372) - 130))}px,${Math.round(r.top)}px)`;
       g.fant.querySelector('small').textContent = hhmm(g.a) + '–' + hhmm(g.b) + ' · ' + fmtMin(k);
     }
     function fantome(lab, coul) { const f = document.createElement('div'); f.id = 'cal-fantome'; if (coul) f.style.setProperty('--c', coul); f.innerHTML = '<small></small>' + esc(lab); document.body.appendChild(f); return f; }
@@ -933,9 +1113,9 @@
       const s = e.target.closest('[data-cal-drag]'); if (!s || !root.contains(s) || (e.button && e.button !== 0)) return;
       const x = V.map.get(s.dataset.calK); if (!x || !x.mobile) return;
       const bord = e.target.closest('[data-cal-bord]');
-      if (bord) { e.preventDefault(); GL = { bord: bord.dataset.calBord, src: s, el: x, x0: e.clientX, x: e.clientX, y: e.clientY, a0: +s.dataset.a, b0: +s.dataset.b, on: true, pm: pxParMin(s.closest('.cal-p')) };
+      if (bord) { e.preventDefault(); const pi = s.closest('[data-piste]'); GL = { bord: bord.dataset.calBord, src: s, el: x, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, a0: +s.dataset.a, b0: +s.dataset.b, on: true, v: vert(pi), pm: pxParMin(pi) };
         GL.a = GL.a0; GL.b = GL.b0; GL.fant = fantome('', x.coul); GL.fant.style.padding = '0'; GL.fant.style.boxShadow = 'none'; GL.fant.style.background = 'none'; redim(); return; }
-      let decal = 0; if (s.dataset.a != null) { const r = s.getBoundingClientRect(); decal = Math.round((e.clientX - r.left) / pxParMin(s.closest('.cal-p'))); }
+      let decal = 0; if (s.dataset.a != null) { const r = s.getBoundingClientRect(), pi = s.closest('[data-piste]'); decal = Math.round((vert(pi) ? e.clientY - r.top : e.clientX - r.left) / pxParMin(pi)); }
       GL = { src: s, el: x, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, decal, dur: x.min || 60 };
     }
     function bouge(e) {
@@ -962,12 +1142,15 @@
       if (AVALE) { e.stopPropagation(); e.preventDefault(); return; }
       const t = e.target.closest('[data-cal-k]'); if (t && root.contains(t)) { const x = V.map.get(t.dataset.calK); if (x && V.o.ouvrir) V.o.ouvrir(x); return; }
       if (e.target.closest('[data-cal-regles]')) { C.ficheRegles(); return; }
+      const og = e.target.closest('[data-cal-org]'); if (og && root.contains(og)) { orgAction(og.dataset.calOrg); return; }
+      if (e.target.closest('[data-cal-org-plus]')) { if (V.o.vide) V.o.vide({ jour: V.o.vue === 'journee' ? jourVu() : auj() >= lundi(semaine()) && auj() <= plusJ(lundi(semaine()), 6) ? auj() : lundi(semaine()), debut: '09:00' }); return; }
       const cv = e.target.closest('[data-cal-vue]'); if (cv && root.contains(cv)) { if (cv.dataset.calVue !== V.o.vue) { regler({ vue: cv.dataset.calVue }); if (V.o.surVue) V.o.surVue(cv.dataset.calVue); } return; }
+      const cj = e.target.closest('[data-cal-jour]'); if (cj && root.contains(cj) && (V.o.vue === 'journee' || V.o.jourChoisi)) { if (V.o.vue === 'journee') { regler({ jour: cj.dataset.calJour }); if (V.o.surJour) V.o.surJour(cj.dataset.calJour); } else V.o.jourChoisi(cj.dataset.calJour); return; }
       const s = e.target.closest('[data-cal-semaine]'); if (s && V.o.semaineChoisie) { V.o.semaineChoisie(s.dataset.calSemaine); return; }
       const r = e.target.closest('[data-cal-depot]'); if (!r || !root.contains(r) || !V.o.vide || r.dataset.sem) return;
       if (e.target.closest('summary,details')) return;
       if (r.dataset.mois != null) { V.o.vide({ jour: r.dataset.jour, mois: true }); return; }
-      if (r.dataset.piste != null) { const mn = minuteSous(r, e.clientX, 0); V.o.vide({ jour: r.dataset.jour, debut: hhmm(Math.floor(mn / 60) * 60) }); return; }
+      if (r.dataset.piste != null) { const mn = minuteSous(r, e.clientX, 0, e.clientY); V.o.vide({ jour: r.dataset.jour, debut: hhmm(Math.floor(mn / 60) * 60) }); return; }
       V.o.vide({ jour: r.dataset.jour, moment: r.dataset.moment || null });
     }
     const tog = (e) => { const d = e.target.closest && e.target.closest('[data-cal-det]'); if (d) V.ouvert[d.dataset.calDet] = d.open; };

@@ -36,7 +36,9 @@
                etiquettes: [étiquette], forge: true = les séances de la Forge comptent}]
      modeles  [{id, nom, type, etiquettes, debut 'HH:MM', duree (min), elements: [{role, titre, heure 'HH:MM', veille, duree}]}]
               (les heures des éléments sont saisies à la main ; le décalage se calcule par rapport à debut)
-     familles [{id, nom}] : les familles de l'Admin ; minuteur [min de travail, min de pause, …] */
+     familles [{id, nom}] : les familles de l'Admin ; minuteur [min de travail, min de pause, …]
+     02.12 (retours de Chloé) : zoom 'heures' | 'journee' (la vue fine du calendrier ; Neutre : journée) ;
+     logoCal true = sur l'accueil, un logo de calendrier au lieu du numéro de semaine, et les dates plutôt que les numéros */
   const REGLES_NEUTRE = [
     { id: 'conge', nom: 'Congé', cible: 2.5, unite: 'demi', periode: 'semaine', types: ['conge'], etiquettes: [] },
     { id: 'sport', nom: 'Sport', cible: 2, unite: 'fois', periode: 'semaine', types: [], etiquettes: ['sport'], forge: true },
@@ -44,10 +46,10 @@
     { id: 'admin', nom: 'Admin', cible: 1, unite: 'fois', periode: 'mois', types: ['admin'], etiquettes: [] },
   ];
   const MODELES_NEUTRE = [
-    { id: 'uma-matin', nom: 'UMA matin', type: 'activite', etiquettes: ['sport'], debut: '08:30', duree: 240, elements: [
+    { id: 'uma-matin', nom: 'UMA matin', type: 'activite', etiquettes: ['sport'], debut: '08:30', fin: '12:30', duree: 240, elements: [
       { role: 'tupp', titre: 'Préparer le tupp', heure: '20:00', veille: true, duree: 15 }, { role: 'reveil', titre: 'Réveil', heure: '06:45', duree: 15 },
       { role: 'train', titre: 'Train', heure: '07:40', duree: 30 }, { role: 'repas', titre: 'Repas', heure: '12:30', duree: 30 }] },
-    { id: 'uma-aprem', nom: 'UMA après-midi', type: 'activite', etiquettes: ['sport'], debut: '13:30', duree: 240, elements: [
+    { id: 'uma-aprem', nom: 'UMA après-midi', type: 'activite', etiquettes: ['sport'], debut: '13:30', fin: '17:30', duree: 240, elements: [
       { role: 'tupp', titre: 'Préparer le tupp', heure: '20:00', veille: true, duree: 15 }, { role: 'repas', titre: 'Repas', heure: '12:00', duree: 30 },
       { role: 'train', titre: 'Train', heure: '12:40', duree: 30 }] },
   ];
@@ -57,10 +59,10 @@
   ];
   const MINUTEUR = [60, 15, 45];
   const STYLES = {
-    village: { style: 'village', menu: 'detail', notes: 'tout', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures', m2: true,
+    village: { style: 'village', menu: 'detail', notes: 'tout', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures', m2: true, zoom: 'heures', logoCal: false,
       modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0 }, etapes: TOUTES.slice(),
       regles: [], modeles: [], familles: FAMILLES, minuteur: MINUTEUR },
-    neutre: { style: 'neutre', menu: 'epure', notes: 'autres', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures', m2: false,
+    neutre: { style: 'neutre', menu: 'epure', notes: 'autres', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures', m2: false, zoom: 'journee', logoCal: true,
       modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
       regles: REGLES_NEUTRE, modeles: MODELES_NEUTRE, familles: FAMILLES, minuteur: MINUTEUR },
   };

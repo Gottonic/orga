@@ -13,8 +13,8 @@
 <link rel="stylesheet" href="../commun/cadre.css">
 <link rel="stylesheet" href="../commun/lieux.css">
 <style>
-/* L'Admin de Locus (29.11, version simple du point 6 du cahier « Locus pour Chloé ») : le jour où une demi-journée « Admin »
-   est posée dans le calendrier, l'accueil l'ouvre. Les familles (Mon Locus › plus tard ; aujourd'hui le profil), une case par
+/* L'Admin de Locus (29.11, version simple du point 6 du cahier « Locus pour Chloé » ; 02.12 : page de lancement, vue de travail,
+   temps par chose) : le jour où une demi-journée « Admin » est posée dans le calendrier, l'accueil l'ouvre. Les familles (Mon Locus › plus tard ; aujourd'hui le profil), une case par
    chose faite, gardées pour ce jour-là dans biblio_rows (ad:<AAAA-MM-JJ>), et un minuteur (travail / pause) qui sonne et vibre.
    Pas de couleur d'interface en dur : les jetons de commun/lieux.css. */
 *{box-sizing:border-box}
@@ -52,6 +52,23 @@ main{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 .in{height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);padding:0 12px;font-size:15px;width:100%}
 .note{font-size:12.5px;color:var(--ink-3);margin:0}
 .aide{font-size:12.5px;color:var(--on-page);opacity:.8;margin:0}
+.vue-l h1{margin:0;font:700 19px/1.25 var(--f-display);letter-spacing:-.02em;color:var(--on-page)}
+.chose .moy{font:600 11.5px var(--f-mono);color:var(--ink-3);background:var(--surface-2);border:0;border-radius:99px;padding:3px 8px;cursor:help;flex:none}
+.chose .moy .mm{display:none}
+.chose .moy.ouv .mm,.chose .moy:hover .mm{display:inline}
+.chose .vieux{font-size:11.5px;color:var(--warn);font-weight:600;flex:none}
+.chose.vieille{box-shadow:inset 3px 0 0 var(--warn);padding-left:8px;border-radius:6px}
+.chose .ot2{border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:12.5px;padding:4px 6px;text-decoration:underline;flex:none}
+.enlevees{font-size:13px;color:var(--on-page);opacity:.8;margin:0}
+.enlevees button{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;font-size:13px;padding:0 4px}
+.travail .chose{padding:8px 10px;border-radius:12px;background:var(--surface-2)}
+.travail .chose .fam{font:600 10px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);flex:none}
+.travail .chose.x{background:var(--good-soft)}
+.travail .chose.x .t{color:var(--ink-3)}
+.travail .chose .tps{font:600 11.5px var(--f-mono);color:var(--ink-3);flex:none}
+.btn.grand{padding:14px 22px;font-size:16px}
+.btn[disabled]{opacity:.5}
+.lien{border:0;background:none;color:var(--on-page);text-decoration:underline;cursor:pointer;font-size:13.5px;padding:4px 0;align-self:flex-start}
 .login{position:fixed;inset:0;z-index:70;background:var(--page);display:grid;place-items:center;padding:20px}
 .login form{background:var(--surface);color:var(--ink);border-radius:20px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}
 .login h1{margin:0;font:700 20px var(--f-display)}
@@ -63,9 +80,13 @@ main{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 <div id="login" class="login" hidden><form id="f-login"><h1>Admin</h1><p class="note">Connecte-toi avec ton compte Locus.</p><input class="in" type="email" id="l-mail" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required><input class="in" type="password" id="l-pass" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required><button class="btn pri" type="submit">Se connecter</button><p class="note" id="l-err" hidden></p></form></div>
 <header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">Admin</h1><span class="oh-sub" id="sous"></span><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule aria-label="Bugs et idées"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button></div></header>
 <main id="main">
-  <section class="carte minu" id="minu"></section>
-  <div id="familles" style="display:flex;flex-direction:column;gap:12px"></div>
-  <p class="aide">Ce que tu coches est gardé pour ce jour-là. Le minuteur sonne et vibre à chaque changement (travail, pause) tant que la page est ouverte ; il garde l’écran allumé pendant qu’il tourne. Les familles se régleront dans « Mon Locus ».</p>
+  <div id="vue-l" class="vue-l" style="display:flex;flex-direction:column;gap:12px"></div>
+  <div id="vue-t" hidden style="display:flex;flex-direction:column;gap:12px">
+    <section class="carte minu" id="minu"></section>
+    <section class="carte travail" id="travail"></section>
+    <button class="lien" type="button" data-r="liste">‹ Revenir à la liste</button>
+  </div>
+  <p class="aide" id="aide"></p>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="../commun/supabase.js"></script>
@@ -81,29 +102,102 @@ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const JOUR=/^\d{4}-\d\d-\d\d$/.test(Q.get('jour')||'')?Q.get('jour'):iso(new Date());
 const JOURS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'], MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function toast(m){ const t=$('toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>{ t.hidden=true; },3000); }
-let sb=null, UID=null, D={choses:[],fini:{}}, PR={};
-const CLE='ad:'+JOUR, LS=()=>'locus-admin-'+UID+'-'+JOUR, LSM=()=>'locus-admin-minuteur-'+UID;
+let sb=null, UID=null, PR={};
+/* 02.12 (retours de Chloé) : une page de lancement, puis « Démarrer » = la vue de travail.
+   ad:liste (biblio_rows) = ce qui revient : { choses:[{id, fam, t, cree}], hist:{<id>:[{j, min}]}, sauf:{<semaine>:[ids]} }
+     une famille sans chose est elle-même une chose (id « fam:<famille> ») ; hist = les jours où elle a été faite, avec le temps
+     mesuré (minutes de travail, pauses déduites ; null si le minuteur ne tournait pas), les 30 derniers.
+   ad:<jour> = la séance du jour : { liste:[ids], x:{<id>:{le, ms}}, t0 } (t0 = temps de travail au dernier coche). */
+let L={choses:[],hist:{},sauf:{}}, D={liste:null,x:{},t0:0}, VUE='l';
+const CLE='ad:'+JOUR, LS=()=>'locus-admin-'+UID+'-'+JOUR, LSL=()=>'locus-admin-liste-'+UID, LSM=()=>'locus-admin-minuteur-'+UID;
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function wk(s){ const d=new Date(s+'T12:00'), t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())), dn=(t.getUTCDay()+6)%7; t.setUTCDate(t.getUTCDate()-dn+3); const y=t.getUTCFullYear(), f=new Date(Date.UTC(y,0,4)); return y+'-W'+pad(1+Math.round(((t-f)/864e5-3+((f.getUTCDay()+6)%7))/7)); }
+const SEM=wk(JOUR), jours=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+const fams=()=>PR.familles||[];
+/* toutes les choses proposées, dans l'ordre des familles */
+function toutes(){ const out=[]; fams().forEach(f=>{ const C=(L.choses||[]).filter(c=>c.fam===f.id); if(C.length) C.forEach(c=>out.push({id:c.id,fam:f.id,famN:f.nom,t:c.t,cree:c.cree})); else out.push({id:'fam:'+f.id,fam:f.id,famN:f.nom,t:f.nom,seule:true}); }); return out; }
+const sauf=()=>(L.sauf||{})[SEM]||[];
+const hist=id=>(L.hist||{})[id]||[];
+/* pas faite depuis un mois (ou jamais, et proposée depuis plus d'un mois) */
+function vieille(c){ const H=hist(c.id).filter(h=>h.j<JOUR); const der=H.length?H[H.length-1].j:null; const k=der?jours(der,JOUR):c.cree?jours(c.cree,JOUR):0; return k>=30?k:0; }
+const fmtM=m=>m<1?'<1 min':m<60?Math.round(m)+' min':Math.floor(m/60)+' h '+pad(Math.round(m%60));
+/* temps moyen, seulement pour une chose qui revient (au moins deux fois mesurée) ; min et max au survol ou au toucher */
+function moy(id){ const T=hist(id).filter(h=>h.min!=null&&h.j!==JOUR).map(h=>h.min); if(T.length<2) return '';
+  const a=T.reduce((x,y)=>x+y,0)/T.length; return `<button class="moy" type="button" data-moy title="${esc('min '+fmtM(Math.min(...T))+' · max '+fmtM(Math.max(...T))+' · '+T.length+' fois')}">≈ ${fmtM(a)}<span class="mm"> · ${fmtM(Math.min(...T))}–${fmtM(Math.max(...T))}</span></button>`; }
 
-/* ---------- les familles et les choses faites ---------- */
-function vFamilles(){
-  const F=PR.familles||[];
-  $('familles').innerHTML=F.map(f=>{ const L=(D.choses||[]).filter(c=>c.fam===f.id), fini=!!(D.fini||{})[f.id];
-    return `<section class="carte fam${fini?' fini':''}" data-fam="${esc(f.id)}"><div class="tete"><h2>${esc(f.nom)}</h2><label class="coche" style="font-size:13px;color:var(--ink-3)"><input type="checkbox" data-fini="${esc(f.id)}" ${fini?'checked':''}> terminé</label></div>
-      ${L.map(c=>`<div class="chose${c.x?' x':''}"><label class="coche" style="flex:1"><input type="checkbox" data-x="${esc(c.id)}" ${c.x?'checked':''}><span class="t">${esc(c.t)}</span></label><button class="ot" type="button" data-ot="${esc(c.id)}" aria-label="Enlever">✕</button></div>`).join('')}
-      <input class="in" data-ajout="${esc(f.id)}" placeholder="+ Une chose (Entrée)" enterkeyhint="done" autocomplete="off" aria-label="Ajouter une chose à ${esc(f.nom)}"></section>`; }).join('')||'<p class="aide">Aucune famille réglée.</p>'; }
-async function enregistrer(){ try{ localStorage.setItem(LS(),JSON.stringify(D)); }catch(e){}
-  if(!sb||!UID||!navigator.onLine) return;
-  try{ const {error}=await sb.from('biblio_rows').upsert({user_id:UID,key:CLE,data:D,deleted:false},{onConflict:'user_id,key'}); if(error) throw error; }
-  catch(e){ toast('Pas encore enregistré (réseau)'); } }
-async function lire(){ try{ const l=JSON.parse(localStorage.getItem(LS())||'null'); if(l) D=l; }catch(e){}
-  vFamilles();
-  try{ const {data,error}=await sb.from('biblio_rows').select('data,deleted').eq('key',CLE).maybeSingle(); if(!error&&data&&!data.deleted&&data.data){ D=data.data; D.choses=D.choses||[]; D.fini=D.fini||{}; vFamilles(); } }catch(e){} }
-$('familles').addEventListener('change',e=>{ const el=e.target;
-  if(el.dataset.fini){ D.fini=D.fini||{}; if(el.checked) D.fini[el.dataset.fini]=true; else delete D.fini[el.dataset.fini]; vFamilles(); enregistrer(); return; }
-  if(el.dataset.x){ const c=D.choses.find(x=>x.id===el.dataset.x); if(c){ c.x=el.checked||undefined; vFamilles(); enregistrer(); } } });
-$('familles').addEventListener('click',e=>{ const b=e.target.closest('[data-ot]'); if(!b) return; D.choses=D.choses.filter(x=>x.id!==b.dataset.ot); vFamilles(); enregistrer(); });
-$('familles').addEventListener('keydown',e=>{ const el=e.target; if(e.key!=='Enter'||!el.dataset.ajout) return; e.preventDefault(); const t=el.value.trim(); if(!t) return;
-  D.choses.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),fam:el.dataset.ajout,t}); vFamilles(); enregistrer();
+/* ---------- la page de lancement : tout est proposé ; ajouter ; enlever pour cette semaine ---------- */
+function vLancement(){
+  const S=sauf(), T=toutes(), dj=JOUR===iso(new Date());
+  let h=`<h1>${dj?'Voici ce qui est prévu aujourd’hui':'Admin du '+$('sous').textContent}</h1>`;
+  fams().forEach(f=>{ const C=T.filter(c=>c.fam===f.id&&!S.includes(c.id));
+    h+=`<section class="carte fam" data-fam="${esc(f.id)}"><div class="tete"><h2>${esc(f.nom)}</h2></div>
+      ${C.map(c=>{ const v=vieille(c); return `<div class="chose${v?' vieille':''}"><span class="t">${c.seule?'<span class="note">toute la famille</span>':esc(c.t)}</span>${v?`<span class="vieux">pas fait depuis ${v>=60?Math.round(v/30)+' mois':Math.round(v/7)+' sem.'}</span>`:''}${moy(c.id)}<button class="ot2" type="button" data-sauf="${esc(c.id)}">pas cette semaine</button>${c.seule?'':`<button class="ot" type="button" data-suppr="${esc(c.id)}" aria-label="Ne plus proposer">✕</button>`}</div>`; }).join('')||'<p class="note">Enlevée cette semaine.</p>'}
+      <input class="in" data-ajout="${esc(f.id)}" placeholder="+ Une chose (Entrée)" enterkeyhint="done" autocomplete="off" aria-label="Ajouter une chose à ${esc(f.nom)}"></section>`; });
+  if(!fams().length) h+='<p class="aide">Aucune famille réglée.</p>';
+  const En=T.filter(c=>S.includes(c.id));
+  if(En.length) h+=`<p class="enlevees">Pas cette semaine : ${En.map(c=>`${esc(c.seule?c.famN:c.t)}<button type="button" data-remettre="${esc(c.id)}">remettre</button>`).join(' · ')}</p>`;
+  const n=T.filter(c=>!S.includes(c.id)).length;
+  h+=`<button class="btn pri grand" type="button" data-r="demarrer"${n?'':' disabled'}>${D.liste?'Reprendre':'Démarrer'} · ${n} chose${n>1?'s':''}</button>`;
+  $('vue-l').innerHTML=h;
+}
+/* ---------- la vue de travail : seulement les cases à cocher ; une chose cochée descend, d'une autre couleur ---------- */
+function vTravail(){
+  const T=toutes(), ids=D.liste||[], C=ids.map(id=>T.find(c=>c.id===id)).filter(Boolean), X=D.x||{};
+  const pas=C.filter(c=>!X[c.id]).sort((a,b)=>(vieille(b)?1:0)-(vieille(a)?1:0)), faits=C.filter(c=>X[c.id]).sort((a,b)=>String(X[a.id].le).localeCompare(String(X[b.id].le)));
+  const ligne=c=>{ const x=X[c.id], v=!x&&vieille(c);
+    return `<div class="chose${x?' x':''}${v?' vieille':''}"><label class="coche" style="flex:1;min-width:0"><input type="checkbox" data-x="${esc(c.id)}" ${x?'checked':''}><span class="t">${esc(c.seule?c.famN:c.t)}</span></label>${c.seule?'':`<span class="fam">${esc(c.famN)}</span>`}${v?`<span class="vieux">${Math.round(v/7)} sem.</span>`:''}${x&&x.ms!=null?`<span class="tps">${fmtM(x.ms/6e4)}</span>`:moy(c.id)}</div>`; };
+  $('travail').innerHTML=`<span class="ey">À cocher · ${faits.length}/${C.length}</span>${pas.map(ligne).join('')}${faits.map(ligne).join('')}`
+    +(C.length&&!pas.length?'<p class="note" style="text-align:center">Tout est fait. Bravo.</p>':'');
+}
+function vue(){ $('vue-l').hidden=VUE!=='l'; $('vue-t').hidden=VUE!=='t'; if(VUE==='l') vLancement(); else { vMinuteur(); vTravail(); }
+  $('aide').textContent=VUE==='l'?'Tout ce qui revient est proposé : enlève ce qui ne sert pas cette semaine, ajoute ce qui manque, puis « Démarrer ».':'Le minuteur sonne et vibre à chaque changement (travail, pause) tant que la page est ouverte. Le temps de chaque chose (depuis le coche précédent, pauses déduites) est gardé : son temps moyen s’affichera les prochaines fois.'; }
+
+/* ---------- enregistrer ---------- */
+async function ecrire(cle,data){ if(!sb||!UID||!navigator.onLine) return; try{ const {error}=await sb.from('biblio_rows').upsert({user_id:UID,key:cle,data,deleted:false},{onConflict:'user_id,key'}); if(error) throw error; }catch(e){ toast('Pas encore enregistré (réseau)'); } }
+function garderD(){ try{ localStorage.setItem(LS(),JSON.stringify(D)); }catch(e){} return ecrire(CLE,D); }
+async function garderL(){ try{ localStorage.setItem(LSL(),JSON.stringify(L)); }catch(e){}
+  /* relire avant d'écrire : un autre appareil a pu ajouter une chose */
+  if(sb&&navigator.onLine){ try{ const {data}=await sb.from('biblio_rows').select('data,deleted').eq('key','ad:liste').maybeSingle(); if(data&&!data.deleted&&data.data) L=fusion(data.data,L); }catch(e){} }
+  return ecrire('ad:liste',L); }
+/* la liste locale gagne pour ce qu'elle connaît ; les choses et l'historique d'ailleurs sont gardés */
+function fusion(a,b){ const out={choses:[...(b.choses||[])],hist:Object.assign({},a.hist||{},b.hist||{}),sauf:Object.assign({},a.sauf||{},b.sauf||{})};
+  (a.choses||[]).forEach(c=>{ if(!out.choses.some(x=>x.id===c.id)&&!(b.suppr||[]).includes(c.id)) out.choses.push(c); }); out.suppr=[...new Set([...(a.suppr||[]),...(b.suppr||[])])].slice(-50); return out; }
+async function lire(){
+  try{ const l=JSON.parse(localStorage.getItem(LSL())||'null'); if(l) L=l; }catch(e){}
+  try{ const d=JSON.parse(localStorage.getItem(LS())||'null'); if(d&&!d.choses) D=d; }catch(e){}
+  if(D.liste) VUE='t'; vue();
+  try{ const {data,error}=await sb.from('biblio_rows').select('key,data,deleted').in('key',['ad:liste',CLE]); if(error) throw error;
+    (data||[]).forEach(r=>{ if(r.deleted||!r.data) return; if(r.key==='ad:liste') L=r.data;
+      /* l'ancienne forme (29.11 : {choses, fini}) : ses choses rejoignent la liste, la séance repart de zéro */
+      else if(r.data.choses){ (r.data.choses||[]).forEach(c=>{ if(!(L.choses||[]).some(x=>x.t===c.t&&x.fam===c.fam)) (L.choses=L.choses||[]).push({id:c.id,fam:c.fam,t:c.t,cree:JOUR}); }); }
+      else D=Object.assign({liste:null,x:{},t0:0},r.data); });
+    L.choses=L.choses||[]; L.hist=L.hist||{}; L.sauf=L.sauf||{};
+    if(D.liste&&VUE==='l') VUE='t'; vue();
+  }catch(e){} }
+
+/* le temps de travail écoulé (minuteur), pauses déduites : le temps passé dans une phase « pause » ne compte pas */
+function travailMs(){ const P=phases(); let t=ecoule(), w=0; for(const p of P){ const d=Math.min(t,p.min*6e4); if(!p.pause) w+=d; t-=d; if(t<=0) break; } return w+Math.max(0,t); }
+function cocher(id,v){
+  D.x=D.x||{}; L.hist=L.hist||{}; const H=(L.hist[id]||[]).filter(h=>h.j!==JOUR);
+  if(v){ const tourne=!!(M.debut||M.cumul), w=travailMs(), ms=tourne?Math.max(0,w-(D.t0||0)):null; D.t0=tourne?w:D.t0||0;
+    D.x[id]={le:new Date().toISOString(),ms}; H.push({j:JOUR,min:ms==null?null:Math.round(ms/6e3)/10}); }
+  else delete D.x[id];
+  L.hist[id]=H.slice(-30); garderD(); garderL(); vTravail(); }
+
+$('main').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.moy!=null){ b.classList.toggle('ouv'); return; }
+  if(b.dataset.sauf){ L.sauf=L.sauf||{}; L.sauf[SEM]=[...new Set([...sauf(),b.dataset.sauf])]; Object.keys(L.sauf).forEach(k=>{ if(k<wk(iso(new Date(Date.now()-60*864e5)))) delete L.sauf[k]; }); garderL(); vLancement(); return; }
+  if(b.dataset.remettre){ L.sauf[SEM]=sauf().filter(x=>x!==b.dataset.remettre); garderL(); vLancement(); return; }
+  if(b.dataset.suppr){ if(!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Ne plus proposer ?'; b.style.fontSize='12px'; return; } L.choses=L.choses.filter(c=>c.id!==b.dataset.suppr); L.suppr=[...(L.suppr||[]),b.dataset.suppr]; garderL(); vLancement(); return; }
+  if(b.dataset.r==='demarrer'){ const S=sauf(), T=toutes().filter(c=>!S.includes(c.id)).map(c=>c.id);
+    /* on garde ce qui a déjà été coché ; ce qui a été enlevé depuis sort de la liste */
+    D.liste=[...new Set([...(D.liste||[]).filter(id=>D.x&&D.x[id]),...T])]; garderD(); VUE='t';
+    if(!M.debut&&!M.cumul||M.jour&&M.jour!==JOUR){ try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); audio.resume(); }catch(x){} M={debut:Date.now(),cumul:0,ici:0}; D.t0=0; garderM(); garderD(); eveil(true); tourner(); }
+    vue(); scrollTo(0,0); return; }
+  if(b.dataset.r==='liste'){ VUE='l'; vue(); return; } });
+$('main').addEventListener('change',e=>{ const el=e.target; if(el.dataset.x) cocher(el.dataset.x,el.checked); });
+$('main').addEventListener('keydown',e=>{ const el=e.target; if(e.key!=='Enter'||!el.dataset.ajout) return; e.preventDefault(); const t=el.value.trim(); if(!t) return;
+  L.choses=L.choses||[]; L.choses.push({id:nid(),fam:el.dataset.ajout,t,cree:JOUR}); garderL(); vLancement();
   const n=document.querySelector(`[data-ajout="${CSS.escape(el.dataset.ajout)}"]`); if(n) n.focus(); });
 
 /* ---------- le minuteur : [travail, pause, travail…] en minutes (profil, par défaut 60 / 15 / 45) ----------
@@ -123,7 +217,7 @@ function vMinuteur(){ const {i,reste,P}=ou(), fini=i>=P.length, tourne=!!M.debut
     <span class="suite">${fini?'Bravo, c’est fait.':P[i+1]?'Ensuite : '+P[i+1].nom.toLowerCase()+' '+P[i+1].min+' min':'Dernière étape'}</span>
     <div class="etapes">${P.map((p,j)=>`<span class="${j===i&&demarre&&!fini?'ici':''}${j<i||fini?' fait':''}">${p.nom} ${p.min}</span>`).join('')}</div>
     <div class="rang">${!demarre||fini?`<button class="btn pri" type="button" data-m="go">${fini?'Recommencer':'Démarrer'}</button>`:tourne?`<button class="btn pri" type="button" data-m="pause">Pause</button>`:`<button class="btn pri" type="button" data-m="go">Reprendre</button>`}${demarre&&!fini?'<button class="btn" type="button" data-m="stop">Arrêter</button>':''}</div>`; }
-function garderM(){ try{ localStorage.setItem(LSM(),JSON.stringify(M)); }catch(e){} }
+function garderM(){ M.jour=JOUR; try{ localStorage.setItem(LSM(),JSON.stringify(M)); }catch(e){} }
 function bips(n){ try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); if(audio.state==='suspended') audio.resume(); const t0=audio.currentTime;
     for(let k=0;k<n;k++){ const o=audio.createOscillator(), g=audio.createGain(); o.frequency.value=880; o.connect(g); g.connect(audio.destination); const t=t0+k*0.35; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.4,t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,t+0.25); o.start(t); o.stop(t+0.3); } }catch(e){}
   try{ navigator.vibrate&&navigator.vibrate([400,200,400,200,400]); }catch(e){} }
@@ -133,7 +227,7 @@ function tourner(){ clearInterval(tic); tic=setInterval(()=>{ const o=ou();
     if(document.getElementById('m-reste')) vMinuteur(); },500); }
 $('minu').addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(!b) return; const a=b.dataset.m;
   try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); audio.resume(); }catch(x){} /* le son a besoin d'un premier toucher */
-  if(a==='go'){ if(ou().i>=phases().length){ M={debut:null,cumul:0,ici:-1}; } M.debut=Date.now(); if(M.ici<0) M.ici=0; garderM(); eveil(true); tourner(); }
+  if(a==='go'){ if(ou().i>=phases().length){ M={debut:null,cumul:0,ici:-1}; } if(!M.cumul){ D.t0=0; garderD(); } M.debut=Date.now(); if(M.ici<0) M.ici=0; garderM(); eveil(true); tourner(); }
   if(a==='pause'){ M.cumul=ecoule(); M.debut=null; garderM(); eveil(false); clearInterval(tic); }
   if(a==='stop'){ M={debut:null,cumul:0,ici:-1}; garderM(); eveil(false); clearInterval(tic); }
   vMinuteur(); });
@@ -142,9 +236,9 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 /* ---------- démarrage ---------- */
 async function entrer(user){ UID=user.id; $('login').hidden=true;
   if(window.LocusProfil){ await LocusProfil.tirer(sb,UID).catch(()=>{}); PR=LocusProfil.lire(UID)||{}; }
-  try{ const m=JSON.parse(localStorage.getItem(LSM())||'null'); if(m) M=Object.assign(M,m); }catch(e){}
+  try{ const m=JSON.parse(localStorage.getItem(LSM())||'null'); if(m&&(!m.jour||m.jour===JOUR)) M=Object.assign(M,m); }catch(e){} /* le minuteur d'un autre jour ne revient pas */
   const d=new Date(JOUR+'T12:00'); $('sous').textContent=JOURS_L[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()];
-  vMinuteur(); if(M.debut) tourner(); await lire(); dire({etat:'pret'}); }
+  if(M.debut) tourner(); await lire(); dire({etat:'pret'}); }
 document.querySelector('.oh-orga').addEventListener('click',e=>{ if(DANS){ e.preventDefault(); dire({etat:'fermer'}); } });
 (async function(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js'); }catch(e){} }
@@ -155,7 +249,7 @@ document.querySelector('.oh-orga').addEventListener('click',e=>{ if(DANS){ e.pre
   $('f-login').addEventListener('submit',async ev=>{ ev.preventDefault();
     try{ const {data,error}=await sb.auth.signInWithPassword({email:$('l-mail').value.trim(),password:$('l-pass').value}); if(error) throw error; await entrer(data.user); }
     catch(err){ const p=$('l-err'); p.hidden=false; p.textContent=/invalid/i.test((err&&err.message)||'')?'E-mail ou mot de passe incorrect.':'Connexion impossible : '+((err&&err.message)||err); } });
-  addEventListener('online',()=>enregistrer());
+  addEventListener('online',()=>{ if(UID){ garderD(); garderL(); } });
 })();
 </script>
 <script src="../commun/ampoule.js" data-app="orga" defer></script>

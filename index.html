@@ -28,6 +28,10 @@ main{max-width:760px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-rig
 .ligne input{flex:1;min-width:0;height:48px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--pill);padding:0 16px;font-size:15px}
 .ligne input::placeholder{color:var(--ink-3);opacity:.8}
 .sem-n{flex:none;width:48px;height:48px;border-radius:14px;background:#17141C;color:#F3F1E7;display:grid;place-items:center;font:700 24px/1 var(--f-display);letter-spacing:-.04em;border:0;padding:0;cursor:pointer}
+/* 02.12 (Mon Locus › logo de calendrier, Neutre) : un petit calendrier avec le jour, au lieu du numéro de semaine */
+.sem-n.logo{display:flex;flex-direction:column;overflow:hidden}
+.sem-n.logo i{display:block;width:100%;font:700 9.5px/15px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;font-style:normal;background:color-mix(in srgb,currentColor 24%,transparent)}
+.sem-n.logo b{flex:1;display:grid;place-items:center;font:700 21px/1 var(--f-display);width:100%}
 .rondb{flex:none;border:0;width:48px;height:48px;border-radius:var(--pill);background:var(--accent);color:var(--on-acc);display:grid;place-items:center;cursor:pointer}
 .rondb .ic{width:20px;height:20px}
 .obj{background:var(--accent);color:var(--on-acc);border-radius:16px;padding:12px 16px;display:flex;flex-direction:column;gap:2px}
@@ -330,7 +334,7 @@ function vAccueil(){
   if(act('semaine')&&(epure||jourRoutine()&&!fait)) h+=`<button class="tuile-sem" type="button" id="b-routine"><span class="pl">${P('lecture')}</span><span class="tx"><b>${esc(nm('semaine'))}</b><small>${epure?(fait?'Faite cette semaine':'À faire cette semaine'):PRF&&PRF.style==='neutre'?'Vide-tête, tâches, semaine':'Humeur, journal, boîtes, Banque, vide-tête, tâches, semaine, puis Claude'}</small></span>${P('suivant')}</button>`;
   /* Admin (29.11) : le jour où une demi-journée « Admin » est posée dans le calendrier, un bouton ouvre la page Admin */
   const ADM=adminDuJour(); if(ADM.length) h+=`<button class="tuile-sem" type="button" id="b-admin"><span class="pl">${P('journal')}</span><span class="tx"><b>Admin</b><small>${esc(ADM.map(x=>x.debut?x.debut:x.moment==='matin'?'ce matin':x.moment==='aprem'?'cet après-midi':'aujourd’hui').join(', '))} · familles, cases à cocher, minuteur</small></span>${P('suivant')}</button>`;
-  h+=`<form class="ligne" id="f-vide" autocomplete="off"><button type="button" class="sem-n" id="b-semaine" title="Voir la semaine ${wkNum(CUR())}" aria-label="Voir le planning de la semaine ${wkNum(CUR())}">${wkNum(CUR())}</button><input id="i-vide" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
+  h+=`<form class="ligne" id="f-vide" autocomplete="off">${PRF&&PRF.logoCal?`<button type="button" class="sem-n logo" id="b-semaine" title="Ouvrir le calendrier" aria-label="Ouvrir le calendrier"><i>${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][new Date().getMonth()]}</i><b>${new Date().getDate()}</b></button>`:`<button type="button" class="sem-n" id="b-semaine" title="Voir la semaine ${wkNum(CUR())}" aria-label="Voir le planning de la semaine ${wkNum(CUR())}">${wkNum(CUR())}</button>`}<input id="i-vide" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
   /* les objectifs se notent / se corrigent ici (25.11 : avant, il fallait les écrire dans le journal de la Bibliothèque) */
   if(!epure&&(o.principal||o.secondaire||o.conseil)) h+=`<section class="obj" id="b-obj" role="button" tabindex="0" style="cursor:pointer" aria-label="Objectifs de la semaine, toucher pour modifier"><span class="eyebrow">Objectif de la semaine</span>${o.principal?`<b>${esc(o.principal)}</b>`:''}${o.secondaire?`<span>${esc(o.secondaire)}</span>`:''}${o.conseil?`<span class="conseil">${esc(o.conseil)}</span>`:''}</section>`;
   else if(!epure&&(!PRF||PRF.style!=='neutre')) h+=`<button type="button" class="obj-vide" id="b-obj">+ Noter les objectifs de la semaine ${wkNum(CUR())}</button>`;
@@ -402,8 +406,12 @@ function fermerPlein(){ VUE_OBJ=false; calDemonter(); $plein.hidden=true; $plein
    ce qu'il change dans les tâches et h:<semaine> est recopié dans B (miroirCal) pour le reste de la routine. */
 let CAL=null, CALV=null;
 const PLACER={agenda:null,projets:'p',forge:'f',taches:'t'};
-function vueCal(){ try{ const v=localStorage.getItem('locus-cal-vuesem-'+UID); if(v==='simple'||v==='heures') return v; }catch(e){}
-  const p=prof(); return p&&(p.cal==='simple'||p.cal==='heures')?p.cal:(p&&p.semaine==='demi'?'simple':'heures'); }
+const zoomCal=()=>{ const p=prof(); return p&&p.zoom==='journee'?'journee':'heures'; };
+function vueCal(){ const ok=v=>v==='simple'?v:v==='heures'||v==='journee'?zoomCal():null;
+  try{ const v=ok(localStorage.getItem('locus-cal-vuesem-'+UID)); if(v) return v; }catch(e){}
+  const p=prof(); return p&&ok(p.cal)||(p&&p.semaine==='demi'?'simple':zoomCal()); }
+/* 02.12 : chaque étape de placement montre la bande « Organiser » du calendrier, à son étape (la même brique que la page) */
+const ORG_ETAPE={agenda:'rdv',forge:'bulles',projets:'reste',taches:'reste'};
 function calCharger(){ if(!CAL) return; const m=Projets.lundi(semaineRoutine()); vider(); CAL.charger(m,plusJ(m,6)); }
 function calDemonter(){ if(CALV){ CALV.detruire(); CALV=null; } if(CAL) CAL.fermerFiche(); }
 /* 30.11 : en arrivant sur une étape du calendrier, on relit tout. Les tâches rangées plus tôt dans la même routine (vide-tête, étape 7)
@@ -412,7 +420,8 @@ function calMonter(k){ const el=document.getElementById('r-cal'); if(CALV){ CALV
   if(R.calK!==k){ R.calK=k; calCharger(); }
   const N=semaineRoutine();
   CALV=CAL.monter(el,{vue:vueCal(),semaine:N,placer:PLACER[k],regles:true,sansSemaine:k==='agenda',filtre:k==='agenda'?(x=>x.src==='x'||x.src==='e'):null,
-    choixVue:['simple','heures'],surVue:v=>{ try{ localStorage.setItem('locus-cal-vuesem-'+UID,v); }catch(e){} },
+    organiser:{etape:ORG_ETAPE[k],routine:true},
+    choixVue:['simple',zoomCal()],surVue:v=>{ try{ localStorage.setItem('locus-cal-vuesem-'+UID,v); }catch(e){} },
     defile:document.getElementById('corps'),ouvrir:x=>CAL.fiche(x,{semaine:N}),vide:q=>CAL.nouveau(q)}); }
 /* ce que le calendrier a changé (jour d'une tâche, heures de la semaine) revient dans B, sans le renvoyer */
 function miroirCal(){ if(!CAL) return; let ch=false; const T=CAL.taches();
@@ -706,7 +715,9 @@ $plein.addEventListener('click',e=>{
   if(a==='prec'){ if(etapeIci()==='journal') garderNote(); R.etape=Math.max(1,R.etape-1); $plein.dataset.e=''; vRoutine(); return; }
   if(a==='suiv'){ if(etapeIci()==='journal') garderNote(); if(etapeIci()==='report'){ const k=reporter(N); if(k) toast(k+' tâche'+(k>1?'s':'')+' à retrier'); } if(R.etape<etapesActives().length){ R.etape++; $plein.dataset.e=''; vRoutine(); document.getElementById('corps').scrollTop=0; return; }
     lignes('taches').filter(n=>!n.x&&!n.remis).forEach(n=>ecrireB('n:'+n.id,Object.assign({},n,{remis:N}))); /* les tâches partent sur papier et chez Claude (24.11) */
-    const r=Object.assign({},B['s:routine']||{}); r.fait=[...new Set([...(r.fait||[]),N])].slice(-12); r.le=AUJ(); ecrireB('s:routine',r); fermerPlein(); toast('Bonne semaine !'); return; }
+    const r=Object.assign({},B['s:routine']||{}); r.fait=[...new Set([...(r.fait||[]),N])].slice(-12); r.le=AUJ(); ecrireB('s:routine',r);
+    /* la semaine est organisée : la bande « Organiser » du calendrier ne revient pas pour elle */
+    if(CAL&&['agenda','projets','forge','taches'].some(k=>etapesActives().includes(k))) CAL.setOrg(N,'fait').catch(()=>{}); fermerPlein(); toast('Bonne semaine !'); return; }
   if(a==='axe'){ const w=Object.assign({},B['w:'+Pr]||{}), k=el.dataset.k, n=+el.dataset.n;
     if(k==='stress'){ const avant=w.stress!=null?w.stress:(w.calme!=null?11-w.calme:null); if(avant===n){ delete w.stress; delete w.calme; } else { w.stress=n; w.calme=Math.min(10,Math.max(1,11-n)); } }
     else if(w[k]===n) delete w[k]; else w[k]=n; ecrireB('w:'+Pr,w); vRoutine(); return; }

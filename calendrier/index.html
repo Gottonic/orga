@@ -51,7 +51,7 @@ main{max-width:860px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 <header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom" id="titre">Calendrier</h1><span class="oh-sub" id="sous"></span><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule aria-label="Bugs et idées"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button></div></header>
 <main id="main">
   <div class="barre">
-    <div class="seg" role="group" aria-label="Vue"><button type="button" data-vue="simple">Simple</button><button type="button" data-vue="heures">Heures</button><button type="button" data-vue="mois">Mois</button></div>
+    <div class="seg" role="group" aria-label="Vue"><button type="button" data-vue="simple">Simple</button><button type="button" data-vue="heures" id="b-zoom">Heures</button><button type="button" data-vue="mois">Mois</button></div>
     <div class="nav"><button type="button" data-nav="-1" id="n-prec">‹</button><button type="button" class="mid" data-nav="0" id="n-auj">Aujourd’hui</button><button type="button" data-nav="1" id="n-suiv">›</button></div>
   </div>
   <p class="etat" id="etat"></p>
@@ -73,16 +73,22 @@ const DANS=Q.get('dans')==='accueil'&&window.parent!==window;
 const dire=o=>{ if(!DANS) return; try{ parent.postMessage(Object.assign({locus:1},o),location.origin); }catch(e){} };
 const pad=n=>String(n).padStart(2,'0'), AUJ=()=>K.iso(new Date());
 let sb=null, UID=null, PB=null, C=null, V=null;
-const E={vue:'simple', sem:K.wkKey(new Date()), mois:AUJ().slice(0,7)};
+const E={vue:'simple', sem:K.wkKey(new Date()), mois:AUJ().slice(0,7), jour:AUJ()};
 const $=id=>document.getElementById(id);
 function toast(m){ const t=$('toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>{ t.hidden=true; },2800); }
 const lundi=k=>Projets.lundi(k);
 const dateL=d=>{ const x=K.parse(d); return K.JOURS[K.jIdx(d)]+' '+x.getDate()+' '+K.MOIS[x.getMonth()]; };
 
 /* ---------- la vue gardée par personne (profil « Mon Locus », champ cal) ---------- */
-const VUES=['simple','heures','mois'];
-function vueGardee(){ try{ const l=localStorage.getItem('locus-cal-vue-'+UID); if(VUES.includes(l)) return l; }catch(e){}
-  const p=window.LocusProfil&&LocusProfil.existe(UID)?LocusProfil.lire(UID):null; return p&&VUES.includes(p.cal)?p.cal:'simple'; }
+/* 02.12 : la vue fine est « heures » ou « journée » selon Mon Locus (zoom ; Neutre : journée) */
+const prof=()=>window.LocusProfil?LocusProfil.lire(UID):{};
+const ZOOM=()=>prof().zoom==='journee'?'journee':'heures';
+const LOGO=()=>!!prof().logoCal;
+let VUES=['simple','heures','mois'];
+const fixerVues=()=>{ VUES=['simple',ZOOM(),'mois']; const b=$('b-zoom'); b.dataset.vue=ZOOM(); b.textContent=ZOOM()==='journee'?'Journée':'Heures'; };
+const vueOk=v=>VUES.includes(v)?v:v==='heures'||v==='journee'?ZOOM():null;
+function vueGardee(){ try{ const l=vueOk(localStorage.getItem('locus-cal-vue-'+UID)); if(l) return l; }catch(e){}
+  const p=window.LocusProfil&&LocusProfil.existe(UID)?LocusProfil.lire(UID):null; return p&&vueOk(p.cal)||'simple'; }
 function garderVue(v){ try{ localStorage.setItem('locus-cal-vue-'+UID,v); }catch(e){}
   /* seulement si un profil existe déjà (sinon on écraserait celui d'un autre appareil par les valeurs par défaut) */
   if(window.LocusProfil&&LocusProfil.existe(UID)) LocusProfil.enregistrer(sb,UID,Object.assign({},LocusProfil.lire(UID),{cal:v})); }
@@ -90,14 +96,20 @@ function garderVue(v){ try{ localStorage.setItem('locus-cal-vue-'+UID,v); }catch
 /* ---------- affichage ---------- */
 function plage(){ if(E.vue==='mois'){ const [y,m]=E.mois.split('-').map(Number), d1=K.iso(new Date(y,m-1,1)), dn=K.iso(new Date(y,m,0)); return [lundi(K.wkKey(K.parse(d1))),K.plusJ(lundi(K.wkKey(K.parse(dn))),6)]; }
   const m=lundi(E.sem); return [m,K.plusJ(m,6)]; }
+const JOURS_L=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 function entete(){
   document.querySelectorAll('[data-vue]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vue===E.vue)));
   if(E.vue==='mois'){ const [y,m]=E.mois.split('-').map(Number); $('titre').textContent=K.MOIS_L[m-1].replace(/^./,c=>c.toUpperCase())+' '+y; $('sous').textContent='';
     const p=new Date(y,m-2,1), s=new Date(y,m,1); $('n-prec').textContent='‹ '+K.MOIS[p.getMonth()]; $('n-suiv').textContent=K.MOIS[s.getMonth()]+' ›'; $('n-auj').textContent='Ce mois'; }
-  else { const m=lundi(E.sem), f=K.plusJ(m,6), a=K.parse(m), b=K.parse(f); $('titre').textContent='Semaine '+K.wkNum(E.sem);
-    $('sous').textContent=a.getDate()+(a.getMonth()!==b.getMonth()?' '+K.MOIS[a.getMonth()]:'')+' – '+b.getDate()+' '+K.MOIS[b.getMonth()];
-    $('n-prec').textContent='‹ S'+K.wkNum(K.wkKey(K.parse(K.plusJ(m,-7)))); $('n-suiv').textContent='S'+K.wkNum(K.wkKey(K.parse(K.plusJ(m,7))))+' ›'; $('n-auj').textContent=E.sem===K.wkKey(new Date())?'Cette semaine':'Aujourd’hui'; }
-  $('aide').textContent=E.vue==='mois'?'Glisse un élément sur un autre jour : il garde son moment ou son heure. Touche un jour pour ouvrir sa semaine.'
+  else if(E.vue==='journee'){ const x=K.parse(E.jour); $('titre').textContent=JOURS_L[K.jIdx(E.jour)].replace(/^./,c=>c.toUpperCase())+' '+x.getDate()+' '+K.MOIS[x.getMonth()];
+    $('sous').textContent=LOGO()?'':'S'+K.wkNum(E.sem); $('n-prec').textContent='‹'; $('n-suiv').textContent='›'; $('n-auj').textContent='Aujourd’hui'; }
+  else { const m=lundi(E.sem), f=K.plusJ(m,6), a=K.parse(m), b=K.parse(f), dates=a.getDate()+(a.getMonth()!==b.getMonth()?' '+K.MOIS[a.getMonth()]:'')+' – '+b.getDate()+' '+K.MOIS[b.getMonth()];
+    /* logo de calendrier (Mon Locus) : les dates plutôt que les numéros de semaine */
+    if(LOGO()){ $('titre').textContent=dates; $('sous').textContent=''; $('n-prec').textContent='‹ sem. préc.'; $('n-suiv').textContent='sem. suiv. ›'; }
+    else { $('titre').textContent='Semaine '+K.wkNum(E.sem); $('sous').textContent=dates;
+      $('n-prec').textContent='‹ S'+K.wkNum(K.wkKey(K.parse(K.plusJ(m,-7)))); $('n-suiv').textContent='S'+K.wkNum(K.wkKey(K.parse(K.plusJ(m,7))))+' ›'; }
+    $('n-auj').textContent=E.sem===K.wkKey(new Date())?'Cette semaine':'Aujourd’hui'; }
+  $('aide').textContent=E.vue==='journee'?'Glisse pour placer ou déplacer : sur une heure, en haut (toute la journée) ou sur un autre jour ; tire le bas d’un bloc pour changer sa durée. Touche une heure vide pour ajouter un événement.':E.vue==='mois'?'Glisse un élément sur un autre jour : il garde son moment ou son heure. Touche un jour pour ouvrir sa semaine.'
     :'Glisse pour placer ou déplacer : sur une demi-journée, sur le jour lui-même (toute la journée)'+(E.vue==='heures'?', ou une heure':'')+' ; sors un projet, une séance ou une tâche du calendrier pour l’enlever de son jour. Les rendez-vous Proton restent fixes. Touche une case vide pour ajouter un événement.';
 }
 function etat(){ if(!C) return; const s=C.etat(), P=s.proton||{}, L=[];
@@ -110,20 +122,22 @@ function etat(){ if(!C) return; const s=C.etat(), P=s.proton||{}, L=[];
   if(s.erreur) L.push(`<span class="err">${esc(s.erreur)}</span>`);
   if(s.attente) L.push('<span>Des changements attendent le réseau</span>');
   $('etat').innerHTML=L.join(''); }
-function afficher(){ entete(); if(V) V.regler({vue:E.vue,semaine:E.sem,mois:E.mois}); etat(); }
-function aller(o){ Object.assign(E,o); try{ const u=new URL(location.href); u.searchParams.set('vue',E.vue); if(E.vue==='mois'){ u.searchParams.set('mois',E.mois); u.searchParams.delete('sem'); } else { u.searchParams.set('sem',E.sem); u.searchParams.delete('mois'); } history.replaceState(null,'',u); }catch(e){}
+function afficher(){ entete(); if(V) V.regler({vue:E.vue,semaine:E.sem,mois:E.mois,jour:E.jour}); etat(); }
+function aller(o){ Object.assign(E,o); try{ const u=new URL(location.href); u.searchParams.set('vue',E.vue); if(E.vue==='journee') u.searchParams.set('jour',E.jour); else u.searchParams.delete('jour'); if(E.vue==='mois'){ u.searchParams.set('mois',E.mois); u.searchParams.delete('sem'); } else { u.searchParams.set('sem',E.sem); u.searchParams.delete('mois'); } history.replaceState(null,'',u); }catch(e){}
   afficher(); const [a,b]=plage(); C.charger(a,b); }
 
 /* ---------- les fiches : dans commun/calendrier.js (C.fiche, C.nouveau), les mêmes que dans la routine et l'Établi ---------- */
 const ouvrir=x=>C.fiche(x,{semaine:E.sem});
-const formEv=(r,q)=>C.nouveau(q||{jour:E.vue==='mois'?AUJ():(AUJ()>=lundi(E.sem)&&AUJ()<=K.plusJ(lundi(E.sem),6)?AUJ():lundi(E.sem))});
+const formEv=(r,q)=>C.nouveau(q||{jour:E.vue==='journee'?E.jour:E.vue==='mois'?AUJ():(AUJ()>=lundi(E.sem)&&AUJ()<=K.plusJ(lundi(E.sem),6)?AUJ():lundi(E.sem))});
 
 /* ---------- barre ---------- */
 document.querySelector('.seg').addEventListener('click',e=>{ const b=e.target.closest('[data-vue]'); if(!b||b.dataset.vue===E.vue) return; const v=b.dataset.vue;
+  if(v==='journee'){ const m=lundi(E.sem); E.jour=AUJ()>=m&&AUJ()<=K.plusJ(m,6)?AUJ():m; }
   if(v==='mois') E.mois=lundi(E.sem).slice(0,7)<=AUJ().slice(0,7)&&K.plusJ(lundi(E.sem),6).slice(0,7)>=AUJ().slice(0,7)?AUJ().slice(0,7):K.plusJ(lundi(E.sem),3).slice(0,7);
   garderVue(v); aller({vue:v}); });
 document.querySelector('.nav').addEventListener('click',e=>{ const b=e.target.closest('[data-nav]'); if(!b) return; const n=+b.dataset.nav;
   if(E.vue==='mois'){ if(!n){ aller({mois:AUJ().slice(0,7)}); return; } const [y,m]=E.mois.split('-').map(Number), d=new Date(y,m-1+n,1); aller({mois:d.getFullYear()+'-'+pad(d.getMonth()+1)}); return; }
+  if(E.vue==='journee'){ const j=n?K.plusJ(E.jour,n):AUJ(); aller({jour:j,sem:K.wkKey(K.parse(j))}); return; }
   aller({sem:n?K.wkKey(K.parse(K.plusJ(lundi(E.sem),7*n))):K.wkKey(new Date())}); });
 $('etat').addEventListener('click',e=>{ if(e.target.closest('[data-r="proton"]')){ const [a,b]=plage(); C.chargerProton(a,b); } });
 $('fab').addEventListener('click',()=>formEv(null));
@@ -136,11 +150,16 @@ async function entrer(user){
   UID=user.id; $('login').hidden=true; PB=Projets.base(sb,UID);
   C=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../',lienCible:DANS?'_top':''});
   if(window.LocusProfil) await LocusProfil.tirer(sb,UID).catch(()=>{});
-  E.vue=VUES.includes(Q.get('vue'))?Q.get('vue'):vueGardee();
-  if(/^\d{4}-W\d\d$/.test(Q.get('sem')||'')) E.sem=Q.get('sem');
+  fixerVues();
+  E.vue=vueOk(Q.get('vue'))||vueGardee();
+  if(/^\d{4}-\d\d-\d\d$/.test(Q.get('jour')||'')){ E.jour=Q.get('jour'); E.sem=K.wkKey(K.parse(E.jour)); }
+  if(/^\d{4}-W\d\d$/.test(Q.get('sem')||'')){ E.sem=Q.get('sem'); if(K.wkKey(K.parse(E.jour))!==E.sem){ const m=lundi(E.sem); E.jour=AUJ()>=m&&AUJ()<=K.plusJ(m,6)?AUJ():m; } }
   if(/^\d{4}-\d\d$/.test(Q.get('mois')||'')) E.mois=Q.get('mois'); else if(Q.get('sem')) E.mois=K.plusJ(lundi(E.sem),3).slice(0,7);
-  V=C.monter($('cal'),{vue:E.vue,semaine:E.sem,mois:E.mois,placer:'tout',trayReplie:true,regles:true,ouvrir,
-    vide:q=>{ if(q.mois){ aller({vue:VUES.includes(vueSemaine())?vueSemaine():'simple',sem:K.wkKey(K.parse(q.jour))}); return; } formEv(null,q); },
+  V=C.monter($('cal'),{vue:E.vue,semaine:E.sem,mois:E.mois,jour:E.jour,placer:'tout',trayReplie:true,regles:true,organiser:true,dates:LOGO(),ouvrir,
+    surJour:j=>{ E.jour=j; aller({}); },
+    /* vue simple : toucher le jour ouvre la journée (seulement avec le zoom « journée » ; sinon il ajoute un événement) */
+    jourChoisi:ZOOM()==='journee'?(j=>{ E.jour=j; garderVue('journee'); try{ localStorage.setItem('locus-cal-vuesem-'+UID,'journee'); }catch(e){} aller({vue:'journee',sem:K.wkKey(K.parse(j))}); }):null,
+    vide:q=>{ if(q.mois){ E.jour=q.jour; aller({vue:vueSemaine(),sem:K.wkKey(K.parse(q.jour))}); return; } formEv(null,q); },
     semaineChoisie:k=>aller({vue:vueSemaine(),sem:k})});
   C.surChangement(()=>{ V.dessiner(); etat(); });
   PB.surChangement(()=>V.dessiner());
@@ -148,7 +167,7 @@ async function entrer(user){
   dire({etat:'pret'});
 }
 /* depuis le mois, on revient à la dernière vue de semaine choisie */
-function vueSemaine(){ try{ const v=localStorage.getItem('locus-cal-vuesem-'+UID); if(v==='heures'||v==='simple') return v; }catch(e){} return 'simple'; }
+function vueSemaine(){ try{ const v=vueOk(localStorage.getItem('locus-cal-vuesem-'+UID)); if(v&&v!=='mois') return v; }catch(e){} return 'simple'; }
 document.querySelector('.seg').addEventListener('click',e=>{ const b=e.target.closest('[data-vue]'); if(b&&b.dataset.vue!=='mois') try{ localStorage.setItem('locus-cal-vuesem-'+UID,b.dataset.vue); }catch(x){} },true);
 (async function(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js'); }catch(e){} }
