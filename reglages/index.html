@@ -84,6 +84,13 @@ p{margin:0}
     <div id="mon-locus"><p class="note">Chargement…</p></div>
   </div>
   </details>
+  <details class="boite" aria-labelledby="t-notif" id="b-notif">
+    <summary><h2 id="t-notif">Notifications sur cet appareil</h2></summary>
+    <div class="dedans">
+    <p class="note">Les rappels du calendrier et le rappel du dimanche arrivent sur chaque appareil où tu les actives ici.</p>
+    <div id="notif"><p class="note">Chargement…</p></div>
+  </div>
+  </details>
   <details class="boite" aria-labelledby="t-place" data-avance>
     <summary><h2 id="t-place">Place sur Supabase</h2></summary>
     <div class="dedans">
@@ -117,6 +124,7 @@ p{margin:0}
 </main>
 <script src="../commun/supabase.js"></script>
 <script src="../commun/profil.js"></script>
+<script src="../commun/notif.js"></script>
 <script>
 (function(){
 'use strict';
@@ -195,10 +203,53 @@ if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.j
 if(window.supabase&&window.supabase.createClient){
   try{ if(!localStorage.getItem('orga-auth')&&localStorage.getItem('etabli-auth')) localStorage.setItem('orga-auth',localStorage.getItem('etabli-auth')); }catch(e){}
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'orga-auth'}});
-  charger(); compte(); monLocus();
+  charger(); compte(); monLocus(); notifs();
 } else $('place').innerHTML='<p class="note">Impossible de charger la connexion. Recharge la page.</p>';
 version();
 addEventListener('online',charger);
+
+/* ---------- Notifications sur cet appareil (02.12, demande de Nicolas : rien ne marchait sur Linux, et pas d'endroit pour les activer) ----------
+   commun/notif.js abonne l'appareil (Web Push, clés VAPID propres à l'appareil, ligne s:push-<appareil> de biblio_rows) ;
+   la fonction Supabase « rappels » envoie aux appareils abonnés. Ici : l'état, activer / désactiver, les essais, la liste des appareils. */
+let NOTIF_MSG='';
+const ESSAI_K='locus-notif-essai';
+function pourquoi(m){ m=String(m||'');
+  if(/push service|Registration failed|AbortError|ne répond pas/i.test(m)) return 'Le navigateur n’a pas pu s’inscrire au service de notifications. Les navigateurs basés sur Chromium (Vivaldi, Brave, Opera…) passent par le service de Google : sans lui (Linux sans les clés de Google, Android sans les services Google), l’inscription échoue souvent. Essaie Locus dans Firefox ou dans Chrome / Chromium ; sur Android sans Google, il faut microG avec « Cloud Messaging » activé.';
+  if(/refus|denied/i.test(m)) return 'Les notifications sont bloquées pour Locus dans ce navigateur : autorise-les dans les réglages du site (cadenas à gauche de l’adresse), puis réessaie.';
+  return m; }
+async function notifs(){
+  const z=$('notif'); if(!z) return;
+  if(!window.LocusNotif){ z.innerHTML='<p class="alerte">Module des notifications absent. Recharge la page.</p>'; return; }
+  let uid=''; try{ const {data:{session}}=await sb.auth.getSession(); uid=session?session.user.id:''; }catch(e){}
+  if(!uid){ z.innerHTML='<p class="note">Connecte-toi d’abord (sur l’accueil), puis reviens ici.</p>'; return; }
+  /* un essai depuis le serveur laisse un petit événement : on l'enlève ensuite */
+  try{ const e=JSON.parse(localStorage.getItem(ESSAI_K)||'null'); if(e&&Date.now()-e.t>4*60000){ await sb.from('locus_evenements').update({deleted:true}).eq('id',e.id); localStorage.removeItem(ESSAI_K); } }catch(e){}
+  const et=await LocusNotif.etat(sb), moi='s:push-'+LocusNotif.appareil();
+  let L=[]; try{ const {data}=await sb.from('biblio_rows').select('key,data,deleted').like('key','s:push-%').eq('deleted',false); L=(data||[]).filter(r=>r.data&&r.data.sub); }catch(e){}
+  const linux=/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent);
+  let h='';
+  if(et==='non') h+='<p class="alerte">Ce navigateur ne sait pas recevoir de notifications.'+(/iPhone|iPad/.test(navigator.userAgent)?' Sur iPhone : ajoute d’abord Locus à l’écran d’accueil (Partager › Sur l’écran d’accueil), ouvre-le depuis son icône, puis reviens ici.':'')+'</p>';
+  else if(et==='on') h+='<p><b>Activées sur cet appareil.</b></p><div class="btns"><button class="btn" type="button" data-n="essai">Essai sur cet appareil</button><button class="btn" type="button" data-n="serveur">Essai depuis le serveur</button><button class="btn" type="button" data-n="off">Désactiver ici</button></div>';
+  else h+='<p>Pas encore activées sur cet appareil.</p><div class="btns"><button class="btn" type="button" data-n="on">Activer sur cet appareil</button></div>';
+  if(linux&&et!=='non') h+='<p class="note">Sur un ordinateur, les notifications n’arrivent que quand le navigateur est ouvert.</p>';
+  if(NOTIF_MSG) h+=`<p class="note">${esc(NOTIF_MSG)}</p>`;
+  if(L.length) h+='<p class="sous">Appareils qui reçoivent les notifications</p>'+L.map(r=>`<div class="ligne-app" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--line,#ddd)"><span>${esc(r.data.appareil||'Appareil')}${r.key===moi?' <b>(cet appareil)</b>':''}<small style="display:block;opacity:.7">depuis le ${esc(r.data.le||'?')}</small></span><button class="btn" type="button" data-n="retirer" data-k="${esc(r.key)}">Retirer</button></div>`).join('');
+  z.innerHTML=h;
+  z.onclick=async ev=>{ const b=ev.target.closest('[data-n]'); if(!b) return; const a=b.dataset.n; b.disabled=true; NOTIF_MSG='';
+    try{
+      if(a==='on'){ await LocusNotif.activer(sb,uid); NOTIF_MSG='Activées. Un essai vient de partir.'; await LocusNotif.essai().catch(()=>{}); }
+      if(a==='essai'){ await LocusNotif.essai(); NOTIF_MSG='Essai envoyé : la notification doit s’afficher tout de suite. Ça montre que l’affichage marche ; l’essai depuis le serveur vérifie toute la chaîne.'; }
+      if(a==='serveur'){ /* un petit événement dans 2 minutes, avec un rappel 1 minute avant : la fonction « rappels » l'envoie à tous tes appareils */
+        const d=new Date(Date.now()+2*60000+30000), j=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'), hh=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+        const {data,error}=await sb.from('locus_evenements').insert({user_id:uid,jour:j,debut:hh,duree_min:5,type:'rdv',titre:'Essai des notifications',rappels:[1]}).select('id').maybeSingle();
+        if(error) throw error; try{ localStorage.setItem(ESSAI_K,JSON.stringify({id:data.id,t:Date.now()})); }catch(e){}
+        NOTIF_MSG='Essai programmé : dans une à deux minutes, une notification « Essai des notifications » doit arriver sur tous tes appareils activés. S’il ne vient rien ici alors que l’essai sur cet appareil marche, c’est le service de notifications du navigateur qui ne passe pas.'; }
+      if(a==='off'){ const reg=await navigator.serviceWorker.getRegistration(); const s=reg&&await reg.pushManager.getSubscription(); if(s) await s.unsubscribe().catch(()=>{});
+        await sb.from('biblio_rows').update({deleted:true}).eq('key',moi); NOTIF_MSG='Désactivées sur cet appareil.'; }
+      if(a==='retirer'){ await sb.from('biblio_rows').update({deleted:true}).eq('key',b.dataset.k); NOTIF_MSG='Appareil retiré.'; }
+    }catch(e){ NOTIF_MSG='Pas réussi : '+pourquoi((e&&e.message)||e); }
+    notifs(); };
+}
 
 /* ---------- Mon Locus (25.11) : style Village / Neutre, menu, modules et leurs noms, palette, étapes de la semaine ---------- */
 /* « Lieux » (commun/lieux.css) : [fond, accent] de chaque app, pour le nuancier */
@@ -316,7 +367,7 @@ $('dossier-btns').addEventListener('click',async e=>{
 })();
 })();
 </script>
-<script src="../commun/ampoule.js" data-app="orga"></script>
+<script src="../commun/ampoule.js" data-app="reglages"></script>
 <script src="../commun/cadre.js"></script>
 </body>
 </html>

@@ -20,7 +20,10 @@
   const APP = D.app || 'orga';
   const SB_URL = 'https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY = 'sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
   const TABLE = 'idees', LS = 'orga-idees';
-  const APPS = { orga: 'Locus', etabli: 'L’Établi', banque: 'La Banque', forge: 'La Forge', marche: 'Le Marché', mine: 'La Mine', bibliotheque: 'La Bibliothèque' };
+  const APPS = { orga: 'Locus', etabli: 'L’Établi', banque: 'La Banque', forge: 'La Forge', marche: 'Le Marché', mine: 'La Mine', bibliotheque: 'La Bibliothèque', calendrier: 'Le Calendrier', admin: 'L’Admin' };
+  /* une seule ampoule pour tout Locus (02.12, Nicolas) : chaque idée garde le module d'où elle a été notée, affiché en petit */
+  const COURT = { orga: 'Accueil', etabli: 'Établi', banque: 'Banque', forge: 'Forge', marche: 'Marché', mine: 'Mine', bibliotheque: 'Bibliothèque', calendrier: 'Calendrier', admin: 'Admin', reglages: 'Réglages' };
+  const court = (a) => COURT[a] || APPS[a] || a || 'Locus';
   const TYPES = [['bug', '🐞', 'Bug'], ['idee', '💡', 'Idée']];
   const ATK = '"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif';
   const PAPIER = { f: '#F3F1E7', c: '#FFFFFF', i: '#1E1E1E', m: '#6B6A62', l: '#CFCCBF', a: '#3C3C3C', ai: '#FFFFFF', s: '#FFECB0', r: '0px', p: '0px', font: ATK, titre: ATK };
@@ -33,7 +36,7 @@
     mine: { f: '#DCE1E6', c: '#F7F9FB', i: '#1D2833', m: '#53606D', l: '#C3CAD2', a: '#4E3A86', ai: '#F6F2FF', s: '#E4DEF3', r: '20px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif' }, /* charte du 15.11 : granit clair */
     forge: { f: '#1A1714', c: '#25201C', i: '#EFE3CC', m: '#8F8372', l: '#3D352E', a: '#8DBA88', ai: '#1A1714', s: '#1F2B20', r: '22px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif', sombre: true }
   };
-  const T = THEMES[APP] || PAPIER;
+  const T = THEMES[APP] || THEMES.orga || PAPIER;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- copie locale (partagée par toutes les apps : même origine) ---------- */
@@ -225,6 +228,7 @@ details[open] summary{margin-bottom:6px}
 .ligne .t small{color:var(--m);font-size:.8rem}
 .ligne.fait .t span{text-decoration:line-through;color:var(--m)}
 .vide{color:var(--m);padding:6px 0}
+.mod{font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:.68rem}
 .app{font:700 .78rem/1 ${T.font};text-transform:uppercase;letter-spacing:.08em;color:var(--m);margin:6px 0 -4px}
 .pied{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .etat{font-size:.8rem;color:var(--m)}
@@ -255,20 +259,13 @@ details[open] summary{margin-bottom:6px}
   function ligne(x) {
     const t = typeDe(x);
     return `<div class="ligne${x.fait ? ' fait' : ''}"><input type="checkbox" data-fait="${esc(x.key)}"${x.fait ? ' checked' : ''} aria-label="Fait : ${esc(x.titre)}">
-      <button type="button" class="t" data-voir="${esc(x.key)}"><span>${t[1]} ${esc(x.titre)}</span><small>${fmt(x.cree)}${x.details ? ' · 📝' : ''}${(x.captures || []).length ? ' · 📷 ' + x.captures.length : ''}</small></button></div>`;
+      <button type="button" class="t" data-voir="${esc(x.key)}"><span>${t[1]} ${esc(x.titre)}</span><small><b class="mod">${esc(court(x.app))}</b> · ${fmt(x.cree)}${x.details ? ' · 📝' : ''}${(x.captures || []).length ? ' · 📷 ' + x.captures.length : ''}</small></button></div>`;
   }
   function vueListe() {
-    const tout = APP === 'orga' && V.tout;
-    const l = liste(tout ? null : APP), ouv = l.filter((x) => !x.fait), faites = l.filter((x) => x.fait);
-    let corps;
-    if (tout) {
-      const ordre = ['orga', 'etabli', 'banque', 'forge', 'marche', 'mine', 'bibliotheque'].concat([...new Set(ouv.map((x) => x.app))].filter((a) => !APPS[a]));
-      const groupes = ordre.map((a) => [a, ouv.filter((x) => x.app === a)]).filter(([, g]) => g.length);
-      corps = groupes.length ? groupes.map(([a, g]) => `<p class="app">${esc(APPS[a] || a)} · ${g.length}</p><div class="liste">${g.map(ligne).join('')}</div>`).join('') : '<p class="vide">Rien en attente, dans aucune app. 🌿</p>';
-    } else corps = ouv.length ? `<div class="liste">${ouv.map(ligne).join('')}</div>` : '<p class="vide">Rien en attente. 🌿</p>';
-    return `<div class="head"><h2>💡 Bugs et idées<span class="sous">${tout ? 'Toutes les apps' : esc(APPS[APP] || APP) + ' · ce qui ne marche pas, ce qui manque'}</span></h2><button type="button" class="x" data-act="fermer" aria-label="Fermer">✕</button></div>
-      ${APP === 'orga' ? `<div class="seg"><button type="button" class="chip${!V.tout ? ' on' : ''}" data-act="vue" data-tout="0">Locus</button><button type="button" class="chip${V.tout ? ' on' : ''}" data-act="vue" data-tout="1">Toutes les apps</button></div>` : ''}
-      ${tout ? '' : `<form class="ajout-form" data-form="ajout"><div class="chips">${TYPES.map(([k, e, n]) => `<button type="button" class="chip${V.type === k ? ' on' : ''}" data-act="type" data-k="${k}">${e} ${n}</button>`).join('')}</div>
+    const l = liste(null), ouv = l.filter((x) => !x.fait), faites = l.filter((x) => x.fait);
+    const corps = ouv.length ? `<div class="liste">${ouv.map(ligne).join('')}</div>` : '<p class="vide">Rien en attente. 🌿</p>';
+    return `<div class="head"><h2>💡 Bugs et idées<span class="sous">Tout Locus · noté ici : ${esc(court(APP))}</span></h2><button type="button" class="x" data-act="fermer" aria-label="Fermer">✕</button></div>
+      ${`<form class="ajout-form" data-form="ajout"><div class="chips">${TYPES.map(([k, e, n]) => `<button type="button" class="chip${V.type === k ? ' on' : ''}" data-act="type" data-k="${k}">${e} ${n}</button>`).join('')}</div>
         <div class="ajout" style="margin-top:8px"><input type="text" name="titre" id="titre" placeholder="${V.type === 'bug' ? 'Ce qui ne marche pas…' : 'Ton idée, une nouvelle fonction…'}" autocomplete="off" enterkeyhint="done" aria-label="Titre"><button class="plus" type="submit" aria-label="Ajouter">+</button></div>
         <textarea name="details" rows="1" class="extensible" style="margin-top:8px" placeholder="Détails (facultatif)" aria-label="Détails"></textarea>
         <div class="caps" style="margin-top:8px">${V.attente.map(capHtml).join('')}</div>${joindreHtml(V.attente.length)}</form>`}
@@ -429,12 +426,12 @@ details[open] summary{margin-bottom:6px}
     etat = 'attente'; setTimeout(() => { if (ouvert && !V.edit) dessiner(); }, 300); sync();
   }
   const nbCaps = (l) => l.reduce((n, x) => n + (x.captures || []).length, 0);
-  const ouvertes = () => { const tout = APP === 'orga' && V.tout; return { tout, ouv: liste(tout ? null : APP).filter((x) => !x.fait) }; };
+  const ouvertes = () => ({ tout: true, ouv: liste(null).filter((x) => !x.fait) });
   /* le texte pour Claude ; « noms » : idée → noms des images jointes, quand on les envoie avec */
   function texteClaude(ouv, tout, noms) {
     const cap = (x) => (noms && noms[x.key] ? ` (📷 ${noms[x.key].join(', ')})` : (x.captures || []).length ? ` (📷 ${x.captures.length} capture${x.captures.length > 1 ? 's' : ''} dans l'app)` : '');
     const bloc = (titre, l) => `${titre} — bugs et idées (${l.length})\n` + l.map((x) => `- ${typeDe(x)[1]} ${x.titre}${x.details ? ' : ' + x.details.replace(/\s*\n\s*/g, ' / ') : ''}${cap(x)}`).join('\n');
-    return tout ? Object.keys(APPS).map((a) => [a, ouv.filter((x) => x.app === a)]).filter(([, l]) => l.length).map(([a, l]) => bloc(APPS[a], l)).join('\n\n') : bloc(APPS[APP] || APP, ouv);
+    return `Locus — bugs et idées (${ouv.length})\n` + ouv.map((x) => `- ${typeDe(x)[1]} [${court(x.app)}] ${x.titre}${x.details ? ' : ' + x.details.replace(/\s*\n\s*/g, ' / ') : ''}${cap(x)}`).join('\n');
   }
   function copierTexte(txt, fini) {
     return new Promise((ok) => {
