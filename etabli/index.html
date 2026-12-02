@@ -337,6 +337,7 @@ textarea.ni{resize:none;overflow:hidden;line-height:1.35;font-family:inherit;dis
 .tasks.arbre li.next{background:var(--hl)}
 .tasks .tdel{all:unset;box-sizing:border-box;flex:none;width:36px;align-self:stretch;display:grid;place-items:center;color:var(--muted);cursor:pointer}
 .tasks .tdel .ic{width:17px;height:17px}
+.sw-mini{display:inline-block;width:.8em;height:.8em;background:var(--sw);border:1px solid var(--bd);margin-right:4px;vertical-align:-1px}
 .tasks .tdel:hover,.tasks .tdel:focus-visible{color:var(--neg)}
 .tasks.arbre li.etape{padding-left:calc(2px + var(--n,0) * 24px)}
 .tasks li.etape .tt{font-weight:800}
@@ -1069,7 +1070,10 @@ function colorGrid(cur,act){ const c=String(cur||'').toUpperCase(), inPal=BASE_C
   <label class="freecol"><input type="color" data-freecol="${act}" value="${/^#[0-9A-F]{6}$/.test(c)?c.toLowerCase():'#5e6b7a'}"><span style="--sw:${c||'#5E6B7A'}"${inPal||!c?'':' class="on"'}></span>Autre couleur…</label>`; }
 const domPalette=colorGrid;
 const domColorOf=pid=>{ if(!pid||pid===Projets.AUTRES) return null; const d=(S.domains||[]).find(x=>x.id===pid); return d&&d.color?d.color:null; };
-const projColor=p=>domColorOf(p.parent);
+/* Couleur d'un projet (02.12, demande de Nicolas) : celle de son domaine par défaut ; une couleur choisie sur le projet
+   (p.coulPropre) reste, même si le domaine change de couleur. « Reprendre la couleur du domaine » l'enlève. */
+const projColor=p=>p.coulPropre?null:domColorOf(p.parent);
+function choisirCouleurProjet(p,c){ const dc=domColorOf(p.parent); p.color=c; if(dc&&String(dc).toUpperCase()===String(c).toUpperCase()) delete p.coulPropre; else p.coulPropre=true; }
 function recolor(){ let ch=false; (S&&S.projects||[]).forEach(p=>{ const c=projColor(p); if(c&&p.color!==c){ p.color=c; ch=true; } }); return ch; }
 const shadeStrip=base=>`<div class="shstrip">${[[.5,'4 h'],[2,'2 j'],[5,'1 sem.'],[20,'1 mois'],[0,'∞']].map(([d,l])=>{ const c=d?shade(base,d,false,''):shade(base,0,true,''); return `<span style="background:${c};color:${ink(c)}">${l}</span>`; }).join('')}</div>`;
 const P=id=>S.projects.find(p=>p.id===id);
@@ -1774,7 +1778,7 @@ function tagPick(sel,act){return `<div class="pchips">${S.tags.map(t=>`<button c
 function dueHint(due,dur){ if(!due) return 'Pas d\'échéance, pas d\'urgence.'; dur=dur||0; const n=days(due); if(n<0) return 'Échéance dépassée : urgent.'; const L=urgLimit(dur); if(L==null) return 'À '+n+' jour'+(n>1?'s':'')+(n<=7?' : urgent (dernière semaine).':' : urgent dans la dernière semaine.'); const w=workdaysUntil(due); return 'À '+w+' jour'+(w>1?'s':'')+' ouvrable'+(w>1?'s':'')+(w<=L?' : urgent':' : pas encore urgent')+' (urgent dès '+L+' j ouvrables, 3 × la durée).'; }
 
 /* Création express */
-function nColor(){ const d=draft; if(!d) return '#B8B4AE'; return domColorOf(d.parent)||d.color; }
+function nColor(){ const d=draft; if(!d) return '#B8B4AE'; return d.coulPropre?d.color:(domColorOf(d.parent)||d.color); }
 function nPreview(){ const r=document.querySelector('.namerow'); if(r&&draft) r.style.setProperty('--pc',nColor()); }
 function newSheet(keep){
   if(!keep||!draft) draft={name:'',emoji:'✨',picked:false,color:COLORS[Math.floor(Math.random()*COLORS.length)],size:'proj',dur:5,imp:2,due:'',tags:[],why:'',etat:'encours',prevu:'',parent:(ctx&&ctx.parentFor)||null,nature:(ctx&&ctx.parentFor&&D(ctx.parentFor)&&D(ctx.parentFor).nature==='pro')?'pro':'perso'};
@@ -1792,7 +1796,7 @@ function newSheet(keep){
    ${d.size==='mini'?'':`
    <details class="more"><summary>Plus de détails</summary>
     <div class="field"><label for="n-why">Pourquoi ce projet</label><input class="input" id="n-why" value="${esc(d.why)}" placeholder="Ce que tu veux en retirer"></div>
-    ${domColorOf(d.parent)?'':`<div class="field"><span class="lbl">Couleur</span>${colorGrid(d.color,'ncolor')}</div>`}
+    <div class="field"><span class="lbl">Couleur</span>${colorGrid(nColor(),'ncolor')}${domColorOf(d.parent)&&!d.coulPropre?'<p class="note" style="margin:0">Par défaut, celle du domaine.</p>':''}</div>
    </details>`}
    <button class="btn" data-act="create">Créer${ctx?' et placer':''}</button></div>`,'new');
   if(!keep) setTimeout(()=>{const n=document.getElementById('n-name'); if(n) try{n.focus();}catch(e){}},60);
@@ -1848,8 +1852,9 @@ function domainSheet(id,msg){
   const pbtn=p=>`<button class="pickbtn" style="${pv(p)}" data-act="open" data-id="${p.id}"><span class="sw">${p.emoji||'·'}</span><span class="tx"><b>${esc(p.name)}</b><span class="meta"><span>${stName(p)}</span>${proHtml(p)}${isPerm(p)?'<span>∞</span>':''}${p.due?`<span>${pic('echeance')} ${fmt(p.due)}</span>`:''}</span></span></button>`;
   const nN=d.notes?d.notes.filter(x=>x.t).length:0, edit=ui.domEdit&&!d.auto&&!closed;
   if(edit){
-    openSheet(`<div class="shead" style="${pv(d)}"><button class="emo" data-act="emojiPick" data-for="${d.id}" aria-label="Changer l'émoji">${d.emoji||'📁'}</button><h2><span class="dnom" data-act="domRename" role="button" tabindex="0" title="Toucher pour renommer">${esc(d.name)}</span><small>Modifier le domaine · toucher le nom pour le renommer</small></h2><button class="xbtn okbtn" data-act="domEditOk">OK</button></div><div class="sbody">
-    <div class="field"><span class="lbl">Couleur</span>${domPalette(d.color,'domColor')}<p class="note" style="margin:4px 0 0">Tous ses projets prennent cette couleur.</p></div>
+    const nPropre=ps.filter(x=>x.coulPropre&&!x.closed).length;
+    openSheet(`<div class="shead" style="${pv(d)}"><span class="emo">${d.emoji||'📁'}</span><h2>Modifier<small id="dnom-s">${esc(d.name)}</small></h2><button class="xbtn okbtn" data-act="domEditOk">OK</button></div><div class="sbody">
+    <div class="field"><label for="f-dname">Émoji, nom et couleur</label><div class="namerow" style="--pc:${d.color||'var(--cell)'}"><button class="emobtn" data-act="emojiPick" data-for="${d.id}" aria-label="Changer l'émoji">${d.emoji||'📁'}</button><input class="input" id="f-dname" autocomplete="off" autocorrect="off" enterkeyhint="done" value="${esc(d.name)}" aria-label="Nom du domaine"></div>${domPalette(d.color,'domColor')}<p class="note" style="margin:0">Ses projets prennent cette couleur${nPropre?`, sauf ${nPropre} qui ${nPropre>1?'ont':'a'} la sienne`:''}.</p></div>
     <div class="field"><span class="lbl">Notes</span><a class="btn ghost" style="text-align:center;text-decoration:none" href="../bibliotheque/#d:${d.id}">${pic('bibliotheque')} Notes dans la Bibliothèque</a></div>
     ${msg==='arch'?`<div class="danger"><div>Archiver <b>${esc(domName(d))}</b> ? ${openP.length?`Ses ${openP.length} projet${openP.length>1?'s':''} ouvert${openP.length>1?'s':''} ${openP.length>1?'seront archivés':'sera archivé'} comme terminé${openP.length>1?'s':''}.`:''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn" data-act="domArchOk">Archiver</button></div></div>`:`<button class="btn ghost" data-act="domArch">Archiver le domaine…</button>`}
     ${msg==='del'?`<div class="danger"><div>Supprimer le domaine <b>${esc(domName(d))}</b> ? ${ps.length?`Ses ${ps.length} projet${ps.length>1?'s':''} ${ps.length>1?'iront':'ira'} dans Autres projets.`:''}${d.tasks.length||nN?' Ses tâches et ses notes seront perdues.':''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn warn" data-act="domDelOk">Supprimer</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="domDel">Supprimer le domaine</button>`}
@@ -2191,7 +2196,7 @@ function chargerEvProjet(p){ const C=calE(); if(!C) return;
 function detailEdit(p,msg){
   const id=p.id, par=parentOf(p), kids=kidsOf(p.id).sort((x,y)=>(!!x.closed-!!y.closed)||prioSort(x,y)), placed=placedOf(p), N=neutre();
   /* émoji, nom et couleur ensemble en haut (retours de Chloé, 29.11) */
-  const coulH=domColorOf(p.parent)?`<p class="note" style="margin:0">Couleur : celle du domaine ${esc(domName(D(p.parent)))} (elle se change dans le domaine).</p>`:colorGrid(p.color,'color');
+  const dc=domColorOf(p.parent), coulH=colorGrid(p.color,'color')+(dc?(p.coulPropre?`<p class="note" style="margin:0">Couleur propre à ce projet. <button class="linkbtn" style="display:inline;padding:0" data-act="colorDom"><span class="sw-mini" style="--sw:${dc}"></span>Reprendre celle du domaine ${esc(domName(D(p.parent)))}</button></p>`:`<p class="note" style="margin:0">Couleur du domaine ${esc(domName(D(p.parent)))} ; choisis-en une autre pour ce projet seulement.</p>`):'');
   openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Modifier<small>${esc(p.name)}</small></h2><button class="xbtn okbtn" data-act="peditOk">OK</button></div><div class="sbody">
   ${msg&&msg!=='del'?msg:''}
   <div class="field"><label for="f-pname">Émoji, nom et couleur</label><div class="namerow" style="--pc:${p.color||'var(--cell)'}"><button class="emobtn" data-act="emojiPick" data-for="${p.id}" aria-label="Changer l'émoji">${p.emoji}</button><input class="input" id="f-pname" autocomplete="off" autocorrect="off" data-field="name" value="${esc(p.name)}"></div>${coulH}</div>
@@ -2371,6 +2376,10 @@ document.addEventListener('focusout',e=>{ const t=e.target; if(!t||!t.classList|
 /* le champ d'échéance d'une tâche en cours de modification : quitté (sauf vers le texte), la fiche se redessine */
 document.addEventListener('focusout',e=>{ const t=e.target; if(!t||!t.classList||!t.classList.contains('tdue-ed')) return; const id=sheetId; setTimeout(()=>{ const a=document.activeElement; if(a&&a.classList&&(a.classList.contains('tedit')||a.classList.contains('tdue-ed'))) return; if(id&&id===sheetId) refresh(id); },0); });
 document.addEventListener('keydown',e=>{ const t=e.target; if(t&&t.classList&&t.classList.contains('tedit')&&e.key==='Enter'){ e.preventDefault(); t.blur(); } });
+/* nom d'un domaine (« Modifier ») : enregistré en quittant le champ ou par Entrée, sans redessiner (un toucher sur une couleur n'est pas perdu) */
+function nomDomaine(){ const i=document.getElementById('f-dname'), d=D(sheetId); if(!i||!d) return; const v=i.value.trim(); if(v&&v!==d.name){ d.name=v; save(); const s=document.getElementById('dnom-s'); if(s) s.textContent=v; toast('Renommé'); } }
+document.addEventListener('keydown',e=>{ if(e.target&&e.target.id==='f-dname'&&e.key==='Enter'){ e.preventDefault(); e.target.blur(); } });
+document.addEventListener('focusout',e=>{ if(e.target&&e.target.id==='f-dname') nomDomaine(); });
 document.addEventListener('focusout',e=>{ const t=e.target; if(!t||t.id!=='f-sub') return; setTimeout(()=>{ const c=document.getElementById('f-sub'); if(!c||document.activeElement===c||c.value.trim()) return; ui.subNew=null; const li=c.closest('li.subrow'); if(li) li.remove(); },300); });
 /* Glisser une ligne vers la gauche = « Supprimer ? » (25.11) ; vers la droite ou ailleurs : rien */
 let tsw=null;
@@ -2613,7 +2622,7 @@ document.addEventListener('click',e=>{
   if(a==='achatDel'){ if(AB){ AB.supprimer(id); achatsMaj(); } return; }
   if(a==='open'){ ui.retour=sheetKey&&/^dom:/.test(sheetKey)?{k:'dom',id:sheetId}:sheetKey==='prio'?{k:'prio'}:null; detail(id); }
   else if(a==='domEdit'){ ui.domEdit=true; domainSheet(sheetId); }
-  else if(a==='domEditOk'){ ui.domEdit=false; domainSheet(sheetId); }
+  else if(a==='domEditOk'){ nomDomaine(); ui.domEdit=false; domainSheet(sheetId); }
   else if(a==='prio'){ ui.retour=null; prioSheet(); }
   else if(a==='epHaut'||a==='epBas') epDeplacer(id,a==='epHaut'?-1:1);
   else if(a==='prioMode'){ ui.prioMode=el.dataset.v; try{ localStorage.setItem(PRIO_K,ui.prioMode); }catch(err){} prioSheet(); }
@@ -2635,7 +2644,7 @@ document.addEventListener('click',e=>{
     const i=document.getElementById('f-dname'); if(i){ try{ i.focus(); i.select(); }catch(e){} const fin=()=>{ const v=i.value.trim(); if(v&&v!==d.name){ d.name=v; save(); toast('Renommé'); } domainSheet(d.id); };
       i.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); i.blur(); } if(e.key==='Escape'){ i.value=d.name; i.blur(); } }); i.addEventListener('blur',fin,{once:true}); } }
   else if(a==='domSave'){ const d=D(sheetId), i=document.getElementById('f-dname'); if(d&&i&&i.value.trim()) d.name=i.value.trim(); save(); toast('Enregistré'); closeSheet(); }
-  else if(a==='domColor'){ const d=D(sheetId); d.color=el.dataset.c; save(); domainSheet(sheetId); }
+  else if(a==='domColor'){ const d=D(sheetId); nomDomaine(); d.color=el.dataset.c; save(); domainSheet(sheetId); }
   else if(a==='newInDom'){ const did=sheetId; ctx={parentFor:did}; draft=null; newSheet(false); }
   else if(a==='domArch'){ const d=D(sheetId); if(domProjects(d.id).some(p=>!p.closed)) domainSheet(d.id,'arch'); else { d.closed=todayS; save(); toast(domName(d)+' · archivé'); domainSheet(d.id); } }
   else if(a==='domArchOk'){ const d=D(sheetId); domProjects(d.id).filter(p=>!p.closed).forEach(p=>{ p.weeks=p.weeks.filter(w=>w<=CUR); p.days=p.days.filter(x=>x<=todayS); p.closed=todayS; delete p.prevu; p.fin={type:'termine',raison:'domaine '+d.name+' archivé'}; }); d.closed=todayS; save(); toast(domName(d)+' · archivé'); domainSheet(d.id); }
@@ -2776,7 +2785,7 @@ document.addEventListener('click',e=>{
   else if(a==='nimp'){syncDraft(); draft.imp=Number(el.dataset.n); newSheet(true);}
   else if(a==='nodue'){syncDraft(); draft.due=''; newSheet(true);}
   else if(a==='ntag'){syncDraft(); const t=el.dataset.t; draft.tags=draft.tags.includes(t)?draft.tags.filter(x=>x!==t):[...draft.tags,t]; newSheet(true);}
-  else if(a==='ncolor'){syncDraft(); draft.color=el.dataset.c; newSheet(true); const dt=document.querySelector('details.more'); if(dt) dt.open=true;}
+  else if(a==='ncolor'){syncDraft(); draft.color=el.dataset.c; draft.coulPropre=true; newSheet(true); const dt=document.querySelector('details.more'); if(dt) dt.open=true;}
   else if(a==='emojiPick') emojiSheet(el.dataset.for);
   else if(a==='emojiSet') emojiDone(el.dataset.e);
   else if(a==='emojiJump'){const t=document.getElementById('ecat-'+el.dataset.i); if(t){ $sheet.scrollTop=t.offsetTop-110; }}
@@ -2785,7 +2794,7 @@ document.addEventListener('click',e=>{
   else if(a==='create'){syncDraft(); const d=draft; if(!d.name.trim()){toast('Donne un nom au projet'); return;}
     const p={id:'p'+Date.now(),emoji:d.emoji,color:d.color,name:d.name.trim(),size:d.size,dur:d.size==='mini'||d.size==='perm'?null:d.dur,imp:d.imp,due:d.size==='perm'?null:(d.due||null),tags:d.tags,weeks:[],days:[],why:d.why.trim(),next:'',folder:null,tasks:[]};
     if(p.size==='mini'){ p.emoji=''; p.color=MINI_COLOR; p.tags=[]; } else if(!(ctx&&(ctx.fromFill||ctx.fromCell))){ if(d.etat==='idee') p.later=true; else if(d.etat==='prevu'){ if(!d.prevu){ toast('Choisis la date de début'); return; } p.prevu=d.prevu; } }
-    if(d.parent&&(D(d.parent)||P(d.parent))&&d.parent!==AUTRES) p.parent=d.parent; p.nature=d.nature==='pro'?'pro':'perso';
+    if(d.parent&&(D(d.parent)||P(d.parent))&&d.parent!==AUTRES) p.parent=d.parent; p.nature=d.nature==='pro'?'pro':'perso'; if(d.coulPropre&&p.size!=='mini') choisirCouleurProjet(p,d.color);
     if(d.fromItem){const arr=itemArr(d.fromItem.src), i=arr.findIndex(v=>v.id===d.fromItem.vid); if(i>=0) arr.splice(i,1);} S.projects.push(p); save(); draft=null; if(d.fromItem){toast(p.emoji+' '+p.name+' créé'); closeSheet(); return;} afterCreate(p);}
   else if(a==='kind'){syncForm(); ui.kind=el.dataset.k; ui.amount=''; render();}
   else if(a==='pick'){syncForm(); ui.pid=id; render();}
@@ -2802,7 +2811,8 @@ document.addEventListener('click',e=>{
     arch(p); kidsOf(p.id).filter(k=>!k.closed).forEach(k=>{ arch(k); k.fin={type,raison:'archivé avec '+p.name}; }); ui.finType=null; save(); detail(p.id); if(type==='termine') bravo(p); if(p.dossier) syncFichiers().then(fichiersChanges);}
   else if(a==='finType'){ ui.finType=el.dataset.v; closeFlow(sheetId); }
   else if(a==='reopen'){const p=P(sheetId); delete p.closed; delete p.fin; save(); toast('Projet rouvert'); detail(p.id);}
-  else if(a==='color'){const p=P(sheetId); p.color=el.dataset.c; save(); detail(sheetId);}
+  else if(a==='color'){const p=P(sheetId); choisirCouleurProjet(p,el.dataset.c); save(); detail(sheetId);}
+  else if(a==='colorDom'){const p=P(sheetId); delete p.coulPropre; save(); detail(sheetId);}
   else if(a==='lienLundi'){ el.disabled=true; lienLundi().then(()=>{ el.disabled=false; el.textContent='Créer un nouveau lien'; }); }
   else if(a==='copyLien'){const s=document.getElementById('lienTxt'); copy(s.textContent,s);}
   else if(a==='copySum'){const s=document.getElementById('sumtxt'); copy(s.textContent,s);}
@@ -2812,9 +2822,9 @@ document.addEventListener('change',e=>{
   if(t.dataset&&t.dataset.achat){ if(AB){ AB.basculer(t.dataset.achat); achatsMaj(); } return; }
   if(t.dataset.freecol==='calColor'){ const w=t.closest('[data-cal]'); if(w) calMaj(w.dataset.cal,{couleur:t.value.toUpperCase()}).then(()=>calsSheet()); return; }
   if(t.dataset.calnom){ const v=t.value.trim(); if(v) calMaj(t.dataset.calnom,{nom:v}).then(()=>toast('Renommé')); return; }
-  if(t.dataset.freecol==='color'){ const p=P(sheetId); if(p){ p.color=t.value.toUpperCase(); save(); detail(sheetId); } return; }
-  if(t.dataset.freecol==='ncolor'){ if(draft){ syncDraft(); draft.color=t.value.toUpperCase(); newSheet(true); } return; }
-  if(t.dataset.freecol){ const c=t.value.toUpperCase(); if(t.dataset.freecol==='domColor'){ const d=D(sheetId); if(d){ d.color=c; save(); domainSheet(sheetId); } } else if(ui.ndom){ const i=document.getElementById('f-ndom'); if(i) ui.ndom.name=i.value; ui.ndom.color=c; newDomSheet(); } return; }
+  if(t.dataset.freecol==='color'){ const p=P(sheetId); if(p){ choisirCouleurProjet(p,t.value.toUpperCase()); save(); detail(sheetId); } return; }
+  if(t.dataset.freecol==='ncolor'){ if(draft){ syncDraft(); draft.color=t.value.toUpperCase(); draft.coulPropre=true; newSheet(true); } return; }
+  if(t.dataset.freecol){ const c=t.value.toUpperCase(); if(t.dataset.freecol==='domColor'){ const d=D(sheetId); if(d){ nomDomaine(); d.color=c; save(); domainSheet(sheetId); } } else if(ui.ndom){ const i=document.getElementById('f-ndom'); if(i) ui.ndom.name=i.value; ui.ndom.color=c; newDomSheet(); } return; }
   if(t.dataset.act==='domPin'){ const d=D(sheetId); if(!d) return; if(t.checked){ d.epingle=true; d.epO=epingles().filter(x=>x!==d).reduce((m,x)=>Math.max(m,x.epO||0),0)+1; } else { delete d.epingle; delete d.epO; } save(); toast(t.checked?'Épinglé sur l’accueil':'Retiré de l’accueil'); return; }
   if(t.dataset.act==='prioChk'){ const h=H(t.dataset.id), i=Number(t.dataset.i); if(h&&h.tasks[i]){ Projets.cocher(h.tasks,i,t.checked); sinkDone(h); if(P(h.id)) h.touche=todayS; save(); setTimeout(()=>{ if(sheetKey==='prio') prioSheet(); },250); } return; }
   if(t.classList&&t.classList.contains('tdue-ed')){ const p=H(sheetId), i=p&&t._x?p.tasks.indexOf(t._x):Number(t.dataset.ti); if(p&&i>=0&&p.tasks[i]){ if(t.value) p.tasks[i].due=t.value; else delete p.tasks[i].due; sinkDone(p); save(); toast(t.value?'Échéance : '+fmt(t.value):'Sans échéance'); } return; }
