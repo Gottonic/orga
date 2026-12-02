@@ -4,6 +4,9 @@
    qu'il n'y en a pas et prend une couleur au hasard dans la page (elle change alors avec les onglets).
    Ici, on ne touche à la balise que si elle manque ou ne correspond pas à l'en-tête (oubli dans une page) : on corrige
    alors son contenu sans l'enlever. À inclure en bas de chaque page : <script src="../commun/cadre.js"></script> */
+/* les brouillons des champs de texte (02.12) : commun/brouillon.js, chargé ici pour toutes les apps */
+(function () { try { const src = (document.currentScript && document.currentScript.src) || ''; if (!src || window.LocusBrouillon) return;
+  const b = document.createElement('script'); b.src = src.replace(/cadre\.js(\?.*)?$/, 'brouillon.js'); document.head.appendChild(b); } catch (e) {} })();
 (function () {
   'use strict';
   const rgb = (v) => { const d = document.createElement('i'); d.style.color = v; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };

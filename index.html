@@ -27,6 +27,7 @@ main{max-width:760px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-rig
 .ligne{display:flex;gap:8px}
 .ligne input{flex:1;min-width:0;height:48px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--pill);padding:0 16px;font-size:15px}
 .ligne input::placeholder{color:var(--ink-3);opacity:.8}
+#plein .vide-r{margin:0 0 10px}#plein .vide-r input{height:40px;font-size:14px}#plein .vide-r .rondb{width:40px;height:40px}
 .sem-n{flex:none;width:48px;height:48px;border-radius:14px;background:#17141C;color:#F3F1E7;display:grid;place-items:center;font:700 24px/1 var(--f-display);letter-spacing:-.04em;border:0;padding:0;cursor:pointer}
 /* 02.12 (Mon Locus › logo de calendrier, Neutre) : un petit calendrier avec le jour, au lieu du numéro de semaine */
 .sem-n.logo{display:flex;flex-direction:column;overflow:hidden}
@@ -399,7 +400,11 @@ function ecrireObjectifs(N,v){ const L=lignes('j:'+N); let o=L.length?Math.min(.
   OBJ_L.slice().reverse().forEach(([k,l,re])=>{ const t=(v[k]||'').replace(/\s+/g,' ').trim(), n=L.find(x=>re.test(String(x.t||'')));
     if(n){ if(!t) ecrireB('n:'+n.id,null); else if(n.t!==l+' : '+t) ecrireB('n:'+n.id,Object.assign({},n,{t:l+' : '+t})); }
     else if(t){ const x={id:uid(),p:'j:'+N,o:--o,t:l+' : '+t,cree:AUJ()}; ecrireB('n:'+x.id,x); } }); }
-function ouvrirRoutine(){ R.calK=null; calCharger(); NOTES_T=0; R.plusieurs=false; R.etape=1; R.note=null; R.tri=null; R.coche=new Set(); $plein.hidden=false; document.body.style.overflow='hidden'; vRoutine(); }
+/* 02.12 : on peut sortir de la routine et y revenir à la même étape (même semaine, pas encore terminée, moins de 7 jours) */
+const posK=()=>'locus-routine-pos-'+UID;
+function posLue(){ try{ const p=JSON.parse(localStorage.getItem(posK())||'null'); const N=semaineRoutine(), r=B['s:routine']||{};
+  if(p&&p.sem===N&&!(r.fait||[]).includes(N)&&Date.now()-p.t<7*864e5){ const i=etapesActives().indexOf(p.k); if(i>=0) return i+1; } }catch(e){} return 1; }
+function ouvrirRoutine(){ R.calK=null; calCharger(); NOTES_T=0; R.plusieurs=false; R.etape=posLue(); R.note=null; R.tri=null; R.coche=new Set(); $plein.hidden=false; document.body.style.overflow='hidden'; vRoutine(); }
 function fermerPlein(){ VUE_OBJ=false; calDemonter(); $plein.hidden=true; $plein.innerHTML=''; document.body.style.overflow=''; render(); }
 /* =============================== Le Calendrier dans la routine (27.11, commun/calendrier.js) ===============================
    Les étapes « L'agenda », « Placer les projets / les entraînements / les tâches » montent le même calendrier que la page
@@ -434,6 +439,7 @@ function cadrePlein(titre,droite,corps,pied){ return `<header><button class="x" 
 function vRoutine(){
   const N=semaineRoutine(), Pr=semainePrec(N), e=R.etape;
   const EA=etapesActives(); if(e>EA.length){ R.etape=EA.length; return vRoutine(); }
+  try{ localStorage.setItem(posK(),JSON.stringify({sem:N,k:EA[e-1],t:Date.now()})); }catch(er){}
   const pts=`<div class="points">${EA.map((_,i)=>`<span class="${i+1<=e?'on':''}${i+1===e?' ici':''}"></span>`).join('')}</div>`;
   const tete=(t,s)=>`${pts}<div class="titre"><span class="eyebrow">Étape ${e}</span><h3>${t}</h3><p>${s}</p></div>`;
   let c='';
@@ -494,7 +500,9 @@ function vRoutine(){
   if(k==='claude') c=tete('Pour Claude','Tout est prêt : copie le texte et colle-le dans la séance du lundi.')+`<pre class="claude" id="t-claude">${esc(texteClaude(N,Pr))}</pre><button class="btn-acc" type="button" data-r="copier" style="height:50px;justify-content:center">${P('copier')}Copier pour Claude</button>`;
   const pied=`${e>1?'<button class="sec" type="button" data-r="prec">Retour</button>':''}<button class="pri" type="button" data-r="suiv">${e<EA.length?'Suivant':'Terminer'}</button>`;
   const y=document.getElementById('corps')?document.getElementById('corps').scrollTop:0, meme=$plein.dataset.e===String(e);
-  $plein.innerHTML=cadrePlein(esc(window.LocusProfil?LocusProfil.nom(prof(),'semaine'):'Démarrer la semaine'),e+'/'+EA.length,c,pied); $plein.dataset.e=e;
+  /* 02.12 : noter une idée qui passe, à n'importe quelle étape (elle va dans le vide-tête) */
+  const idee=`<form class="ligne vide-r" id="f-vide-r" autocomplete="off"><input type="text" id="i-vide-r" placeholder="Une idée qui passe ? Elle va dans le vide-tête" aria-label="Noter dans le vide-tête" enterkeyhint="done"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
+  $plein.innerHTML=cadrePlein(esc(window.LocusProfil?LocusProfil.nom(prof(),'semaine'):'Démarrer la semaine'),e+'/'+EA.length,idee+c,pied); $plein.dataset.e=e;
   if(meme) document.getElementById('corps').scrollTop=y;
   calMonter(k);
 }
@@ -716,7 +724,7 @@ $plein.addEventListener('click',e=>{
   if(a==='prec'){ if(etapeIci()==='journal') garderNote(); R.etape=Math.max(1,R.etape-1); $plein.dataset.e=''; vRoutine(); return; }
   if(a==='suiv'){ if(etapeIci()==='journal') garderNote(); if(etapeIci()==='report'){ const k=reporter(N); if(k) toast(k+' tâche'+(k>1?'s':'')+' à retrier'); } if(R.etape<etapesActives().length){ R.etape++; $plein.dataset.e=''; vRoutine(); document.getElementById('corps').scrollTop=0; return; }
     lignes('taches').filter(n=>!n.x&&!n.remis).forEach(n=>ecrireB('n:'+n.id,Object.assign({},n,{remis:N}))); /* les tâches partent sur papier et chez Claude (24.11) */
-    const r=Object.assign({},B['s:routine']||{}); r.fait=[...new Set([...(r.fait||[]),N])].slice(-12); r.le=AUJ(); ecrireB('s:routine',r);
+    const r=Object.assign({},B['s:routine']||{}); r.fait=[...new Set([...(r.fait||[]),N])].slice(-12); r.le=AUJ(); ecrireB('s:routine',r); try{ localStorage.removeItem(posK()); }catch(er){}
     /* la semaine est organisée : la bande « Organiser » du calendrier ne revient pas pour elle */
     if(CAL&&['agenda','projets','forge','taches'].some(k=>etapesActives().includes(k))) CAL.setOrg(N,'fait').catch(()=>{}); fermerPlein(); toast('Bonne semaine !'); return; }
   if(a==='axe'){ const w=Object.assign({},B['w:'+Pr]||{}), k=el.dataset.k, n=+el.dataset.n;
@@ -761,6 +769,9 @@ $plein.addEventListener('submit',e=>{ if(e.target.id!=='f-cal') return; e.preven
   const n=((CAL&&CAL.etat().proton||{}).cals||[]).length;
   sb.from('locus_calendriers').insert({nom,url,couleur:COUL_CAL[n%COUL_CAL.length]}).then(({error})=>{ if(error){ toast(/locus_calendriers|schema cache|does not exist/i.test(error.message||'')?'Lance d’abord supabase/calendriers.sql dans Supabase':'Pas ajouté : '+error.message); return; }
     toast('Calendrier ajouté : lecture…'); { const m=Projets.lundi(N); if(CAL) CAL.chargerProton(m,plusJ(m,6)); } }); });
+$plein.addEventListener('submit',e=>{ if(e.target.id!=='f-vide-r') return; e.preventDefault();
+  { const i=document.getElementById('i-vide-r'), v=i.value.trim(); if(!v) return; const L=lignes('vide'); const n={id:uid(),p:'vide',o:L.length?Math.min(...L.map(x=>x.o||0))-1:1,t:v,cree:AUJ()}; ecrireB('n:'+n.id,n); i.value=''; toast('Noté dans le vide-tête'); if(etapeIci()==='vide') vRoutine(); else document.getElementById('i-vide-r').focus(); return; }
+});
 $plein.addEventListener('submit',e=>{ if(e.target.id!=='f-report') return; e.preventDefault(); const i=document.getElementById('i-report'), v=i.value.trim(); if(!v) return;
   const N=semaineRoutine(), V=lignes('vide'), n={id:uid(),p:'vide',o:V.length?Math.min(...V.map(x=>x.o||0))-1:1,t:v,cree:AUJ(),report:N,ajout:true}; ecrireB('n:'+n.id,n);
   vRoutine(); const j=document.getElementById('i-report'); if(j) j.focus(); });
