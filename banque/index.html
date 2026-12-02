@@ -397,7 +397,10 @@ function slug(s){ return String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLow
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function fmt(n,signe){ if(n==null||isNaN(n)) return '—'; const a=Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,'’'); return (n<0?'−':(signe&&n>0?'+':''))+a; }
-function num(s){ if(typeof s==='number') return s; const v=parseFloat(String(s||'').replace(/[’'\s]/g,'').replace(',','.')); return isNaN(v)?null:v; }
+/* U2 (02.12) : virgule du Dumber Mini (clavier physique) : toutes les sortes de virgules et de points décimaux sont acceptées */
+const VIRG=/[‚，٫،､﹐]/g, PDEC=/[٬·․﹒．]/g;
+function normMontant(v){ return String(v||'').replace(VIRG,',').replace(PDEC,'.'); }
+function num(s){ if(typeof s==='number') return s; const v=parseFloat(normMontant(s).replace(/[’'\s]/g,'').replace(',','.')); return isNaN(v)?null:v; }
 function r2(n){ return Math.round(n*100)/100; }
 function dLong(d){ return new Date(d+'T12:00').toLocaleDateString('fr-CH',{weekday:'long',day:'numeric',month:'long'}); }
 function mLong(m){ return new Date(m+'-15T12:00').toLocaleDateString('fr-CH',{month:'long',year:'numeric'}); }
@@ -751,7 +754,9 @@ function preparerGdt(M,me){
     if(ign[m.gk]){ P.ign++; return; }
     /* une opération déjà dans Banque : même montant, à 3 jours (10 si elle est seule à coller), Pro › GDT ou pas classée de préférence */
     const ok=t=>!pris.has(t.id)&&!estVir(t)&&t.source!=='miroir'&&!(t.parts&&t.parts.length)&&Math.abs(t.montant-m.montant)<0.005&&(m.compte?t.compte===m.compte:(estBanque(t.compte)||t.compte==='especes'));
-    const C=Object.values(S.tx).filter(t=>ok(t)&&Math.abs(jours(t.date,m.date))<=10).map(t=>{ const d=Math.abs(jours(t.date,m.date)), c=t.cat===GDT_CAT?0:!t.cat?1:maitreDe(t.cat)==='pro'?2:4; return {t,d,sc:d+c*3}; }).filter(x=>x.d<=3||x.sc<=13).sort((a,b)=>a.sc-b.sc);
+    /* U3 (02.12) : GDT se paie presque toujours depuis le compte GDT (BAS CC) : à égalité, une ligne de ce compte passe avant une ligne Yuh (+4 au score, comme 4 jours d'écart) */
+    const defC=(m.compte||gdtCfg().compte||'bas-cc');
+    const C=Object.values(S.tx).filter(t=>ok(t)&&Math.abs(jours(t.date,m.date))<=10).map(t=>{ const d=Math.abs(jours(t.date,m.date)), c=t.cat===GDT_CAT?0:!t.cat?1:maitreDe(t.cat)==='pro'?2:4; return {t,d,sc:d+c*3+(t.compte===defC?0:4)}; }).filter(x=>x.d<=3||x.sc<=13).sort((a,b)=>a.sc-b.sc);
     const memes=M.filter(x=>x!==m&&x.type!=='twint'&&Math.abs(x.montant-m.montant)<0.005&&Math.abs(jours(x.date,m.date))<=10).length;
     const best=C[0]; if(best&&(best.d<=3||(C.length===1&&!memes))&&(best.sc<12||best.d<=1)){ pris.add(best.t.id); P.lies.push([m,best.t]); return; }
     if(m.compte==='especes'||!couvert(m.date)){ P.nouveaux.push(m); return; }
@@ -1058,6 +1063,8 @@ let draft=null, sheetErr='';
 function okBtn(act){ return '<button class="okb" data-act="'+act+'">'+svg(P.check,16,null,2.6)+'Enregistrer</button>'; }
 function ouvrir(html){ const sc=$sheet.scrollTop; $sheet.innerHTML=html; $scrim.hidden=false; document.body.style.overflow='hidden'; $sheet.scrollTop=sc; }
 function fermer(){ cl=null;
+ /* brouillons (commun/brouillon.js) : une feuille fermée (enregistrée ou abandonnée) oublie ses champs, sinon la saisie suivante les reprendrait (02.12) */
+ try{ const sh=document.getElementById('sheet'); if(window.LocusBrouillon&&sh) sh.querySelectorAll('input,textarea').forEach(el=>LocusBrouillon.oublier(el)); }catch(e){}
  if(draft&&draft.newId&&!S.tx[draft.newId]&&draft.docs&&draft.docs.length){ draft.docs.forEach(supprimerDoc); save(); }
   $scrim.hidden=true; $sheet.innerHTML=''; draft=null; imp=null; dd=null; ec=null; ecpt=null; et=null; eb=null; ex=null; er=null; document.body.style.overflow=''; }
 function dernierCompte(){ return (S.regl.dernierCompte&&S.comptes[S.regl.dernierCompte])?S.regl.dernierCompte:(comptesTri()[0]||{}).id; }
@@ -1148,7 +1155,7 @@ function vParts(){
 }
 function lireChamps(){
   const d=draft; if(!d) return; const g=id=>document.getElementById(id);
-  if(g('s-montant')) d.montant=g('s-montant').value.replace(/[^0-9.,]/g,'');
+  if(g('s-montant')) d.montant=normMontant(g('s-montant').value).replace(/[^0-9.,]/g,'');
   if(g('s-date')) d.date=g('s-date').value||today(); if(g('s-tiers')) d.tiers=g('s-tiers').value; if(g('s-note')) d.note=g('s-note').value; if(g('s-projet')) d.projet=g('s-projet').value||null;
   document.querySelectorAll('[data-part-m]').forEach(i=>{ d.parts[+i.dataset.partM].montant=i.value; });
   document.querySelectorAll('[data-part-c]').forEach(s=>{ d.parts[+s.dataset.partC].cat=s.value||null; });
@@ -1158,6 +1165,7 @@ function enregistrer(){
   lireChamps(); const d=draft, m=num(d.montant);
   if(!m||m<=0){ sheetErr='Tape un montant.'; vSaisie(); return; }
   if(!d.compte){ sheetErr='Choisis un compte.'; vSaisie(); return; }
+  if(!d.id&&!d.newId) d.newId=uid();  /* U1 (02.12) : l'id d'une nouvelle opération est fixé avant d'enregistrer, sinon le projet lié (et les justificatifs) se perdaient */
   const now=new Date().toISOString();
   if(d.type==='virement'){
     if(!d.vers){ sheetErr='Choisis le compte qui reçoit.'; vSaisie(); return; }
@@ -1668,13 +1676,18 @@ function courbe(o){
 }
 /* anneau (fromage) : une part par catégorie, 2 px de vide entre les parts, total au centre */
 function fromage(o){
-  const S0=Math.min(o.W,250), c=S0/2, R=c-3, r=R*0.6, tot=o.items.reduce((x,it)=>x+it.v,0)||1; let a=-Math.PI/2;
+  const S0=Math.min(o.W,270), c=S0/2, R=c-3, r=R*0.62, tot=o.items.reduce((x,it)=>x+it.v,0)||1; let a=-Math.PI/2;
   const pt=(ang,rad)=>(c+rad*Math.cos(ang)).toFixed(2)+' '+(c+rad*Math.sin(ang)).toFixed(2);
   let svgS='<svg width="'+S0+'" height="'+S0+'" viewBox="0 0 '+S0+' '+S0+'" role="group" aria-label="'+esc(o.label)+'">';
   o.items.forEach(it=>{ const f=it.v/tot; if(f<=0) return; let b=a+f*2*Math.PI; if(f>0.9999) b=a+2*Math.PI-0.0001; const big=b-a>Math.PI?1:0;
     const d='M'+pt(a,R)+'A'+R+' '+R+' 0 '+big+' 1 '+pt(b,R)+'L'+pt(b,r)+'A'+r+' '+r+' 0 '+big+' 0 '+pt(a,r)+'Z';
     svgS+='<path class="part" d="'+d+'" fill="'+it.col+'" fill-opacity="'+(it.op||1)+'" style="stroke:var(--card)" stroke-width="2" data-scat="'+esc(it.k)+'" data-tip="'+tip(it.nom,[[it.col,Math.round(f*100)+' %',fmt(it.v)]])+'" tabindex="0" aria-label="'+esc(it.nom+' : '+fmt(it.v)+', '+Math.round(f*100)+' %')+'"/>'; a=b; });
-  svgS+='<text x="'+c+'" y="'+(c-2)+'" text-anchor="middle" style="font:700 20px var(--title);fill:var(--text)">'+fmt0(tot)+'</text><text x="'+c+'" y="'+(c+18)+'" text-anchor="middle" style="font:12px var(--body);fill:var(--muted)">'+esc(o.sous||'')+'</text>';
+  /* centre plus lisible (02.12) : petit titre, total en grand (taille ajustée pour tenir dans le trou), moyenne dessous, en couleur de texte */
+  const T=fmt0(tot), fs=Math.max(18,Math.min(30,Math.floor(r*1.7/(T.length*0.62)))), y0=c+fs*0.35;
+  svgS+='<circle cx="'+c+'" cy="'+c+'" r="'+(r-1).toFixed(1)+'" style="fill:var(--card)"/>';
+  if(o.cap) svgS+='<text x="'+c+'" y="'+(y0-fs*0.95).toFixed(1)+'" text-anchor="middle" style="font:600 12px var(--body);letter-spacing:.08em;text-transform:uppercase;fill:var(--muted)">'+esc(o.cap)+'</text>';
+  svgS+='<text x="'+c+'" y="'+y0.toFixed(1)+'" text-anchor="middle" style="font:700 '+fs+'px var(--title);fill:var(--text);font-variant-numeric:tabular-nums">'+esc(T)+'</text>';
+  if(o.sous) svgS+='<text x="'+c+'" y="'+(y0+20).toFixed(1)+'" text-anchor="middle" style="font:500 14px var(--body);fill:var(--text);opacity:.8">'+esc(o.sous)+'</text>';
   return '<div class="viz fro">'+svgS+'</svg></div>';
 }
 function legende(L,ligneK){ return '<div class="leg" aria-hidden="true">'+L.map(([c,n])=>'<span><i'+(ligneK?' class="ln"':'')+' style="background:'+c+'"></i>'+esc(n)+'</span>').join('')+'</div>'; }
@@ -1696,12 +1709,12 @@ function vStats(){
   if(sens==='dep'){ base=ui.scope==='pro'?Object.fromEntries(Object.entries(D.parSous).filter(([k])=>maitreDe(k)==='pro')):D.parCat; titre='Où va l’argent'; sous='Dépenses nettes des remboursements. Touche une catégorie : mois par mois, sous-catégories, chez qui.'; }
   else { base=D.parRev; titre='D’où vient l’argent'; sous='Touche une ligne : mois par mois et de qui.'; }
   const cats=Object.entries(base).filter(([k,v])=>v>0.005).sort((x,y)=>y[1]-x[1]), tot=cats.reduce((x,[k,v])=>x+v,0), mx=cats.length?cats[0][1]:1;
-  const vue=ui.sVue||'barres';
+  const vue=ui.sVue||'fromage';  /* le camembert est la vue de base (retour de Nicolas, 02.12) */
   h+='<section class="card" aria-labelledby="g-cat"><div class="hd-c"><h2 id="g-cat">'+titre+'</h2><span class="vt"><button class="tbtn ic2" data-svue="barres" aria-pressed="'+(vue==='barres'&&!ui.sTab.cat)+'" aria-label="En barres">'+svg('M4 6h11M4 12h16M4 18h7',18)+'</button><button class="tbtn ic2" data-svue="fromage" aria-pressed="'+(vue==='fromage'&&!ui.sTab.cat)+'" aria-label="En fromage">'+svg('M12 3a9 9 0 1 0 9 9h-9zM15 2.5V9h6.5A7 7 0 0 0 15 2.5z',18)+'</button><button class="tbtn" data-tabv="cat" aria-pressed="'+!!ui.sTab.cat+'">Tableau</button></span></div><p class="note" style="margin:2px 0 8px">'+sous+'</p>';
   /* teintes : plusieurs parts de la même couleur (sous-catégories) se distinguent par l'intensité */
   const vus={}, teinte={}; cats.forEach(([k])=>{ const c=couleur(k); vus[c]=(vus[c]||0)+1; teinte[k]=Math.max(0.4,1-0.2*(vus[c]-1)); });
   if(!cats.length) h+='<p class="empty">Rien sur cette période.</p>';
-  else if(!ui.sTab.cat&&vue==='fromage') h+=fromage({W,label:titre,sous:'≈ '+fmt0(tot/D.nbm)+' / mois',items:cats.map(([k,v])=>({k,v,col:couleur(k),op:teinte[k],nom:sens==='rev'&&S.cats[k]&&S.cats[k].parent?catNom(k):catNom(k)}))});
+  else if(!ui.sTab.cat&&vue==='fromage') h+=fromage({W,label:titre,cap:sens==='rev'?'Revenus':'Dépenses',sous:'≈ '+fmt0(tot/D.nbm)+' / mois',items:cats.map(([k,v])=>({k,v,col:couleur(k),op:teinte[k],nom:sens==='rev'&&S.cats[k]&&S.cats[k].parent?catNom(k):catNom(k)}))});
   else if(ui.sTab.cat) h+=tableau(['Catégorie','Montant','Par mois','Part'],cats.flatMap(([k,v])=>[['<b>'+esc(sens==='rev'?catChemin(k):catNom(k))+'</b>',fmt(v),fmt0(v/D.nbm),Math.round(v/tot*100)+' %']].concat(sens==='dep'?Object.entries(D.parSous).filter(([s,x])=>maitreDe(s)===k&&s!==k&&x>0.005).sort((p,q)=>q[1]-p[1]).map(([s,x])=>['   '+esc(catNom(s)),fmt(x),fmt0(x/D.nbm),Math.round(x/tot*100)+' %']):[])));
   if(cats.length&&!ui.sTab.cat) h+='<div class="rk'+(vue==='fromage'?' leg2':'')+'">'+cats.map(([k,v])=>{ const col=couleur(k), ouvert=ui.sOuvert===k, nom=k==='pro'&&ui.scope==='pro'?'Pro (sans activité)':sens==='rev'&&S.cats[k]&&S.cats[k].parent?catNom(k)+(maitreDe(k)==='pro'?' (pro)':''):catNom(k), id=tip(nom,[[col,Math.round(v/tot*100)+' % · ≈ '+fmt0(v/D.nbm)+' / mois',fmt(v)]]);
       let r='<button class="rk-row" data-scat="'+esc(k)+'" aria-expanded="'+ouvert+'" data-tip="'+id+'"><span class="dot" style="background:'+col+';opacity:'+teinte[k]+'">'+svg(icCat(k),15,'#fff',2.2)+'</span><span class="rk-n">'+esc(nom)+'</span><span class="rk-v">'+fmt(v)+'<small>'+Math.round(v/tot*100)+' %</small></span><span class="rk-b"><i style="width:'+Math.max(1,v/mx*100)+'%;background:'+col+'"></i></span></button>';
@@ -2419,10 +2432,14 @@ document.addEventListener('change',e=>{
   else if(t.dataset.partC!=null||t.dataset.partM!=null){ lireChamps(); vSaisie(); }
 });
 document.addEventListener('input',e=>{
-  if(e.target.id==='s-montant'&&draft){ const v=e.target.value.replace(/[^0-9.,]/g,''); if(v!==e.target.value) e.target.value=v; draft.montant=v; const c=!num(v)?'var(--muted)':draft.type==='depense'?'var(--neg)':draft.type==='revenu'?'var(--pos)':'var(--text)'; e.target.style.color=c; const sg=document.getElementById('s-sg'); if(sg) sg.style.color=c; return; }
+  if(e.target.classList&&(e.target.classList.contains('num')||e.target.classList.contains('m-in'))&&!e.isComposing){ const n=normMontant(e.target.value); if(n!==e.target.value){ const p=e.target.selectionStart; e.target.value=n; try{ e.target.setSelectionRange(p,p); }catch(x){} } }
+  if(e.target.id==='s-montant'&&draft){ const v=normMontant(e.target.value).replace(/[^0-9.,]/g,''); if(v!==e.target.value&&!e.isComposing) e.target.value=v; draft.montant=v; const c=!num(v)?'var(--muted)':draft.type==='depense'?'var(--neg)':draft.type==='revenu'?'var(--pos)':'var(--text)'; e.target.style.color=c; const sg=document.getElementById('s-sg'); if(sg) sg.style.color=c; return; }
   if(e.target.id==='g-q'){ ui.gQ=e.target.value; const m=gdtP&&gdtP.introuvables.find(x=>x.gk===ui.gChoix), L=document.getElementById('g-liste'); if(m&&L) L.innerHTML=gdtListe(m); return; }
   if(e.target.id==='f-q'){ ui.q=e.target.value; const pos=e.target.selectionStart; render(); const i=document.getElementById('f-q'); if(i){ i.focus(); try{ i.setSelectionRange(pos,pos); }catch(x){} } } });
 document.addEventListener('keydown',e=>{
+  /* U2 : touche virgule / point d'un clavier physique que le système transforme (ou ne transmet pas) dans un champ de montant → on écrit nous-mêmes le séparateur */
+  const tg=e.target; if(tg&&tg.classList&&(tg.classList.contains('num')||tg.classList.contains('m-in'))&&/^(Comma|Period|NumpadDecimal|NumpadComma)$/.test(e.code||'')&&!/^[.,]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    e.preventDefault(); const a0=tg.selectionStart??tg.value.length, b0=tg.selectionEnd??a0; tg.value=tg.value.slice(0,a0)+'.'+tg.value.slice(b0); try{ tg.setSelectionRange(a0+1,a0+1); }catch(x){} tg.dispatchEvent(new Event('input',{bubbles:true})); return; }
   const dv=document.getElementById('docv'); if(dv&&!dv.hidden&&e.key==='Escape'){ e.preventDefault(); fermerDoc(); return; }
   if($scrim.hidden) return;
   if(e.key==='Escape'&&!draft){ e.preventDefault(); fermer(); return; }
@@ -2431,7 +2448,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){ e.preventDefault(); fermer(); return; }
   if(e.key==='Enter'&&(!champ||e.target.type!=='date')){ e.preventDefault(); enregistrer(); return; }
   if(champ) return;
-  if(/^[0-9.,]$/.test(e.key)||e.key==='Backspace'){ const i=document.getElementById('s-montant'); if(i){ i.focus(); const v=i.value.length; try{ i.setSelectionRange(v,v); }catch(x){} } }
+  if(/^[0-9.,]$/.test(normMontant(e.key))||e.key==='Backspace'){ const i=document.getElementById('s-montant'); if(i){ i.focus(); const v=i.value.length; try{ i.setSelectionRange(v,v); }catch(x){} } }
 });
 $scrim.addEventListener('click',e=>{ if(e.target===$scrim) fermer(); });
 document.getElementById('f-just').addEventListener('change',async e=>{
