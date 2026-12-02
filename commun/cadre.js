@@ -41,7 +41,7 @@
     if (!q.get('plein')) {
       const st = document.createElement('style');
       st.textContent = 'html.dans-acc,html.dans-acc body{background:transparent!important}html.dans-acc body::before{display:none!important}' +
-        'html.dans-acc body>*:not(#scrim):not(#toast):not(.toast):not(#login):not(script){display:none!important}';
+        'html.dans-acc body>*:not(#scrim):not(#toast):not(.toast):not(#login):not(.cal-scrim):not(script){display:none!important}';
       document.head.appendChild(st);
     }
     const sc = document.getElementById('scrim'); let vu = false, t = null;

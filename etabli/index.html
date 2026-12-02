@@ -327,6 +327,17 @@ textarea.ni{resize:none;overflow:hidden;line-height:1.35;font-family:inherit;dis
 .tasks li.next{background:var(--hl);box-shadow:inset 4px 0 0 var(--star);color:var(--ink);--muted:var(--ink-3)}
 .tasks li.next .tt{font-weight:700}
 .tasks.arbre li{padding-left:calc(36px + var(--n,0) * 24px)}
+/* arbre lisible (29.11) : un espace entre les branches de premier niveau */
+.list.tasks.arbre{border:0;background:none}
+.tasks.arbre li{background:var(--cell);border-left:1px solid var(--bd);border-right:1px solid var(--bd)}
+.tasks.arbre li:first-child{border-top:1px solid var(--bd)}
+.tasks.arbre li:last-child{border-bottom:1px solid var(--bd)}
+.tasks.arbre li[data-n="0"]:not(:first-child){margin-top:8px;border-top:1px solid var(--bd)}
+.tasks.arbre li:has(+ li[data-n="0"]){border-bottom:1px solid var(--bd)}
+.tasks.arbre li.next{background:var(--hl)}
+.tasks .tdel{all:unset;box-sizing:border-box;flex:none;width:36px;align-self:stretch;display:grid;place-items:center;color:var(--muted);cursor:pointer}
+.tasks .tdel .ic{width:17px;height:17px}
+.tasks .tdel:hover,.tasks .tdel:focus-visible{color:var(--neg)}
 .tasks.arbre li.etape{padding-left:calc(2px + var(--n,0) * 24px)}
 .tasks li.etape .tt{font-weight:800}
 .tasks li.etape.done .tt{font-weight:700}
@@ -828,6 +839,18 @@ details.more .field{margin-top:10px}
 .addrow .inline .tduein{flex:none;width:auto;max-width:11rem;border-right:0}
 .tdue-ed{flex:none;width:auto;max-width:10.5rem;padding:6px 6px;font-size:.9rem}
 .prio .mlist li{border-left:6px solid var(--pc,transparent)}
+.prcs{display:flex;flex-direction:column;gap:10px}
+.evl li{padding-right:10px}
+.prc{border:1px solid var(--bd);border-left:8px solid var(--pc);background:var(--cell);color:var(--ink);--muted:var(--ink-3)}
+.prc-h{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;cursor:pointer;font-size:.95rem}
+.prc-h .em{font-size:1.15rem;line-height:1}
+.prc-h b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prc-h small{font-family:var(--mono);font-size:.7rem;color:var(--muted);white-space:nowrap}
+.prc-t{display:flex;align-items:center;gap:10px;padding:8px 12px 10px;border-top:1px solid var(--line)}
+.prc-t .mt{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;cursor:pointer}
+.prc-t .vchk{width:22px;height:22px;margin:0;flex:none;accent-color:var(--ink)}
+.prc-g{margin:6px 0 -2px;font:700 .78rem var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--on-page)}
+.prio .seg button{flex:1}
 .epl .mlist li{border-left:6px solid var(--pc,transparent);padding-left:0}
 .epl .mlist .mt{padding-left:12px}
 .epl .epm{flex:none;width:46px;align-self:stretch;border:0;border-left:1px solid var(--line);background:none;color:var(--ink);font-size:1.05rem;cursor:pointer}
@@ -1068,7 +1091,7 @@ function achatsListe(p,closed){ const L0=AB.liste(p.id), n=L0.length, f=L0.filte
 function achatsBlock(p,closed){ if(!AB) return ''; const n=AB.liste(p.id).length;
   if(closed&&!n) return '';
   return `<div class="field" data-achats="${esc(p.id)}"><div data-achats-haut style="display:contents">${achatsListe(p,closed)}</div>
-   ${closed?'':`<form class="inline" data-act="addAchat"><input class="input" id="f-achat" autocomplete="off" enterkeyhint="enter" placeholder="Un achat pour ce projet" aria-label="Nouvel achat"><button class="btn" type="submit" data-garde-clavier>+</button></form><p class="note thint">Ils vont sur la liste du Marché (onglet Liste), avec le filtre de ce projet.</p>`}</div>`; }
+   ${closed?'':`<form class="inline" data-act="addAchat"><input class="input" id="f-achat" autocomplete="off" enterkeyhint="enter" placeholder="Un achat pour ce projet" aria-label="Nouvel achat"><button class="btn" type="submit" data-garde-clavier aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form><p class="note thint">Ils vont sur la liste du Marché (onglet Liste), avec le filtre de ce projet.</p>`}</div>`; }
 /* redessiner seulement la liste des achats : le champ garde le curseur et le clavier reste ouvert */
 function achatsMaj(){ const b=document.querySelector('[data-achats-haut]'), p=P(sheetId); if(!b||!p||!AB){ refresh(sheetId); return; } b.innerHTML=achatsListe(p,!!p.closed); }
 /* nombre de lignes de notes d'un projet, d'après la copie locale de la Bibliothèque (-1 : on ne sait pas, on montre les notes) */
@@ -1362,7 +1385,7 @@ const PBE={ liste:()=>S.projects.filter(p=>!isMini(p)), get:id=>{ const p=P(id);
   tirer:()=>pull().catch(()=>false), surChangement:()=>{} };
 function calE(){ if(CALE||!window.Calendrier||!UID) return CALE;
   CALE=Calendrier.creer({sb,uid:UID,PB:PBE,url:SB_URL,cle:SB_KEY,toast,base:'../',ouvrirProjet:id=>detail(id)});
-  CALE.surChangement(()=>{ if(PLV&&document.getElementById('pl-cal')) PLV.dessiner(); });
+  CALE.surChangement(()=>{ if(PLV&&document.getElementById('pl-cal')) PLV.dessiner(); if(sheetKey&&/^d:/.test(sheetKey)&&P(sheetId)&&document.getElementById('evproj-l')) chargerEvProjet(P(sheetId)); });
   return CALE; }
 const VUES_PL=['simple','heures','mois'];
 function vuePl(){ try{ const v=localStorage.getItem('locus-cal-vue-'+UID); if(VUES_PL.includes(v)) return v; }catch(e){} const pr=window.LocusProfil?LocusProfil.lire(UID):null; return pr&&VUES_PL.includes(pr.cal)?pr.cal:'simple'; }
@@ -1726,19 +1749,21 @@ function tasksBlock(p,closed,word){
   else for(let i=0;i<L.length;i++){ const x=L[i]; if(x.d&&!ui.showDone){ i=Projets.finBranche(L,i)-1; continue; } vis.push({x,i}); if(et(i)&&estPlie(p,x)) i=Projets.finBranche(L,i)-1; }
   const sub=ui.subNew&&ui.subNew.pid===p.id&&L[ui.subNew.i]&&et(ui.subNew.i)?ui.subNew.i:-1, subEnd=sub>=0?Projets.finBranche(L,sub):-1;
   const drag=closed||only?'':'<span class="drag" aria-label="Glisser pour déplacer (lâcher au milieu d\'une tâche : la ranger dedans)">≡</span>';
+  /* corbeille (retours de Chloé, 29.11) : deux touchers, comme le glisser à gauche (« Supprimer ? ») */
+  const poubelle=i=>closed?'':`<button class="tdel" data-act="tdel" data-i="${i}" aria-label="Supprimer" title="Supprimer">${pic('corbeille')}</button>`;
   const row=({x,i})=>{ const lv=only?0:N(x), step=et(i);
     if(ui.tSup&&ui.tSup.pid===p.id&&ui.tSup.i===i&&!closed){ const k=step?Projets.finBranche(L,i)-i-1:0;
       return `<li class="tsupconf" data-i="${i}" data-n="${lv}" style="--n:${lv}"><button class="tsupok" data-act="tsupOk" data-i="${i}">${k?`Supprimer l'étape et ses ${k} tâche${k>1?'s':''} ?`:'Supprimer ?'}</button><button class="tsupno" data-act="tsupNo">Annuler</button></li>`; }
     if(step){ const fin=Projets.finBranche(L,i), F=L.slice(i+1,fin).filter((y,k)=>!et(i+1+k)), fd=F.filter(y=>y.d).length, pl=estPlie(p,x);
-      return `<li class="etape${x.d?' done':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}">${true?`<button class="tplie" data-act="tplie" data-i="${i}" aria-expanded="${!pl}" aria-label="${pl?'Déplier':'Replier'} l'étape">${pl?'▸':'▾'}</button>`:'<span class="tplie" aria-hidden="true"></span>'}<input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider l'étape et tout ce qu'elle contient"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${F.length?`<span class="tcnt">${fd}/${F.length}</span>`:''}${closed?'':`<button class="tsub" data-act="tsub" data-i="${i}" aria-label="Ajouter une tâche dans l'étape">+</button>`}${drag}</li>`; }
-    return `<li class="${x.d?'done':''}${i===firstOpen?' next':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}"><input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider la ${word}"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${x.due&&!x.d?jxHtml(x.due):''}${drag}</li>`; };
-  const subForm=`<li class="subrow" style="--n:${sub>=0?N(L[sub])+1:0}"><form class="inline" data-act="addSub" data-i="${sub}"><input class="input" id="f-sub" autocomplete="off" autocorrect="off" placeholder="Dans « ${esc(sub>=0?L[sub].t:'')} »" aria-label="Nouvelle tâche dans l'étape"><button class="btn" type="submit">+</button></form></li>`;
+      return `<li class="etape${x.d?' done':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}">${true?`<button class="tplie" data-act="tplie" data-i="${i}" aria-expanded="${!pl}" aria-label="${pl?'Déplier':'Replier'} l'étape">${pl?'▸':'▾'}</button>`:'<span class="tplie" aria-hidden="true"></span>'}<input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider l'étape et tout ce qu'elle contient"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${F.length?`<span class="tcnt">${fd}/${F.length}</span>`:''}${closed?'':`<button class="tsub" data-act="tsub" data-i="${i}" aria-label="Ajouter une tâche dans l'étape">+</button>`}${poubelle(i)}${drag}</li>`; }
+    return `<li class="${x.d?'done':''}${i===firstOpen?' next':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}"><input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider la ${word}"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${x.due&&!x.d?jxHtml(x.due):''}${poubelle(i)}${drag}</li>`; };
+  const subForm=`<li class="subrow" style="--n:${sub>=0?N(L[sub])+1:0}"><form class="inline" data-act="addSub" data-i="${sub}"><input class="input" id="f-sub" autocomplete="off" autocorrect="off" placeholder="Dans « ${esc(sub>=0?L[sub].t:'')} »" aria-label="Nouvelle tâche dans l'étape"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></li>`;
   let html=''; vis.forEach((o,k)=>{ html+=row(o); const nx=vis[k+1]; if(sub>=0&&o.i>=sub&&o.i<subEnd&&(!nx||nx.i>=subEnd)) html+=subForm; });
   return `<div class="field" data-taches="${p.id}" data-mot="${word}"><span class="lbl">${word==='étape'?'Étapes':'Tâches'} ${n?d+'/'+n:''}${rest?' · reste ≈ '+fmtMins(rest):''}</span>
    ${adminN?`<div class="seg tfilt"><button data-act="tfilt" data-v="0" aria-pressed="${!only}">Toutes</button><button data-act="tfilt" data-v="1" aria-pressed="${only}">Admin (${adminN})</button></div>`:''}
    ${html?`<ul class="list tasks${!only&&L.some((y,k)=>et(k))?' arbre':''}" data-pid="${p.id}">${html}</ul>`:''}
    ${d?`<button class="linkbtn" style="align-self:flex-start" data-act="tdone">${ui.showDone?'Masquer les tâches terminées':'Afficher les tâches terminées ('+d+')'}</button>`:''}
-   ${closed?'':`<div class="addrow"><form class="inline" data-act="addTask"><input class="input" id="f-task" autocomplete="off" autocorrect="off" placeholder="Nouvelle ${word}" aria-label="Nouvelle ${word}"><button class="tdueb" type="button" data-act="tdueAdd" aria-pressed="false" aria-label="Échéance (en option)" title="Échéance (en option)">${pic('echeance')}</button><input class="input tduein" type="date" id="f-tdue" hidden aria-label="Échéance de la nouvelle ${word}"><button class="btn" type="submit">+</button></form></div><p class="note thint" style="margin:0">Durée entre parenthèses : (30min), (2h), (1j) — 1j compte 8 h. Ajoute @admin pour une tâche administrative. Pour ranger une tâche dans une autre, glisse-la (≡) au milieu de celle-ci : elle s'assombrit, lâche. Pour supprimer une tâche, glisse-la vers la gauche. Une échéance : le réveil à côté du champ, ou touche une tâche pour la modifier.</p>`}</div>`;
+   ${closed?'':`<div class="addrow"><form class="inline" data-act="addTask"><input class="input" id="f-task" autocomplete="off" autocorrect="off" placeholder="Nouvelle ${word}" aria-label="Nouvelle ${word}"><button class="tdueb" type="button" data-act="tdueAdd" aria-pressed="false" aria-label="Échéance (en option)" title="Échéance (en option)">${pic('echeance')}</button><input class="input tduein" type="date" id="f-tdue" hidden aria-label="Échéance de la nouvelle ${word}"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></div><p class="note thint" style="margin:0">Durée entre parenthèses : (30min), (2h), (1j) — 1j compte 8 h. Ajoute @admin pour une tâche administrative. Pour ranger une tâche dans une autre, glisse-la (≡) au milieu de celle-ci : elle s'assombrit, lâche. Pour supprimer une tâche : la corbeille, ou glisse-la vers la gauche. Une échéance : le réveil à côté du champ, ou touche une tâche pour la modifier.</p>`}</div>`;
 }
 function durPick(mode,dur,act){ const isM=mode===true||mode==='mini', isP=mode==='perm'; return `<div class="durrow"><div class="dfree${isM||isP?'':' on'}"><button class="dstep" data-act="durStep" data-d="-1" data-for="${act}" aria-label="Un jour de moins">−</button><input class="input" type="number" min="0.5" step="any" inputmode="decimal" data-durother="${act}" value="${!isM&&!isP&&dur!=null?dur:''}" placeholder="—" aria-label="Durée en jours"><span>j</span><button class="dstep" data-act="durStep" data-d="1" data-for="${act}" aria-label="Un jour de plus">+</button></div><button class="dmini" data-act="${act}" data-v="perm" aria-pressed="${isP}">∞ Perpétuel<small>sans fin ni durée</small></button></div>`; }
 function applyDur(p,v){ if(v==='perm'){ if(isPerm(p)){ p.size='proj'; p.dur=p.dur||5; return; } if(isMini(p)){ if(!p.emoji) p.emoji='✨'; if(p.color===MINI_COLOR) p.color=COLORS[Math.floor(Math.random()*COLORS.length)]; } p.size='perm'; p.due=null; return; } if(v!=='mini'&&Number(v)<0.5) v=0.5; if(v==='mini'){ p.size='mini'; p.dur=null; p.emoji=''; p.color=MINI_COLOR; p.weeks=[]; p.days=[]; return; } const n=Number(v); if(!(n>0)) return; if(isMini(p)){ if(!p.emoji) p.emoji='✨'; if(p.color===MINI_COLOR) p.color=COLORS[Math.floor(Math.random()*COLORS.length)]; } p.size='proj'; p.dur=n; }
@@ -1758,7 +1783,7 @@ function newSheet(keep){
   openSheet(`<div class="shead"><h2>Nouveau projet<small>${N?(d.parent&&D(d.parent)?'dans '+esc(domName(D(d.parent))):''):ctx&&ctx.fromCell?(ctx.range?'pour '+rangeInfo(ctx.range).label:(ui.cellMode||'j')==='j'?'pour le '+fmt(ctx.cell):'pour la semaine '+wkNum(ctx.k)):ctx&&ctx.k?'pour la semaine '+wkNum(ctx.k):'il ira dans « À planifier »'}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
    <div class="namerow" style="--pc:${nColor()}">${d.size==='mini'?'':`<button class="emobtn" data-act="emojiPick" data-for="new" aria-label="Choisir un émoji" id="nemo">${d.emoji}</button>`}<input class="input" id="n-name" autocomplete="off" autocorrect="off" placeholder="Ex. Monter le tunnel de semis" value="${esc(d.name)}" aria-label="Nom du projet"></div>
    ${N?'':`<div class="field"><span class="lbl">Durée en jours de travail</span>${durPick(d.size,d.dur,'ndur')}</div>`}
-   <div class="field"><span class="lbl">Importance</span>${starPick(d.imp,'nimp')}</div>
+   ${N?'':`<div class="field"><span class="lbl">Importance</span>${starPick(d.imp,'nimp')}</div>`}
    ${d.size==='perm'?'':`<div class="field"><label for="n-due">Échéance (facultatif)</label><div class="duerow"><input class="input" type="date" id="n-due" value="${d.due}"><button data-act="nodue">Aucune</button></div><p class="duehint" id="n-duehint">${dueHint(d.due,d.size==='mini'?0:d.dur)}</p></div>`}
    ${d.size==='mini'||(ctx&&(ctx.fromFill||ctx.fromCell))?'':`<div class="field"><span class="lbl">État</span><div class="seg">${[['encours','En cours'],['prevu','Prévu plus tard'],['idee','Idée']].map(([k,l])=>`<button data-act="netat" data-v="${k}" aria-pressed="${d.etat===k}">${l}</button>`).join('')}</div>${d.etat==='prevu'?`<label class="lbl" for="n-prevu" style="margin-top:8px">À partir du</label><input class="input" type="date" id="n-prevu" value="${d.prevu}">`:''}</div>`}
    <div class="field"><label class="lbl" for="n-parent">Domaine</label>${domSelect('n-parent',d.parent)}</div>
@@ -1845,17 +1870,27 @@ function domainSheet(id,msg){
 function epingles(){ return S.domains.filter(d=>d.epingle&&!d.closed).sort((a,b)=>(a.epO||1e9)-(b.epO||1e9)||String(a.name).localeCompare(String(b.name),'fr')); }
 function epDeplacer(id,dir){ const L=epingles(), i=L.findIndex(d=>d.id===id), j=i+dir; if(i<0||j<0||j>=L.length) return; [L[i],L[j]]=[L[j],L[i]]; L.forEach((d,k)=>{ d.epO=k+1; }); save(); render(); }
 const PRIO_K='etabli-prio';
-function prioMode(){ if(!ui.prioMode){ try{ ui.prioMode=localStorage.getItem(PRIO_K)||'etapes'; }catch(e){ ui.prioMode='etapes'; } } return ui.prioMode==='echeances'?'echeances':'etapes'; }
+function prioMode(){ if(!ui.prioMode){ try{ ui.prioMode=localStorage.getItem(PRIO_K)||'etapes'; }catch(e){ ui.prioMode='etapes'; } } return ['echeances','nature'].includes(ui.prioMode)?ui.prioMode:'etapes'; }
+/* Priorités (02.12, retours de Chloé du 29.11) : chaque projet est une carte à part ; trois classements :
+   Étape n°1 (projets à échéance d'abord, puis importance), Échéances (tâches datées et projets, par date), Pro / Perso (étape n°1 en deux groupes). */
 function prioSheet(){ sheetId=null; ctx=null; draft=null; placeMode=null;
-  const m=prioMode(), R=Projets.priorites(S.projects,S.domains,todayS), dn=h=>{ const par=Projets.estDomaine(h)?null:parentOf(h); return par?domName(par):''; };
+  const m=prioMode(), R=Projets.priorites(S.projects,S.domains,todayS), N=neutre();
   const chk=(h,i,t)=>`<input type="checkbox" class="vchk" data-act="prioChk" data-id="${h.id}" data-i="${i}" aria-label="Fait : ${esc(t)}">`;
-  const L=m==='etapes'?R.etapes.map(({p,u})=>`<li style="${pv(p)}">${chk(p,u.i,u.t)}<button class="mt" data-act="open" data-id="${p.id}"><b>${taskText(u.t)}</b><span class="ptsec">${p.emoji||''} ${esc(p.name)}${u.chemin.length?' › '+esc(u.chemin.join(' › ')):''}</span></button>${p.due?jxHtml(p.due):''}</li>`)
-    :R.echeances.map(o=>{ const h=o.p, dom=Projets.estDomaine(h); return o.type==='projet'?`<li style="${pv(h)}"><span class="vchk" aria-hidden="true" style="font-size:1.1rem;text-align:center">${h.emoji||'·'}</span><button class="mt" data-act="open" data-id="${h.id}"><b>${esc(h.name)}</b><span class="ptsec">Projet${dn(h)?' · '+esc(dn(h)):''} · ${fmt(o.date)}</span></button>${jxHtml(o.date)}</li>`
-      :`<li style="${pv(h)}">${chk(h,o.i,o.t)}<button class="mt" data-act="${dom?'dom':'open'}" data-id="${h.id}"><b>${taskText(o.t)}</b><span class="ptsec">${dom?'':(h.emoji||'')+' '}${esc(dom?domName(h):h.name)}${o.chemin.length?' › '+esc(o.chemin.join(' › ')):''} · ${fmt(o.date)}</span></button>${jxHtml(o.date)}</li>`; });
-  openSheet(`<div class="shead"><h2>Priorités<small>${m==='etapes'?'l’étape n°1 de chaque projet en cours':'tâches datées et projets, par date'}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody prio">
-  <div class="seg"><button data-act="prioMode" data-v="etapes" aria-pressed="${m==='etapes'}">Étape n°1</button><button data-act="prioMode" data-v="echeances" aria-pressed="${m==='echeances'}">Échéances</button></div>
-  ${L.length?`<ul class="mlist">${L.join('')}</ul>`:`<p class="empty">${m==='etapes'?'Aucun projet en cours avec une tâche à faire.':'Aucune échéance : ajoute une date à une tâche (le réveil à côté du champ) ou à un projet.'}</p>`}
-  <p class="note" style="margin:0">${m==='etapes'?'Cocher une ligne la marque faite : l’étape suivante du projet prend sa place.':'Les tâches faites et les projets archivés ou en idée n’apparaissent pas.'}</p></div>`,'prio');
+  const tete=(h,date,sous)=>{ const dom=Projets.estDomaine(h); return `<button class="prc-h" data-act="${dom?'dom':'open'}" data-id="${h.id}"><span class="em">${h.emoji||(dom?'📁':'·')}</span><b>${esc(dom?domName(h):h.name)}</b>${sous?`<small>${sous}</small>`:''}${date?jxHtml(date):''}</button>`; };
+  const carteEtape=({p,u})=>`<div class="prc" style="${pv(p)}">${tete(p,p.due,'')}<div class="prc-t">${chk(p,u.i,u.t)}<button class="mt" data-act="open" data-id="${p.id}"><b>${taskText(u.t)}</b>${u.chemin.length?`<span class="ptsec">${esc(u.chemin.join(' › '))}</span>`:''}</button></div></div>`;
+  const carteEch=o=>{ const h=o.p; return o.type==='projet'?`<div class="prc" style="${pv(h)}">${tete(h,o.date,'Échéance du projet')}</div>`
+    :`<div class="prc" style="${pv(h)}">${tete(h,'',Projets.estDomaine(h)?'Domaine':'')}<div class="prc-t">${chk(h,o.i,o.t)}<button class="mt" data-act="${Projets.estDomaine(h)?'dom':'open'}" data-id="${h.id}"><b>${taskText(o.t)}</b><span class="ptsec">${o.chemin.length?esc(o.chemin.join(' › '))+' · ':''}${fmt(o.date)}</span></button>${jxHtml(o.date)}</div></div>`; };
+  let corps='';
+  if(m==='etapes') corps=R.etapes.map(carteEtape).join('');
+  else if(m==='echeances') corps=R.echeances.map(carteEch).join('');
+  else { const pro=R.etapes.filter(o=>natureOf(o.p)==='pro'), perso=R.etapes.filter(o=>natureOf(o.p)!=='pro');
+    corps=[['Pro',pro],['Perso',perso]].filter(([,L])=>L.length).map(([t,L])=>`<h3 class="prc-g">${t} · ${L.length}</h3>${L.map(carteEtape).join('')}`).join(''); }
+  const vide=m==='echeances'?'Aucune échéance : ajoute une date à une tâche (le réveil à côté du champ) ou à un projet.':'Aucun projet en cours avec une tâche à faire.';
+  const sous={etapes:'l’étape n°1 de chaque projet en cours',echeances:'tâches datées et projets, par date',nature:'l’étape n°1, projets pro puis perso'}[m];
+  openSheet(`<div class="shead"><h2>Priorités<small>${sous}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody prio">
+  <div class="seg"><button data-act="prioMode" data-v="etapes" aria-pressed="${m==='etapes'}">Étape n°1</button><button data-act="prioMode" data-v="echeances" aria-pressed="${m==='echeances'}">Échéances</button><button data-act="prioMode" data-v="nature" aria-pressed="${m==='nature'}">Pro / Perso</button></div>
+  ${corps?`<div class="prcs">${corps}</div>`:`<p class="empty">${vide}</p>`}
+  <p class="note" style="margin:0">${m==='echeances'?'Les tâches faites et les projets archivés ou en idée n’apparaissent pas.':'Cocher une tâche la marque faite : l’étape suivante du projet prend sa place.'+(m==='etapes'&&!N?' Ordre : échéance, puis importance.':'')}</p></div>`,'prio');
 }
 /* ret : {draft:true} (retour au nouveau projet), {pid} (retour à la fiche du projet) ou rien (ouvre le domaine) */
 function newDomSheet(ret){
@@ -2113,7 +2148,7 @@ function detail(id,msg){
   if(isMini(p)){ detailMini(p,msg); return; }
   if(ui.edit&&!p.closed){ detailEdit(p,msg); return; }
   const closed=!!p.closed, par=parentOf(p), kids=kidsOf(p.id), N=neutre(); /* Neutre : ni taille, ni argent, ni dossier, ni planning (27.11) */
-  const sous=[par?esc(domName(par)):'',N?'':isPerm(p)?'∞ perpétuel':durLbl(p),p.imp===3?'important':p.imp===1?'secondaire':''].filter(Boolean).join(' · ');
+  const sous=[par?esc(domName(par)):'',N?'':isPerm(p)?'∞ perpétuel':durLbl(p),N?'':p.imp===3?'important':p.imp===1?'secondaire':''].filter(Boolean).join(' · ');
   openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>${esc(p.name)}<small>${sous}</small></h2>${closed?'':'<button class="xbtn okbtn" data-act="pedit">Modifier</button>'}<button class="xbtn" data-act="close">${ui.retour?'Retour':'Fermer'}</button></div><div class="sbody">
   <div class="pinfo"><span class="state st-${state(p)}">${stName(p)}</span>${proHtml(p)}${N?'':urgHtml(p)}${p.due?`<span class="pdue">${pic('echeance')} ${fmt(p.due)}</span>${closed?'':jxHtml(p.due)}`:''}${p.later||closed||N?'':planSummary(p)||'<span class="pplan off">Pas au planning</span>'}</div>
   ${closed?`<div class="bilan"><span class="lbl">${p.fin&&p.fin.type==='abandonne'?'Abandonné':'Terminé'} le ${fmt(p.closed)}</span>${p.fin&&p.fin.raison?`<p><b>Pourquoi.</b> ${esc(p.fin.raison)}</p>`:''}${p.bilan&&p.bilan.learn?`<p><b>Ce que j'en retire.</b> ${esc(p.bilan.learn)}</p>`:''}${p.bilan&&p.bilan.diff?`<p><b>À refaire autrement.</b> ${esc(p.bilan.diff)}</p>`:''}${!(p.bilan&&(p.bilan.learn||p.bilan.diff))&&!(p.fin&&p.fin.raison)?'<p>Pas de bilan noté.</p>':''}</div>`:''}
@@ -2127,6 +2162,7 @@ function detail(id,msg){
       +(vN?`<div class="field"><span class="lbl nblbl">Notes<button class="linkbtn" data-act="notesBib" data-id="${p.id}">Plein écran</button></span><div class="nbslot" data-nb="${p.id}"></div></div>`:'')
       +(B.length?`<div class="ajouts" style="display:flex;flex-wrap:wrap;gap:8px">${B.map(([k,l])=>`<button class="btn ghost" data-act="ouvrirSec" data-s="${k}" style="flex:1;min-width:30%">+ ${l}</button>`).join('')}</div>`:''); })()}
   ${p.why?`<p class="pwhy">${esc(p.why)}</p>`:''}
+  <div class="field" id="evproj"><span class="lbl">Événements</span><div id="evproj-l">${evProjHtml(p,EVP[p.id])}</div>${closed?'':`<button class="btn ghost" data-act="evAdd">${pic('calendrier')} Ajouter un événement</button>`}</div>
   ${N?'':`<div id="apercu">${apercuHtml(apercuGet(p.id))}</div>`}
   ${closed||N?'':`<button class="btn ghost" data-act="depNew">${pic('banque')} Ajouter une dépense</button>`}
   ${p.dossier&&!N?dossierBlock(p,closed):''}
@@ -2134,15 +2170,33 @@ function detail(id,msg){
   ${closed?`<button class="btn ghost" data-act="reopen">Rouvrir le projet</button>`:''}
   </div>`,'d:'+id);
   if(!N) chargerApercu(p);
+  chargerEvProjet(p);
 }
+/* Les événements du calendrier liés au projet (02.12, retours de Chloé du 29.11, décision 11 : un événement n'a pas de tâches à lui,
+   ce sont celles du projet). Lus par Calendrier.evDuProjet (locus_evenements, lien.projet) ; « Ajouter un événement » ouvre la fiche
+   commune du Calendrier, déjà liée au projet ; toucher un événement ouvre sa fiche. */
+const EVP={}, TYPE_EV={activite:'Activité',job:'Job',rdv:'Rendez-vous',projet:'Projet',tache:'Tâche',conge:'Congé',admin:'Admin'};
+function evQuand(r){ const h=r.debut?String(r.debut).slice(0,5):''; return fmt(r.jour)+(r.jusqu_au&&r.jusqu_au>r.jour?' → '+fmt(r.jusqu_au):'')+(h?' · '+h:r.moment==='matin'?' · matin':r.moment==='aprem'?' · après-midi':''); }
+function evProjHtml(p,L){
+  if(L==='absent') return '<p class="note" style="margin:0">Le calendrier n’est pas encore prêt (supabase/calendrier.sql à lancer dans Supabase).</p>';
+  if(!L) return '<p class="note" style="margin:0">…</p>';
+  const fin=r=>r.jusqu_au||r.jour, cle=r=>r.jour+(r.debut||(r.moment==='aprem'?'13:30':'00:00'));
+  const av=L.filter(r=>fin(r)>=todayS).sort((a,b)=>cle(a).localeCompare(cle(b))), pa=L.filter(r=>fin(r)<todayS).sort((a,b)=>cle(b).localeCompare(cle(a)));
+  const li=r=>`<li><button class="mt" data-act="evOuv" data-id="${esc(r.id)}"><b>${esc(r.titre||TYPE_EV[r.type]||'Événement')}</b><span class="ptsec">${esc(TYPE_EV[r.type]||'')} · ${evQuand(r)}${r.lieu?' · '+esc(r.lieu):''}</span></button>${r.jour>=todayS?jxHtml(r.jour):''}</li>`;
+  return (av.length?`<ul class="mlist evl">${av.map(li).join('')}</ul>`:`<p class="note" style="margin:0">${pa.length?'Rien de prévu.':'Aucun événement pour ce projet.'}</p>`)
+    +(pa.length?`<details class="more"><summary>Passés · ${pa.length}</summary><ul class="mlist evl">${pa.map(li).join('')}</ul></details>`:''); }
+function chargerEvProjet(p){ const C=calE(); if(!C) return;
+  C.evDuProjet(p.id).then(L=>{ EVP[p.id]=C.etat().evAbsent?'absent':L; const el=document.getElementById('evproj-l'); if(el&&sheetId===p.id&&sheetKey==='d:'+p.id) el.innerHTML=evProjHtml(p,EVP[p.id]); }).catch(()=>{}); }
 function detailEdit(p,msg){
   const id=p.id, par=parentOf(p), kids=kidsOf(p.id).sort((x,y)=>(!!x.closed-!!y.closed)||prioSort(x,y)), placed=placedOf(p), N=neutre();
-  openSheet(`<div class="shead" style="${pv(p)}"><button class="emo" data-act="emojiPick" data-for="${p.id}" aria-label="Changer l'émoji">${p.emoji}</button><h2>Modifier<small>${esc(p.name)}</small></h2><button class="xbtn okbtn" data-act="peditOk">OK</button></div><div class="sbody">
+  /* émoji, nom et couleur ensemble en haut (retours de Chloé, 29.11) */
+  const coulH=domColorOf(p.parent)?`<p class="note" style="margin:0">Couleur : celle du domaine ${esc(domName(D(p.parent)))} (elle se change dans le domaine).</p>`:colorGrid(p.color,'color');
+  openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Modifier<small>${esc(p.name)}</small></h2><button class="xbtn okbtn" data-act="peditOk">OK</button></div><div class="sbody">
   ${msg&&msg!=='del'?msg:''}
-  <div class="field"><label for="f-pname">Nom</label><input class="input" id="f-pname" autocomplete="off" autocorrect="off" data-field="name" value="${esc(p.name)}"></div>
+  <div class="field"><label for="f-pname">Émoji, nom et couleur</label><div class="namerow" style="--pc:${p.color||'var(--cell)'}"><button class="emobtn" data-act="emojiPick" data-for="${p.id}" aria-label="Changer l'émoji">${p.emoji}</button><input class="input" id="f-pname" autocomplete="off" autocorrect="off" data-field="name" value="${esc(p.name)}"></div>${coulH}</div>
   ${kids.length?`<div class="field"><span class="lbl">Sous-projets · ${kids.filter(k=>!k.closed).length}</span><div class="picklist">${kids.map(k=>`<button class="pickbtn" style="${pv(k)}" data-act="open" data-id="${k.id}"><span class="sw">${k.emoji||'·'}</span><span class="tx"><b>${esc(k.name)}</b><span class="meta"><span>${stName(k)}</span>${proHtml(k)}</span></span></button>`).join('')}</div><p class="note" style="margin:0">Ancienne organisation : ce projet deviendra un domaine (Projets › « Passer aux domaines »).</p></div>`:`<div class="field"><label class="lbl" for="f-parent">Domaine</label>${domSelect('f-parent',p.parent||'')}</div>`}
   ${N?'':`<div class="field"><span class="lbl">Durée en jours de travail</span>${durPick(p.size,p.dur,'dur')}</div>`}
-  <div class="field"><span class="lbl">Importance</span>${starPick(p.imp,'imp')}</div>
+  ${N?'':`<div class="field"><span class="lbl">Importance</span>${starPick(p.imp,'imp')}</div>`}
   ${isPerm(p)?'':`<div class="field"><label for="f-due">Échéance</label><div class="duerow"><input class="input" type="date" id="f-due" data-field="due" value="${p.due||''}"><button data-act="clearDue">Aucune</button></div><p class="duehint">${dueHint(p.due,durOf(p))}</p></div>`}
   <div class="field"><span class="lbl">Perso ou pro</span>${natPick(natureOf(p),null,'nat')}</div>
   ${p.later?'':prevuField(p)}
@@ -2150,7 +2204,6 @@ function detailEdit(p,msg){
     ${placed.length?`<ul class="list">${placed.map(x=>`<li><span class="t" style="font-family:var(--mono);font-size:.88rem">${x.l}${x.w===CUR?' · cette sem.':''}</span><button class="x" data-act="unplace" data-k="${x.k}" aria-label="Retirer">×</button></li>`).join('')}</ul>`:''}
     <p class="note" style="margin:0">Pour placer : touche une case du planning, ou glisse sur plusieurs jours ou plusieurs semaines. <button class="linkbtn" style="display:inline;padding:0" data-act="place">Placer d'ici…</button></p></div>`}
   <div class="field"><label for="f-why">Pourquoi ce projet</label><textarea class="input" id="f-why" data-field="why">${esc(p.why)}</textarea></div>
-  ${domColorOf(p.parent)?`<div class="field"><span class="lbl">Couleur</span><p class="note" style="margin:0">Celle du domaine ${esc(domName(D(p.parent)))}. Elle se change dans la fiche du domaine.</p></div>`:`<div class="field"><span class="lbl">Couleur</span>${colorGrid(p.color,'color')}</div>`}
   ${N?'':dossierBlock(p,false)}
   <button class="btn ghost" data-act="closeStart">Archiver le projet…</button>${p.later?'':`<button class="linkbtn" style="align-self:center" data-act="laterIn">${pic('idee')} Redevient une idée</button>`}
   ${msg==='del'?`<div class="danger"><div>Supprimer <b>${p.emoji} ${esc(p.name)}</b> définitivement ? Pour garder une trace, archive-le plutôt.${kids.length?' Ses '+kids.length+' sous-projet'+(kids.length>1?'s':'')+' passeront au premier niveau.':''}</div><div class="actions"><button class="btn ghost" data-act="back">Annuler</button><button class="btn warn" data-act="delOk">Supprimer</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="delAsk">Supprimer le projet</button>`}
@@ -2666,6 +2719,9 @@ document.addEventListener('click',e=>{
   else if(a==='tplie'){ const p=H(sheetId), x=p&&p.tasks[Number(el.dataset.i)]; if(x){ plier(p,x); if(ui.subNew&&ui.subNew.pid===p.id) ui.subNew=null; refresh(sheetId); } }
   else if(a==='tsub'){ const p=H(sheetId), k=Number(el.dataset.i), x=p&&p.tasks[k]; if(!x) return; if(ui.subNew&&ui.subNew.pid===p.id&&ui.subNew.i===k){ ui.subNew=null; majTaches(p); return; } if(estPlie(p,x)) plier(p,x); ui.subNew={pid:p.id,i:k}; majTaches(p); const i=document.getElementById('f-sub'); if(i) try{ i.focus(); }catch(err){} }
   else if(a==='tsupNo'){ ui.tSup=null; refresh(sheetId); }
+  else if(a==='evAdd'){ const C=calE(); if(C&&P(sheetId)) C.nouveau({jour:todayS,projet:sheetId}); }
+  else if(a==='evOuv'){ const C=calE(); if(C) C.fiche({src:'e',id:el.dataset.id}); }
+  else if(a==='tdel'){ ui.tSup={pid:sheetId,i:Number(el.dataset.i)}; refresh(sheetId); }
   else if(a==='tsupOk'){ const p=H(sheetId), i=Number(el.dataset.i); ui.tSup=null; if(!p||!p.tasks[i]){ refresh(sheetId); return; } const j=Projets.finBranche(p.tasks,i), t=p.tasks[i].t; p.tasks.splice(i,j-i); sinkDone(p); save(); refresh(sheetId); toast(j-i>1?'Étape supprimée avec ses tâches':'« '+t+' » supprimée'); }
   else if(a==='tedit'){ const p=H(sheetId); if(!p||p.closed) return; const i=Number(el.dataset.i), inp=document.createElement('input'); inp.className='input tedit'; inp.autocomplete='off'; inp.setAttribute('autocorrect','off'); inp.value=p.tasks[i].t; inp.dataset.ti=i; inp._x=p.tasks[i]; inp.setAttribute('aria-label','Modifier la tâche'); el.replaceWith(inp);
     if(!Projets.estEtape(p.tasks,i)){ const dt=document.createElement('input'); dt.type='date'; dt.className='input tdue-ed'; dt.value=p.tasks[i].due||''; dt.dataset.ti=i; dt._x=p.tasks[i]; dt.setAttribute('aria-label','Échéance (en option)'); dt.title='Échéance (en option)'; inp.after(dt); }

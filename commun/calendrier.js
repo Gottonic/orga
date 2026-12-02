@@ -397,6 +397,13 @@
     }
     const ecrireEvBrut = (r) => ecrireEv(r);
     async function enregistrerEv(r) { try { const id = await ecrireEv(r); prevenir(); return id; } catch (e) { toast('Pas enregistré : ' + msg(e)); prevenir(); return null; } }
+    /* les événements liés à un projet (lien.projet, fiche projet de l'Établi, 02.12) : tous, passés et à venir */
+    async function evDuProjet(pid) {
+      if (evAbsent || !enLigne()) return Object.values(S.EV).filter((r) => r.lien && r.lien.projet === pid && !r.deleted);
+      const { data, error } = await sb.from('locus_evenements').select('*').eq('deleted', false).eq('lien->>projet', pid);
+      if (error) { if (/locus_evenements|schema cache|does not exist|relation/i.test(error.message || '')) evAbsent = true; return Object.values(S.EV).filter((r) => r.lien && r.lien.projet === pid && !r.deleted); }
+      (data || []).forEach((r) => { S.EV[r.id] = norm(r); }); return (data || []).map(norm);
+    }
     async function supprimerEv(id) { const r = S.EV[id]; if (!r) return false; try { await ecrireEv(Object.assign({}, r, { deleted: true })); } catch (e) { toast('Pas supprimé : ' + msg(e)); return false; } prevenir(); return true; }
     /* une tâche nouvelle (racine « taches » de la Bibliothèque), placée sur un jour */
     async function nouvelleTache(t, jour, q) {
@@ -414,7 +421,7 @@
     }
 
     return {
-      charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, nouvelleTache, cocherTache, vider,
+      charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, evDuProjet, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, nouvelleTache, cocherTache, vider,
       surChangement: (f) => ecoute.push(f), prevenir, ev: (id) => S.EV[id] || null, tache: (id) => S.T[id] || null, coulCal,
       h: (N) => S.H[N] || {}, taches: () => S.T, compter, profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
       etat: () => ({ erreur, evAbsent, proton: S.PX, protonEnCours: pxEn, attente: attente().length, forge: !!forge() }),
@@ -424,7 +431,7 @@
      C.fiche(x, {semaine}) : un élément touché ; C.nouveau({jour, moment | debut}) : « + ». Options de creer :
      base ('../' depuis un dossier d'app, '' depuis l'accueil), ouvrirProjet(id) (sinon l'Établi), lienCible ('_top' au premier plan). */
   function fiches(C, o) {
-    const base = o.base == null ? '../' : o.base, toast = o.toast || (() => {});
+    const base = o.base == null ? '../' : o.base, toast = o.toast || (() => {}), PB0 = () => o.PB || null;
     let $s = null, $f = null, X = null, R = null, pose = null;
     const dateL = (d) => { const x = parse(d); return JOURS[jIdx(d)] + ' ' + x.getDate() + ' ' + MOIS[x.getMonth()]; };
     function monterDom() {
@@ -489,7 +496,8 @@
     function nouveau(ctx, r) {
       ctx = ctx || {}; X = null;
       const jour = ctx.jour || auj();
-      R = r ? Object.assign({}, r) : { type: 'rdv', titre: '', jour, moment: ctx.moment || null, debut: ctx.debut || null, duree_min: 60, options: {} };
+      R = r ? Object.assign({}, r) : { type: 'rdv', titre: '', jour, moment: ctx.moment || null, debut: ctx.debut || null, duree_min: 60, options: {}, lien: ctx.projet ? { projet: ctx.projet } : null };
+      const pb = PB0(), pLie = R.lien && R.lien.projet && pb ? (pb.get ? pb.get(R.lien.projet) : (pb.liste() || []).find((p) => p.id === R.lien.projet)) : null; /* événement lié à un projet (02.12) */
       const op = R.options || {}, m = R.debut ? 'heure' : R.moment || (r ? 'jour' : ctx.debut ? 'heure' : ctx.moment ? ctx.moment : ctx.jour ? 'jour' : 'heure');
       const projets = C.projets().filter((p) => p.size !== 'perm').sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
       const durees = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -502,7 +510,8 @@
         + (!r && !modeles.length ? '<div class="pied" style="justify-content:flex-start;margin:0"><button type="button" class="xb" data-r="modeles">Modèles (UMA…)</button></div>' : '')
         + (chaine.length ? `<p class="note" id="e-chaine">Avec : ${chaine.map((y) => esc(y.titre) + ' ' + (y.jour !== r.jour ? '(veille) ' : '') + hCourt(y.debut)).join(' · ')}. Déplacer ou supprimer l’ensemble se fait ici.</p>` : '')
         + (r && r.type === 'admin' ? `<div class="pied" style="justify-content:flex-start;margin:0">${lien(base + 'admin/?jour=' + encodeURIComponent(r.jour), 'Ouvrir l’Admin', 'pri')}</div>` : '')
-        + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (r ? !['projet', 'tache'].includes(k) || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
+        + (pLie ? `<div class="info" id="e-lie"><span class="note">Projet : <b>${esc(((pLie.emoji || '') + ' ' + pLie.name).trim())}</b></span>${r && o.ouvrirProjet ? '<button type="button" class="xb" data-r="projetLie">Ouvrir le projet</button>' : ''}</div>` : '')
+        + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (r || pLie ? !['projet', 'tache'].includes(k) || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
         + (absent ? '<p class="note" id="e-absent">Pour les activités, jobs et rendez-vous : lance d’abord supabase/calendrier.sql dans Supabase. Projet et tâche marchent déjà.</p>' : '')
         + `<div class="champ" id="e-projet-c" hidden><span class="lbl">Projet</span><select class="in" id="e-projet"><option value="">— un bloc libre (titre ci-dessous)</option>${projets.map((p) => `<option value="${esc(p.id)}">${esc(((p.emoji || '') + ' ' + p.name).trim())}</option>`).join('')}</select><span class="note">Un projet de l’Établi se place comme dans la routine (son jour, sa demi-journée ou son heure).</span></div>`
         + `<div class="champ" id="e-titre-c"><span class="lbl">Titre</span><input class="in" id="e-titre" value="${esc(R.titre || '')}" placeholder="Dentiste, cours de parkour…" autocomplete="off" enterkeyhint="done"></div>`
@@ -564,6 +573,7 @@
       if (r === 'modeles') { ficheModeles(); return; }
       if (r.startsWith('rg') || r.startsWith('md')) { regl(r, b); return; }
       if (r === 'projet') { const x = X; fermer(); if (x && o.ouvrirProjet) o.ouvrirProjet(x.id); return; }
+      if (r === 'projetLie') { const pid = R && R.lien && R.lien.projet; fermer(); if (pid && o.ouvrirProjet) o.ouvrirProjet(pid); return; }
       if (r === 'evSuppr') {
         if (!b.dataset.sur) { b.dataset.sur = '1'; b.textContent = 'Supprimer ?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sur; b.textContent = 'Supprimer'; } }, 4000); return; }
         fermer(); if (await C.supprimerEv(R.id)) toast('Supprimé'); return;
