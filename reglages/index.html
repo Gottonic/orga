@@ -224,6 +224,7 @@ function dessinerProfil(){
     <p class="sous">Menu de l’accueil</p><div class="choix">${me('detail','Détaillé','Les cartes du jour : projets, séance, chrono…')}${me('epure','Épuré','Seulement les noms, rien de plus')}</div>
     <p class="sous">Modules affichés et leurs noms</p><div class="mods">${mods}</div>
     <p class="note">Un module coupé disparaît de l’accueil et de la recherche ; ses données restent. Laisse un nom vide pour garder celui du style.</p>
+    <p class="sous">Notes</p><div class="choix"><button type="button" data-notes="tout" aria-pressed="${P.notes!=='autres'}"><b>Toutes</b><span>Aussi les domaines et les notes des projets</span></button><button type="button" data-notes="autres" aria-pressed="${P.notes==='autres'}"><b>Seulement mes notes</b><span>Sans les domaines ni les projets</span></button></div>
     <p class="sous">Couleurs des apps</p><div class="palettes">${pal}</div>
     <p class="sous">Étapes de « ${esc(L.nom(P,'semaine'))} »</p><div class="etapes">${eta}</div>
     <p class="note" id="profil-etat">${P.le?'Enregistré.':''}</p>`;
@@ -236,6 +237,7 @@ $('mon-locus').addEventListener('click',e=>{ const b=e.target.closest('button');
   if(b.dataset.style){ if(PROF.style!==b.dataset.style){ PROF=LocusProfil.nouveauStyle(PROF,b.dataset.style); enregistrerProfil(true); } return; }
   if(b.dataset.menu){ PROF.menu=b.dataset.menu; enregistrerProfil(true); return; }
   if(b.dataset.fond){ PROF.fond=b.dataset.fond; enregistrerProfil(true); return; }
+  if(b.dataset.notes){ PROF.notes=b.dataset.notes; enregistrerProfil(true); return; }
   if(b.dataset.palette){ PROF.palette=b.dataset.palette; enregistrerProfil(true); return; } });
 $('mon-locus').addEventListener('change',e=>{ const el=e.target; if(!PROF) return;
   if(el.dataset.mod){ PROF.modules=Object.assign({},PROF.modules,{[el.dataset.mod]:el.checked?1:0}); enregistrerProfil(false); return; }

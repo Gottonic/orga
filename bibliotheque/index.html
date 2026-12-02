@@ -101,6 +101,15 @@ h2.titre{align-items:center}
 .teintes button{width:36px;height:36px;border-radius:50%;border:2px solid transparent;background:color-mix(in srgb,var(--pc) 70%,#fff);font:700 .8rem var(--mono);color:#2B2320}
 .teintes button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--card) inset}
 .code{font:700 1.15rem/1.4 var(--mono);letter-spacing:.08em;background:var(--card);border:1px dashed var(--line2);border-radius:12px;padding:12px;text-align:center;word-break:break-all}
+.nliste .avec-corb{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
+.nliste .avec-corb>button:first-child{flex:1;min-width:0;border-bottom:0}
+.nliste li.avec-corb:last-child{border-bottom:0}
+.nliste .avec-corb .corb{width:auto;border-bottom:0}
+.corb{border:0;background:none;color:var(--muted);display:flex;align-items:center;gap:6px;padding:0 12px;flex:none}
+.corb .ic{width:18px;height:18px;vertical-align:0}
+.corb.chip{border:1px solid var(--line2);padding:5px 10px}
+.corb.sur{color:#fff;background:var(--bad);border-radius:10px}
+.corb.sur span:empty::after{content:'Supprimer ?';font:600 .8rem var(--body)}
 .syncd{color:var(--bad);font-size:.82rem;margin:0 0 6px}
 .chpied{margin-top:8px;text-align:center}
 .sansdos .dos-b{display:none}
@@ -425,7 +434,7 @@ const editing=()=>{ const a=document.activeElement; return !!(a&&a.classList&&(a
 function vVide(){
   const n=enfants('vide').length;
   return `<h2 class="titre">Vide-tête <small>${n?n+' à ranger':'tout est rangé'}</small></h2>
-  <form class="capture" id="f-capture" autocomplete="off"><input class="in" id="i-capture" placeholder="Une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="btn plus" type="submit" aria-label="Noter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg></button></form>
+  <form class="capture" id="f-capture" autocomplete="off"><input class="in" id="i-capture" placeholder="Une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="btn plus" type="submit" aria-label="Noter (Entrée)" title="Noter (Entrée)"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v6a3 3 0 0 1-3 3H4M8 9l-4 4 4 4"/></svg></button></form>
   ${REG.reprise?'':reprisePanneau()}
   ${editeur('vide')}
   <p class="note">→ range une idée dans un projet, un domaine ou le journal (le lundi, par exemple). Tab et Maj+Tab pour emboîter, Entrée pour une nouvelle ligne.</p>`; }
@@ -446,6 +455,7 @@ function vProjets(){
   let plie=false; try{ plie=localStorage.getItem(DPLIE)==='1'; }catch(e){}
   const D=domainesListe();
   let h=`<h2 class="titre">Notes ${vuesHtml()}</h2>${verrouHtml()}<div class="chips"><button class="chip" data-act="archP" aria-pressed="${ui.archP}">Archives</button><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button></div>`;
+  if(notesAutres()){ h+=`${editeur('arbre')}${chLien()}`; return h; }
   h+=`<div><div class="olx"><div class="ln"><button class="bul has" data-act="domPlie" aria-label="${plie?'Déplier':'Replier'}">${plie?'▸':'▾'}</button><button class="lnk" data-act="domPlie">Domaines <small>${D.length?D.length:''}</small></button></div>`;
   if(!plie){ if(!PB||!PB.pret()) h+='<p class="note" style="padding:4px 28px">Les domaines de l’Établi se chargent…</p>';
     h+=D.map(d=>{ const n=nbLignes('d:'+d.id), k=projetsDe(d.id).length;
@@ -469,7 +479,7 @@ const PASTELS=['#F2C94C','#F4A261','#E5989B','#8ECAE6','#90BE6D','#B392AC','#F28
 const pastel=id=>{ let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))|0; return PASTELS[Math.abs(h)%PASTELS.length]; };
 const DOS_NOTES={k:'notes',nom:'Notes',col:'#F2C94C',racine:'arbre'};
 function dossiers(){ const L=Object.values(N).filter(n=>n.p==='arbre'&&n.dos&&!n.a).sort((a,b)=>a.o-b.o).map(n=>({k:'l:'+n.id,nom:n.t||'Dossier',col:n.col||pastel(n.id),racine:n.id}));
-  const D=PB?PB.domaines().filter(d=>!d.auto&&!d.closed).sort((a,b)=>a.name.localeCompare(b.name,'fr')):[];
+  const D=PB&&!notesAutres()?PB.domaines().filter(d=>!d.auto&&!d.closed).sort((a,b)=>a.name.localeCompare(b.name,'fr')):[];
   D.forEach(d=>L.push({k:'d:'+d.id,nom:(d.emoji?d.emoji+' ':'')+d.name,col:d.color||pastel(d.id),racine:'d:'+d.id}));
   return [DOS_NOTES].concat(L); }
 function dossierDe(n,DS){ return DS.find(d=>d.k==='notes'?(n.p==='arbre'&&!n.dos):n.p===d.racine)||null; }
@@ -501,12 +511,12 @@ function vListe(){ const K=indexer(), DS=dossiers(), f=ui.filtre;
   const L=toutesNotes(K,DS,f), d=DS.find(x=>x.k===f);
   return `<div class="fil"><button data-act="filtre" data-f="">‹ Dossiers</button></div><h2 class="titre">${esc(d?d.nom:'Toutes les notes')} <small>${L.length} note${L.length>1?'s':''}</small></h2>
   <div class="row"><button class="btn" data-act="noteNew">+ Note</button>${dosModifier(f)}</div>
-  ${L.length?`<ul class="nliste">${L.map(x=>`<li><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button></li>`).join('')}</ul>`:'<p class="note">Pas encore de note ici.</p>'}`; }
+  ${L.length?`<ul class="nliste">${L.map(x=>`<li class="avec-corb"><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button>${corbeille(x.n.id)}</li>`).join('')}</ul>`:'<p class="note">Pas encore de note ici.</p>'}`; }
 /* une note ouverte : le titre en grand, puis son contenu (l'éditeur, puces discrètes) */
 function vNote(){ const n=N[ui.note], DS=dossiers(), d=dossierDe(n,DS)||DOS_NOTES, vide=!enfants(n.id).length;
   return `<div class="fil"><button data-act="noteFermer">‹ Notes</button></div>
   <div class="ntete" style="--pc:${d.col}"><textarea class="titreN" data-id="${n.id}" rows="1" placeholder="Titre" aria-label="Titre de la note">${esc(n.t)}</textarea>
-  <div class="chips"><button class="chip" data-act="noteDossier" style="--pc:${d.col}"><i class="pt"></i>${esc(d.nom)}</button><span class="note">${esc(quand(infoNote(n,indexer()).m))}</span><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button><button class="chip" data-act="noteArch">Archiver la note</button></div></div>
+  <div class="chips"><button class="chip" data-act="noteDossier" style="--pc:${d.col}"><i class="pt"></i>${esc(d.nom)}</button><span class="note">${esc(quand(infoNote(n,indexer()).m))}</span><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button><button class="chip" data-act="noteArch">Archiver la note</button>${corbeille(n.id,'Supprimer la note')}</div></div>
   <div class="page">${editeur(n.id)}</div>${vide?'<p class="note">Touche la page pour écrire le texte de la note.</p>':''}`; }
 /* modifier un dossier depuis Post-its ou Liste (26.11) : nom, couleur ; un domaine se change dans l'Établi */
 const dosModifier=f=>f&&f.startsWith('l:')&&N[f.slice(2)]?`<button class="btn2" data-act="dosEdit" data-id="${f.slice(2)}">Modifier le dossier</button>`:f&&f.startsWith('d:')?`<a class="btn2" href="../etabli/#projets" style="text-decoration:none">Domaine : dans l’Établi</a>`:'';
@@ -516,6 +526,8 @@ function dosSheet(id){ const n=N[id]; if(!n) return; const cur=n.col||'';
   <p class="note" style="margin-top:4px">Couleur</p><div class="teintes"><button type="button" data-act="dosCol" data-c="" aria-pressed="${!cur}" style="--pc:${pastel(id)}" title="Automatique">A</button>${PASTELS.map(c=>`<button type="button" data-act="dosCol" data-c="${c}" aria-pressed="${cur===c}" style="--pc:${c}" aria-label="${c}"></button>`).join('')}</div>
   <div class="row" style="justify-content:space-between"><button class="lien" data-act="dosDefaire" data-id="${id}">Ce n’est plus un dossier</button><button class="btn" data-act="dosOk" data-id="${id}">Enregistrer</button></div>`;
   $sheet.dataset.col=cur; $scrim.hidden=false; }
+/* corbeille à deux touchers : le premier demande « Supprimer ? » (3 s), le second supprime la note et tout ce qu'elle contient (↶ pour revenir) */
+const corbeille=(id,txt)=>`<button type="button" class="corb${txt?' chip':''}" data-act="noteSuppr" data-id="${id}" aria-label="${txt||'Supprimer la note'}" title="Supprimer la note"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg><span>${txt?esc(txt):''}</span></button>`;
 function noteNouvelle(){ const DS=dossiers(), f=ui.filtre&&ui.filtre!=='tout'?ui.filtre:'notes', d=DS.find(x=>x.k===f)||DOS_NOTES;
   couper(); const n=nouvelle(d.racine,ordreDebut(d.racine),''); ui.note=n.id; ui.zoom=null; window.scrollTo(0,0); render();
   const t=document.querySelector('textarea.titreN'); if(t) try{ t.focus(); }catch(e){} }
@@ -616,6 +628,10 @@ function vChercher(){
   ${q.length>=2?`<p class="cap">Lignes · ${R.length}</p><ul class="res">${R.map(n=>`<li><button data-act="aller" data-id="${n.id}">${mk(n.t||'…')}${n.d?`<small>${mk(n.d)}</small>`:''}<small>${esc(nomRacine(racineDe(n)))}${chemin(n).map(x=>' › '+(x.t||'…')).join('')}${n.a?' · archivée':''}</small></button></li>`).join('')||'<li class="note" style="padding:8px">Rien trouvé.</li>'}</ul>`:'<p class="note">Au moins deux lettres.</p>'}`; }
 /* 26.11 : onglets Notes, Vide-tête, Journal (Chercher est dans l'en-tête commun). Le Journal ne s'affiche que si « Ma semaine »
    est activée avec une étape de bilan (humeur ou journal) dans le profil (commun/profil.js, « Mon Locus »). */
+/* Retours de Chloé (29.11, décision 8) : réglage par personne « Notes : seulement les miennes » (profil.notes === 'autres',
+   par défaut en Neutre) : ni les domaines (et leurs projets) comme dossiers, ni la ligne « Domaines », ni les projets dans « Ranger ». */
+function profilB(){ return window.LocusProfil?(REG.profil?LocusProfil.complet(REG.profil):LocusProfil.lire(UID)):null; }
+function notesAutres(){ const p=profilB(); return !!(p&&p.notes==='autres'); }
 function journalActif(){ if(!window.LocusProfil) return true; const p=REG.profil?LocusProfil.complet(REG.profil):LocusProfil.lire(UID);
   return LocusProfil.actif(p,'semaine')&&(p.etapes||[]).some(e=>e==='humeur'||e==='journal'); }
 function render(){
@@ -715,14 +731,19 @@ document.addEventListener('keydown',e=>{ const t=e.target; if(!t.classList||!t.c
 /* =============================== Ranger une idée du vide-tête =============================== */
 function classerSheet(id,q){
   const n=N[id]; if(!n) return; q=q||''; const qq=plain(q);
-  const D=PB?PB.domaines().filter(d=>!d.closed&&!d.auto).sort((a,b)=>a.name.localeCompare(b.name,'fr')):[], P=PB?PB.liste().filter(p=>!p.closed&&p.size!=='mini').sort((a,b)=>a.name.localeCompare(b.name,'fr')):[];
+  const aut=notesAutres(), D=PB&&!aut?PB.domaines().filter(d=>!d.closed&&!d.auto).sort((a,b)=>a.name.localeCompare(b.name,'fr')):[], P=PB&&!aut?PB.liste().filter(p=>!p.closed&&p.size!=='mini').sort((a,b)=>a.name.localeCompare(b.name,'fr')):[];
   const ok=t=>!qq||plain(t).includes(qq);
-  let L=`<li><button data-act="classerVers" data-id="${id}" data-r="j:${wkKey(new Date())}">Journal de cette semaine</button></li><li><button data-act="classerVers" data-id="${id}" data-r="arbre">Notes (en dehors des domaines)</button></li>`;
+  /* retours de Chloé (29.11) : ranger une idée dans une note déjà écrite (elle part en bas de la note), comme « Notes, à l'endroit choisi » de la routine */
+  const K=indexer(), DS=dossiers(), NT=toutesNotes(K,DS,'tout').filter(x=>x.n.id!==id&&!sousArbre(id).includes(x.n.id)&&ok(titreDe(x)+' '+x.d.nom)).slice(0,qq?40:12);
+  let L=(journalActif()?`<li><button data-act="classerVers" data-id="${id}" data-r="j:${wkKey(new Date())}">Journal de cette semaine</button></li>`:'')
+    +(ok('notes')?`<li><button data-act="classerVers" data-id="${id}" data-r="arbre">Une nouvelle note</button></li>`:'')
+    +DS.filter(d=>d.k.startsWith('l:')&&ok(d.nom)).map(d=>`<li><button data-act="classerVers" data-id="${id}" data-r="${d.racine}"><i class="pt" style="--pc:${d.col}"></i>Dans le dossier ${esc(d.nom)}</button></li>`).join('')
+    +(NT.length?`<li class="g">Dans une note${qq?'':' (les plus récentes)'}</li>`+NT.map(x=>`<li><button data-act="classerVers" data-id="${id}" data-r="${x.n.id}"><i class="pt" style="--pc:${x.d.col}"></i>${esc(titreDe(x))} <span class="note">${esc(quand(x.m))}</span></button></li>`).join(''):'');
   D.forEach(d=>{ const ps=P.filter(p=>p.parent===d.id&&ok(p.name)); if(!ok(d.name)&&!ps.length) return; L+=`<li class="g">${esc(d.name)}</li><li><button data-act="classerVers" data-id="${id}" data-r="d:${d.id}">${esc((d.emoji?d.emoji+' ':'')+d.name)} <span class="note">(le domaine)</span></button></li>`+ps.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">&nbsp;&nbsp;${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join(''); });
   const au=P.filter(p=>(!p.parent||!D.some(d=>d.id===p.parent))&&ok(p.name)); if(au.length) L+=`<li class="g">Autres projets</li>`+au.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join('');
   $sheet.innerHTML=`<div class="sh"><h3>Ranger</h3><button class="btn2" data-act="fermer">Fermer</button></div><p style="margin:0"><b>${esc(n.t||'…')}</b></p>
-  <input class="in" id="i-classer" data-id="${id}" placeholder="Chercher un projet…" value="${esc(q)}" autocomplete="off"><ul class="pick">${L}</ul>
-  <p class="note">L'idée part en bas de la page choisie, avec ses sous-lignes. Pour un nouveau projet, crée-le dans l'Établi, puis range l'idée.</p>`;
+  <input class="in" id="i-classer" data-id="${id}" placeholder="Chercher une note${aut?'':', un projet'}…" value="${esc(q)}" autocomplete="off"><ul class="pick">${L}</ul>
+  <p class="note">L'idée part en bas de la note ou de la page choisie, avec ses sous-lignes.${aut?'':' Pour un nouveau projet, crée-le dans l’Établi, puis range l’idée.'}</p>`;
   $scrim.hidden=false; setTimeout(()=>{ const i=document.getElementById('i-classer'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } },30); }
 function fermer(){ $scrim.hidden=true; $sheet.innerHTML=''; }
 
@@ -754,6 +775,9 @@ document.addEventListener('click',e=>{
   if(a==='vue'){ try{ localStorage.setItem('biblio-vue',el.dataset.v); }catch(err){} ui.zoom=null; if(el.dataset.v==='liste') ui.filtre=null; render(); return; }
   if(a==='filtre'){ ui.filtre=el.dataset.f||null; window.scrollTo(0,0); render(); return; }
   if(a==='noteNew'){ noteNouvelle(); return; }
+  if(a==='noteSuppr'){ const n=N[id]; if(!n) return;
+    if(!el.dataset.sur){ el.dataset.sur='1'; el.classList.add('sur'); const sp=el.querySelector('span'), av=sp?sp.textContent:''; if(sp) sp.textContent='Supprimer ?'; setTimeout(()=>{ if(el.isConnected){ delete el.dataset.sur; el.classList.remove('sur'); if(sp) sp.textContent=av; } },3000); return; }
+    couper(); const t=n.t||'la note'; supprimer(n); if(ui.note===id){ ui.note=null; ui.zoom=null; } render(); toast('« '+t+' » supprimée (↶ pour annuler)'); return; }
   if(a==='dosEdit'){ dosSheet(id); return; }
   if(a==='dosCol'){ $sheet.dataset.col=el.dataset.c; $sheet.querySelectorAll('[data-act=dosCol]').forEach(b=>b.setAttribute('aria-pressed',String(b===el))); return; }
   if(a==='dosOk'){ const n=N[id], i=document.getElementById('i-dnom'); if(!n) return; couper(); const nom=(i&&i.value.trim())||n.t; n.t=nom; if($sheet.dataset.col) n.col=$sheet.dataset.col; else delete n.col; ecrireN(n); fermer(); render(); return; }

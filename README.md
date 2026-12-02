@@ -189,6 +189,10 @@ Dans chaque app, le petit carré en haut à gauche ramène à l'accueil ORGA.
   est dans la base). Par défaut pour tout le monde ; `s:chiffre.off` = plus de chiffrement. La recherche de l'en-tête et « Ranger » de l'accueil
   lisent la copie locale (`biblio-cache-<uid>`).
 - **Dossiers** : « Modifier le dossier » (nom, couleur) depuis Post-its et Liste ; un domaine se modifie dans l'Établi.
+- **Retours de Chloé (02.12)** : Mon Locus › Notes « Seulement mes notes » (`profil.notes = 'autres'`, par défaut en Neutre : ni domaines
+  comme dossiers, ni ligne « Domaines », ni projets dans « Ranger ») ; corbeille à deux touchers (« Supprimer ? ») sur une note ouverte et
+  sur chaque ligne de la vue Liste ; « Ranger » du vide-tête propose les dossiers et les notes déjà écrites (l'idée part en bas de la note) ;
+  le vide-tête se valide par ↵.
 - **Lignes pas encore envoyées** (29.11) : la Bibliothèque envoie 0,9 s après la frappe et garde sur l'appareil ce qui n'est pas parti
   (`dirty` de `biblio-cache-<uid>`). Envoi immédiat en quittant la page (`pagehide`, page cachée). Dans la fiche de l'Établi, le cadre
   dit ce qui attend (message `biblioAttente`) et l'Établi le garde caché jusqu'à l'envoi (`nbJeter`, 30 s au plus). Sur toute autre page,
