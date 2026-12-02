@@ -8,7 +8,9 @@
    Une fiche : { id, chemin (dossier, depuis la racine), nom, taille, modif (ms), type, projet, etat: 'ici' | 'transit',
                  transit (chemin dans le stockage), vers (dossier où le déplacer), le,
                  garder (souhait : garder une copie consultable partout), garde (chemin de cette copie, <uid>/garde/<id>),
-                 garderJusqua (AAAA-MM-JJ : la copie part après, ex. un mois après l'archivage), renommer (nouveau nom demandé) }
+                 garderJusqua (AAAA-MM-JJ : la copie part après), renommer (nouveau nom demandé),
+                 nonGarde (décoché à la main : pas de copie automatique), manuel (coché après l'archivage : un mois) }
+   02.12 : les fichiers d'un projet vivant sont gardés en ligne d'office et retirés à l'archivage (gardeSuivre, etabli/index.html)
    (25.11, demande de Nicolas : garder sur la fiche, renommer, consulter ; la copie en ligne disparaît un mois après l'archivage) */
 (function () {
   'use strict';
@@ -144,7 +146,7 @@
         } catch (e) { B.erreurs.push(f.nom + ' : ' + ((e && e.message) || e)); } }
       if (sb && navigator.onLine) { const auj = new Date().toISOString().slice(0, 10);
         for (const f of fb.liste().filter((x) => x.etat === 'ici' && (x.garder || x.garde))) {
-          const fini = f.garderJusqua && f.garderJusqua < auj;
+          const fini = f.garderJusqua && f.garderJusqua < auj; /* garderJusqua : dernier jour inclus */
           try {
             if (f.garde && (!f.garder || fini)) { await sb.storage.from(TRANSIT).remove([f.garde]); const g = Object.assign({}, f, { garder: false }); delete g.garde; delete g.garderJusqua; fb.ecrire(g); }
             else if (f.garder && !f.garde && !fini) { const fi = await lire(f.chemin, f.nom), dest = uid + '/garde/' + f.id;

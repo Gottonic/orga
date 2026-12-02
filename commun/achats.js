@@ -55,6 +55,8 @@
       ecrire('a:' + id, b);
     }
     function supprimer(id) { if (st.prev['a:' + id]) ecrire('a:' + id, null); }
+    /* renommer un achat (02.12, ampoule de Nicolas : modifier d'un clic sur son texte dans la fiche projet) */
+    function renommer(id, nom) { const a = st.prev['a:' + id]; nom = String(nom || '').trim().replace(/\s+/g, ' '); if (!a || !nom || a.nom === nom) return false; ecrire('a:' + id, Object.assign({}, a, { nom })); return true; }
     /* une envie « à mijoter » du Marché (24.11, depuis le vide-tête) : même forme que nouvelleEnvie() du Marché, 14 jours */
     function envie(nom, pourquoi) {
       nom = String(nom || '').trim().replace(/\s+/g, ' '); if (!nom) return null;
@@ -62,7 +64,7 @@
       const e = { id: uid(), nom, pourquoi: pourquoi || '', budget: null, cree: new Date().toISOString(), duree: 14, jusqua: fin, etat: 'mijote', relances: 0, options: [], fav: null };
       ecrire('e:' + e.id, e); return e;
     }
-    return { tirer, pousser, liste, ajouter, basculer, supprimer, envie };
+    return { tirer, pousser, liste, ajouter, basculer, supprimer, renommer, envie };
   }
   window.Achats = { base };
 })();
