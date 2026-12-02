@@ -501,7 +501,7 @@ function vRoutine(){
   const pied=`${e>1?'<button class="sec" type="button" data-r="prec">Retour</button>':''}<button class="pri" type="button" data-r="suiv">${e<EA.length?'Suivant':'Terminer'}</button>`;
   const y=document.getElementById('corps')?document.getElementById('corps').scrollTop:0, meme=$plein.dataset.e===String(e);
   /* 02.12 : noter une idée qui passe, à n'importe quelle étape (elle va dans le vide-tête) */
-  const idee=`<form class="ligne vide-r" id="f-vide-r" autocomplete="off"><input type="text" id="i-vide-r" placeholder="Une idée qui passe ? Elle va dans le vide-tête" aria-label="Noter dans le vide-tête" enterkeyhint="done"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
+  const idee=`<form class="ligne vide-r" id="f-vide-r" autocomplete="off"><input type="text" id="i-vide-r" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="done"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
   $plein.innerHTML=cadrePlein(esc(window.LocusProfil?LocusProfil.nom(prof(),'semaine'):'Démarrer la semaine'),e+'/'+EA.length,idee+c,pied); $plein.dataset.e=e;
   if(meme) document.getElementById('corps').scrollTop=y;
   calMonter(k);
