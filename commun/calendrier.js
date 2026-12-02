@@ -384,7 +384,7 @@
       if (evAbsent) throw new Error('lance d’abord supabase/calendrier.sql dans Supabase');
       const row = { id: r.id || nouvelId(), jour: r.jour, jusqu_au: r.jusqu_au && r.jusqu_au > r.jour ? r.jusqu_au : null, moment: r.debut ? null : r.moment || null, debut: r.debut || null,
         duree_min: r.duree_min || null, type: r.type || 'rdv', titre: r.titre || '', lieu: r.lieu || null, note: r.note || null, couleur: r.couleur || null,
-        options: r.options || {}, lien: r.lien || null, deleted: !!r.deleted };
+        options: r.options || {}, lien: r.lien || null, rappels: Array.isArray(r.rappels) && r.rappels.length ? r.rappels.slice() : null, deleted: !!r.deleted };
       if (r.modele) Object.assign(row, { modele: r.modele, modele_role: r.modele_role || null, decalage_min: r.decalage_min == null ? null : r.decalage_min });
       if (row.deleted) delete S.EV[row.id]; else S.EV[row.id] = norm(row); garder(); prevenir();
       if (!enLigne()) throw new Error('pas de réseau');
@@ -412,8 +412,8 @@
       const inst = nouvelId(), d0 = debut || m.debut || '08:30';
       try {
         const lignes = (m.elements || []).map((e) => { const dec = (enMin(e.heure) || 0) - (enMin(m.debut || d0) || 0) - (e.veille ? 1440 : 0);
-          const t = deDt(dt(jour, d0) + dec); return { type: 'rdv', titre: e.titre || e.role || 'Élément', jour: t.jour, debut: t.debut, duree_min: Math.max(5, e.duree || 15), modele: inst, modele_role: e.role || 'element', decalage_min: dec, options: {} }; });
-        await ecrireEvBrut({ type: m.type || 'activite', titre: m.nom, jour, debut: d0, duree_min: m.duree || 240, modele: inst, modele_role: 'ancre', decalage_min: 0, options: (m.etiquettes || []).length ? { etiquettes: m.etiquettes.slice() } : {} });
+          const t = deDt(dt(jour, d0) + dec); return { type: 'rdv', titre: e.titre || e.role || 'Élément', jour: t.jour, debut: t.debut, duree_min: Math.max(5, e.duree || 15), modele: inst, modele_role: e.role || 'element', decalage_min: dec, options: {}, rappels: e.rappel != null ? [e.rappel] : null }; });
+        await ecrireEvBrut({ type: m.type || 'activite', titre: m.nom, jour, debut: d0, duree_min: m.duree || 240, modele: inst, modele_role: 'ancre', decalage_min: 0, options: (m.etiquettes || []).length ? { etiquettes: m.etiquettes.slice() } : {}, rappels: m.rappel != null ? [m.rappel] : null });
         for (const l of lignes) await ecrireEvBrut(l);
       } catch (e) { toast('Pas enregistré : ' + msg(e)); }
       prevenir(); return inst;
@@ -475,6 +475,7 @@
       $f.addEventListener('click', clic); $f.addEventListener('change', change);
       $f.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'e-titre') { e.preventDefault(); evOk(); }
+        if (e.key === 'Enter' && e.target.id === 'e-rap-n') { e.preventDefault(); rapPlus(); }
         if (e.key === 'Enter' && e.target.id === 'e-etiq-n') { e.preventDefault(); const t = e.target.value.trim().toLowerCase(); if (!t) return; ETIQ.add(t); e.target.value = '';
           if (!$f.querySelector(`[data-etiq="${CSS.escape(t)}"]`)) $('e-etiq').insertAdjacentHTML('beforeend', `<button type="button" data-etiq="${esc(t)}" aria-pressed="true">${esc(t)}</button>`); else $f.querySelector(`[data-etiq="${CSS.escape(t)}"]`).setAttribute('aria-pressed', 'true'); }
       });
@@ -553,6 +554,9 @@
           <div class="rang" id="q-h"${m === 'heure' ? '' : ' hidden'}><input class="in" type="time" id="q-heure" value="${esc(R.debut || ctx.debut || '09:00')}" step="900" aria-label="Heure" style="flex:0 1 130px"><select class="in" id="e-duree" aria-label="Durée" style="flex:0 1 130px">${durees.map((d) => `<option value="${d}"${(R.duree_min || 60) === d ? ' selected' : ''}>${fmtMin(d)}</option>`).join('')}</select></div></div>`
         + `<div class="champ" id="e-etiq-c"><span class="lbl">Étiquettes</span><div class="choix" id="e-etiq">${sugg.map((t) => `<button type="button" data-etiq="${esc(t)}" aria-pressed="${ETIQ.has(t)}">${esc(t)}</button>`).join('')}</div><input class="in" id="e-etiq-n" placeholder="Une autre étiquette (Entrée)" autocomplete="off" style="height:36px;font-size:14px"><span class="note">Elles comptent dans les règles de la semaine (sport, temps libre…).</span></div>`
         + `<div class="champ" id="e-lien-c"><span class="lbl">Projet lié</span><select class="in" id="e-lien"><option value="">— aucun</option>${projets.map((p) => `<option value="${esc(p.id)}"${R.lien && R.lien.projet === p.id ? ' selected' : ''}>${esc(((p.emoji || '') + ' ' + p.name).trim())}</option>`).join('')}</select><div id="e-lien-t"></div></div>`
+        + `<div class="champ" id="e-rap-c"><span class="lbl">Rappels</span><div class="choix" id="e-rap"></div>
+            <div class="rang"><input class="in" type="number" min="0" step="1" id="e-rap-n" value="30" aria-label="Combien" style="flex:0 1 80px"><select class="in" id="e-rap-u" aria-label="Unité" style="flex:0 1 120px"><option value="1">minutes</option><option value="60">heures</option><option value="1440">jours</option></select><span class="note">avant</span><button type="button" class="xb" data-r="rapPlus">Ajouter</button></div>
+            <p class="note" id="e-rap-etat"></p></div>`
         + `<div class="champ" id="e-lieu-c"><span class="lbl">Lieu</span><input class="in" id="e-lieu" value="${esc(R.lieu || '')}" autocomplete="off"></div>`
         + `<details id="e-opt"${op.declare || op.trajet_min || op.prepa_min ? ' open' : ''}><summary class="lbl" style="cursor:pointer">Options</summary><div class="champ" style="margin-top:8px">
             <label class="coche" id="e-decl-c"><input type="checkbox" id="e-decl" ${op.declare ? 'checked' : ''}> Déclaré (gain intermédiaire)</label>
@@ -560,9 +564,21 @@
             <div class="rang"><span class="note" style="width:92px">Préparation</span><input class="in" type="number" min="0" step="5" id="e-prepa" value="${op.prepa_min || ''}" placeholder="0" style="flex:0 1 90px"><span class="note">min (avant)</span></div></div></details>`
         + `<div class="champ" id="e-note-c"><span class="lbl">Note</span><textarea class="in" id="e-note" rows="2">${esc(R.note || '')}</textarea></div>`
         + `<div class="pied">${r ? `<button class="btn dang gauche" type="button" data-r="evSuppr">${chaine.length ? 'Supprimer tout' : 'Supprimer'}</button>` : ''}<button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="evOk">Enregistrer</button></div>`);
+      RAP = Array.isArray(R.rappels) ? R.rappels.slice() : []; vRap(); notifEtat();
       MOD = null; majForm(); if (!r) setTimeout(() => { const t = $('e-titre'); if (t) t.focus(); }, 60);
     }
-    let MOD = null, ETIQ = new Set();
+    let MOD = null, ETIQ = new Set(), RAP = [];
+    /* les rappels (02.12) : une liste de minutes avant le début, envoyés par la fonction Supabase « rappels » (supabase/rappels.sql) */
+    const rapL = (m) => (m <= 0 ? 'à l’heure' : m % 1440 === 0 ? (m / 1440) + (m === 1440 ? ' jour' : ' jours') + ' avant' : m % 60 === 0 ? (m / 60) + ' h avant' : m > 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant');
+    function vRap() { const z = $('e-rap'); if (!z) return; RAP = [...new Set(RAP)].sort((a, b) => b - a); z.innerHTML = RAP.map((m, i) => `<button type="button" data-rap="${i}" aria-pressed="true" title="Enlever">🔔 ${esc(rapL(m))} ✕</button>`).join('') || '<span class="note">aucun</span>'; }
+    function rapPlus() { const n = Math.round(+$('e-rap-n').value), u = +$('e-rap-u').value || 1; if (!(n >= 0)) { toast('Un nombre, 0 ou plus'); return; } const m = n * u; if (m > 60 * 24 * 365) { toast('Au plus un an avant'); return; } RAP.push(m); vRap(); notifEtat(); }
+    async function notifEtat() {
+      const z = $('e-rap-etat'); if (!z) return; if (!window.LocusNotif || !o.sb) { z.textContent = ''; return; }
+      const e = await window.LocusNotif.etat(o.sb); if (!$f.contains(z)) return;
+      z.innerHTML = e === 'on' ? 'Les rappels arrivent sur cet appareil (et les autres où les notifications sont activées).'
+        : e === 'non' ? 'Ce navigateur ne reçoit pas de notifications (sur iPhone : installer Locus sur l’écran d’accueil, puis l’ouvrir depuis là). Les rappels arriveront sur tes autres appareils activés.'
+        : 'Les notifications ne sont pas activées sur cet appareil. <button type="button" class="xb" data-r="notifOn">Activer ici</button>';
+    }
     /* les tâches de l'événement = celles du projet lié (décision 11), à cocher ici */
     function vLienT() {
       const z = $('e-lien-t'), sel = $('e-lien'); if (!z || !sel) return; const p = sel.value && C.projet(sel.value);
@@ -572,13 +588,13 @@
         + (o.ouvrirProjet ? '<button class="xb" type="button" data-r="lienProjet">Ouvrir le projet</button>' : lien(base + 'etabli/#p:' + encodeURIComponent(p.id), 'Ouvrir le projet')) : `<span class="note">Pas de tâche dans ce projet. ${o.ouvrirProjet ? '' : lien(base + 'etabli/#p:' + encodeURIComponent(p.id), 'Ouvrir le projet')}</span>`;
     }
     function majForm() {
-      const md = !!MOD; ['e-type', 'e-titre-c', 'e-lien-c', 'e-lieu-c', 'e-opt', 'e-note-c', 'e-etiq-c', 'e-plus-c'].forEach((id) => { const n = $(id); if (n) n.hidden = md; });
+      const md = !!MOD; ['e-type', 'e-titre-c', 'e-rap-c', 'e-lien-c', 'e-lieu-c', 'e-opt', 'e-note-c', 'e-etiq-c', 'e-plus-c'].forEach((id) => { const n = $(id); if (n) n.hidden = md; });
       if (md) { $('e-projet-c').hidden = true; $('e-plus').checked = false; $('e-jusqu-c').hidden = true; $('e-duree').hidden = true; $f.querySelectorAll('#q-mom button').forEach((b) => { b.hidden = b.dataset.q !== 'heure'; }); $('q-h').hidden = false; return; }
       $f.querySelectorAll('#q-mom button').forEach((b) => { b.hidden = false; });
       const ty = R.type, pj = ty === 'projet' && $('e-projet').value, ta = ty === 'tache' && !R.id;
       $('e-etiq-c').hidden = !!pj || ta;
       $('e-projet-c').hidden = ty !== 'projet' || !!R.id; $('e-titre-c').hidden = !!pj; $('e-decl-c').hidden = ty !== 'job';
-      $('e-lieu-c').hidden = !!pj || ta; $('e-lien-c').hidden = ty === 'projet' || ta; vLienT(); $('e-opt').hidden = !!pj || ta; $('e-note-c').hidden = !!pj || ta; $('e-plus-c').hidden = !!pj || ta;
+      $('e-rap-c').hidden = !!pj || ta; $('e-lieu-c').hidden = !!pj || ta; $('e-lien-c').hidden = ty === 'projet' || ta; vLienT(); $('e-opt').hidden = !!pj || ta; $('e-note-c').hidden = !!pj || ta; $('e-plus-c').hidden = !!pj || ta;
       if (pj || ta) { $('e-plus').checked = false; $('e-jusqu-c').hidden = true; }
       $('e-duree').hidden = !!pj || ta;
     }
@@ -596,7 +612,7 @@
       const li = $('e-lien').value; R.lien = li ? Object.assign({}, R.lien || {}, { projet: li }) : null;
       const opt = Object.assign({}, R.options || {}, { declare: R.type === 'job' && $('e-decl').checked ? true : undefined, trajet_min: n($('e-trajet').value), prepa_min: n($('e-prepa').value), etiquettes: ETIQ.size ? [...ETIQ] : undefined });
       Object.keys(opt).forEach((x) => { if (opt[x] === undefined) delete opt[x]; });
-      const r = Object.assign({}, R, { titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? +$('e-duree').value : R.duree_min || null,
+      const r = Object.assign({}, R, { rappels: RAP.length ? RAP.slice() : null, titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? +$('e-duree').value : R.duree_min || null,
         lieu: $('e-lieu').value.trim() || null, note: $('e-note').value.trim() || null, options: opt });
       fermer(); const id = await C.enregistrerEv(r); if (id) toast(R.id ? 'Modifié' : 'Ajouté');
     }
@@ -607,11 +623,14 @@
         MOD = on ? (C.profil().modeles || []).find((x) => x.id === b.dataset.modele) : null;
         if (MOD) { $f.querySelectorAll('#q-mom button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.q === 'heure'))); $('q-heure').value = MOD.debut || '08:30'; }
         majForm(); return; }
+      if (b.dataset.rap != null) { RAP.splice(+b.dataset.rap, 1); vRap(); return; }
       if (b.dataset.etiq != null) { const t = b.dataset.etiq; if (ETIQ.has(t)) ETIQ.delete(t); else ETIQ.add(t); b.setAttribute('aria-pressed', String(ETIQ.has(t))); return; }
       if (b.dataset.q) { b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('q-h').hidden = b.dataset.q !== 'heure'; return; }
       const r = b.dataset.r; if (!r) return;
       if (r === 'fermer') { fermer(); return; }
       if (r === 'evOk') { evOk(); return; }
+      if (r === 'rapPlus') { rapPlus(); return; }
+      if (r === 'notifOn') { try { await window.LocusNotif.activer(o.sb, o.uid); toast('Notifications activées sur cet appareil'); window.LocusNotif.essai().catch(() => {}); } catch (e) { toast(msg(e)); } notifEtat(); return; }
       if (r === 'modeles') { ficheModeles(MOD && MOD.id); return; }
       if (r.startsWith('rg') || r.startsWith('md')) { regl(r, b); return; }
       if (r === 'projet') { const x = X; fermer(); if (x && o.ouvrirProjet) o.ouvrirProjet(x.id); return; }
@@ -656,6 +675,10 @@
     /* les modèles (02.12, retours de Chloé) : on choisit d'abord lequel régler (un seul à la fois), et on saisit l'heure de fin
        plutôt que la durée (la durée se calcule ; elle sert à créer l'ancre) */
     let MDI = null;
+    /* un rappel de modèle : un nombre et une unité (minutes, heures, jours), en minutes ; vide = aucun */
+    function rapIn(m) { const u = m == null ? 1 : m && m % 1440 === 0 ? 1440 : m && m % 60 === 0 ? 60 : 1;
+      return `<span class="rap-in" style="display:inline-flex;gap:4px"><input class="in" data-k="rapn" type="number" min="0" value="${m == null ? '' : m / u}" placeholder="—" aria-label="Rappel" style="flex:0 0 64px;width:64px"><select class="in" data-k="rapu" aria-label="Unité du rappel" style="flex:0 0 74px;width:74px;padding:0 6px">${[[1, 'min'], [60, 'h'], [1440, 'j']].map(([v, l]) => `<option value="${v}"${u === v ? ' selected' : ''}>${l}</option>`).join('')}</select></span>`; }
+    function rapLu(z) { if (!z) return null; const n = z.querySelector('[data-k="rapn"]').value; if (n === '' || !(+n >= 0)) return null; return Math.round(+n) * (+z.querySelector('[data-k="rapu"]').value || 1); }
     function ficheModeles(id) { MD = JSON.parse(JSON.stringify(C.profil().modeles || [])); const k = MD.findIndex((m) => m.id === id); MDI = k >= 0 ? k : MD.length === 1 ? 0 : null; vMd(); }
     const finDe = (m) => m.fin || hhmm(((enMin(m.debut || '08:30') || 0) + (m.duree || 240)) % 1440);
     function vMd() {
@@ -670,8 +693,9 @@
         <input class="in" data-k="nom" value="${esc(m.nom || '')}" placeholder="Nom (UMA matin…)" aria-label="Nom du modèle">
         <div class="rang"><span class="note">de</span><input class="in" data-k="debut" type="time" step="300" value="${esc(m.debut || '08:30')}" aria-label="Heure de début" style="flex:0 1 120px"><span class="note">à</span><input class="in" data-k="fin" type="time" step="300" value="${esc(finDe(m))}" aria-label="Heure de fin" style="flex:0 1 120px"></div>
         <input class="in" data-k="etiquettes" value="${esc((m.etiquettes || []).join(', '))}" placeholder="Étiquettes (sport…)" aria-label="Étiquettes">
-        <span class="lbl">Éléments (heure saisie à la main)</span>
-        ${(m.elements || []).map((e, j) => `<div class="rang" data-e="${j}"><input class="in" data-k="titre" value="${esc(e.titre || '')}" placeholder="Réveil, train…" aria-label="Élément" style="flex:2 1 120px"><input class="in" data-k="heure" type="time" step="300" value="${esc(e.heure || '')}" aria-label="Heure" style="flex:0 1 110px"><label class="coche" style="font-size:13px"><input type="checkbox" data-k="veille" ${e.veille ? 'checked' : ''}> la veille</label><button class="xb" type="button" data-r="mdESuppr" data-i="${i}" data-j="${j}" aria-label="Enlever">✕</button></div>`).join('')}
+        <div class="rang"><span class="note">rappel</span>${rapIn(m.rappel)}<span class="note">avant le début (vide = aucun)</span></div>
+        <span class="lbl">Éléments (heure saisie à la main ; rappel en option)</span>
+        ${(m.elements || []).map((e, j) => `<div class="rang" data-e="${j}"><input class="in" data-k="titre" value="${esc(e.titre || '')}" placeholder="Réveil, train…" aria-label="Élément" style="flex:2 1 120px"><input class="in" data-k="heure" type="time" step="300" value="${esc(e.heure || '')}" aria-label="Heure" style="flex:0 1 110px"><label class="coche" style="font-size:13px"><input type="checkbox" data-k="veille" ${e.veille ? 'checked' : ''}> la veille</label>${rapIn(e.rappel)}<button class="xb" type="button" data-r="mdESuppr" data-i="${i}" data-j="${j}" aria-label="Enlever">✕</button></div>`).join('')}
         <div class="pied" style="justify-content:flex-start;margin:0"><button class="xb" type="button" data-r="mdEPlus" data-i="${i}">+ Un élément</button></div></div>
         <p class="note">Les heures des éléments sont celles d’un jour où le modèle commence à son heure de début ; si tu le poses plus tôt ou plus tard, tout se décale d’autant.</p>
         <div class="pied"><button class="btn dang gauche" type="button" data-r="mdSuppr">Supprimer ce modèle</button><button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="mdOk">Enregistrer</button></div>`);
@@ -679,8 +703,8 @@
     function lireMd() { $f.querySelectorAll('[data-m]').forEach((d) => { const m = MD[+d.dataset.m]; if (!m) return; const v = (k) => d.querySelector(`:scope > .rang [data-k="${k}"], :scope > [data-k="${k}"]`);
       m.nom = v('nom').value.trim(); m.debut = v('debut').value || '08:30'; m.fin = v('fin').value || finDe(m);
       let du = (enMin(m.fin) || 0) - (enMin(m.debut) || 0); if (du <= 0) du += 1440; m.duree = Math.max(15, du);
-      m.etiquettes = liste(v('etiquettes').value); m.type = m.type || 'activite';
-      m.elements = [...d.querySelectorAll('[data-e]')].map((r) => { const e = m.elements[+r.dataset.e] || {}; return Object.assign(e, { titre: r.querySelector('[data-k="titre"]').value.trim(), heure: r.querySelector('[data-k="heure"]').value, veille: r.querySelector('[data-k="veille"]').checked || undefined, role: e.role || 'el' + Math.random().toString(36).slice(2, 6), duree: e.duree || 15 }); }); }); }
+      m.etiquettes = liste(v('etiquettes').value); m.type = m.type || 'activite'; m.rappel = rapLu(d.querySelector(':scope > .rang .rap-in'));
+      m.elements = [...d.querySelectorAll('[data-e]')].map((r) => { const e = m.elements[+r.dataset.e] || {}; return Object.assign(e, { titre: r.querySelector('[data-k="titre"]').value.trim(), heure: r.querySelector('[data-k="heure"]').value, veille: r.querySelector('[data-k="veille"]').checked || undefined, rappel: rapLu(r.querySelector('.rap-in')), role: e.role || 'el' + Math.random().toString(36).slice(2, 6), duree: e.duree || 15 }); }); }); }
     async function regl(r, b) {
       if (r === 'rgPlus') { lireRg(); RG.push({ id: 'r' + Date.now().toString(36), nom: '', cible: 1, unite: 'fois', periode: 'semaine', types: [], etiquettes: [] }); vRg(); return; }
       if (r === 'rgSuppr') { lireRg(); RG.splice(+b.dataset.i, 1); vRg(); return; }
@@ -879,7 +903,7 @@
     const h = x.debut && zone !== 'h' ? `<span class="h">${hCourt(x.debut)}${zone === 'v' && x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : ''}</span>` : '';
     const mo = !x.debut && x.moment && zone === 'm' ? `<span class="m">${x.moment === 'matin' ? 'mat.' : 'ap.-m.'}</span>` : '';
     const pre = x.src === 't' ? (x.fait ? '☑ ' : x.imp ? '★ ' : '☐ ') : x.src === 'd' ? '⏰ ' : '';
-    const dec = x.src === 'e' && x.options && x.options.declare ? ' · déclaré' : '';
+    const dec = (x.src === 'e' && x.options && x.options.declare ? ' · déclaré' : '') + (x.src === 'e' && x.row && Array.isArray(x.row.rappels) && x.row.rappels.length ? ' 🔔' : '');
     const tip = [x.titre, x.debut ? hCourt(x.debut) + (x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : '') : x.moment ? MOMENT_L[x.moment] : '', x.lieu || ''].filter(Boolean).join(' · ');
     const pos = style && style.pos ? ` style="--c:${esc(x.coul || 'var(--ink-3)')};${style.pos}"` : ` style="--c:${esc(x.coul || 'var(--ink-3)')}"`;
     const bords = style && style.bords ? '<i class="poignee g" data-cal-bord="g"></i><i class="poignee d" data-cal-bord="d"></i>' : '';
