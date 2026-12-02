@@ -227,6 +227,7 @@ function dessinerProfil(){
     <p class="sous">Notes</p><div class="choix"><button type="button" data-notes="tout" aria-pressed="${P.notes!=='autres'}"><b>Toutes</b><span>Aussi les domaines et les notes des projets</span></button><button type="button" data-notes="autres" aria-pressed="${P.notes==='autres'}"><b>Seulement mes notes</b><span>Sans les domaines ni les projets</span></button></div>
     <p class="sous">Couleurs des apps</p><div class="palettes">${pal}</div>
     <p class="sous">Étapes de « ${esc(L.nom(P,'semaine'))} »</p><div class="etapes">${eta}</div>
+    <p class="sous">Tâches</p><div class="etapes"><label><input type="checkbox" data-opt="m2" ${P.m2!==false?'checked':''}>Tâches de 2 minutes (au tri du vide-tête et dans « ${esc(L.nom(P,'semaine'))} »)</label></div>
     <p class="note" id="profil-etat">${P.le?'Enregistré.':''}</p>`;
   if(act&&$(act)){ const el=$(act); el.focus(); if(el.setSelectionRange&&el.value!=null) el.setSelectionRange(el.value.length,el.value.length); }
   avance();
@@ -240,6 +241,7 @@ $('mon-locus').addEventListener('click',e=>{ const b=e.target.closest('button');
   if(b.dataset.notes){ PROF.notes=b.dataset.notes; enregistrerProfil(true); return; }
   if(b.dataset.palette){ PROF.palette=b.dataset.palette; enregistrerProfil(true); return; } });
 $('mon-locus').addEventListener('change',e=>{ const el=e.target; if(!PROF) return;
+  if(el.dataset.opt){ PROF[el.dataset.opt]=el.checked; enregistrerProfil(false); return; }
   if(el.dataset.mod){ PROF.modules=Object.assign({},PROF.modules,{[el.dataset.mod]:el.checked?1:0}); enregistrerProfil(false); return; }
   if(el.dataset.etape){ const L=new Set(PROF.etapes); if(el.checked) L.add(el.dataset.etape); else L.delete(el.dataset.etape); PROF.etapes=LocusProfil.ETAPES.map(x=>x[0]).filter(k=>L.has(k)); enregistrerProfil(false); return; } });
 $('mon-locus').addEventListener('input',e=>{ const el=e.target; if(!PROF||!el.dataset.nom) return; PROF.noms=Object.assign({},PROF.noms,{[el.dataset.nom]:el.value}); if(!el.value.trim()) delete PROF.noms[el.dataset.nom]; enregistrerProfil(false); });

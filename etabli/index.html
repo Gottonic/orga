@@ -1821,7 +1821,7 @@ function emoFillGroup(det){ const g=Number(det.dataset.g), box=det.querySelector
 function emoCatsHtml(){ return EMOCATS?EMOCATS.map((c,g)=>`<details class="ecat" data-g="${g}"><summary><b>${esc(c.cat)}</b><span class="eprev">${c.prev.join('')}</span><span class="en">${c.n}</span></summary><div class="emogrid"></div></details>`).join(''):'<p class="note">Chargement…</p>'; }
 function emojiSheet(forWhat){
   emojiFor=forWhat; if(forWhat==='new') syncDraft(); if(forWhat==='newdom'&&ui.ndom){ const i=document.getElementById('f-ndom'); if(i) ui.ndom.name=i.value; }
-  openSheet(`<div class="shead"><h2>Choisir un émoji</h2><button class="xbtn" data-act="emojiBack">Retour</button></div><div class="sbody">
+  openSheet(`<div class="shead"><h2>Choisir un émoji</h2><button class="xbtn" data-act="emojiBack">Fermer</button></div><div class="sbody">
    <input class="input" type="search" id="f-emosearch" placeholder="Chercher : carotte, vélo, maison…" autocomplete="off" autocorrect="off" aria-label="Chercher un émoji">
    <div id="emores"></div>
    <div id="emocats" class="ecats">${emoCatsHtml()}</div>
@@ -1896,7 +1896,7 @@ function prioSheet(){ sheetId=null; ctx=null; draft=null; placeMode=null;
 function newDomSheet(ret){
   if(ret!==undefined||!ui.ndom) ui.ndom={name:'',emoji:'📁',color:BASE_COLORS[Math.floor(Math.random()*BASE_COLORS.length)],ret:ret||null};
   const n=ui.ndom; sheetId=null;
-  openSheet(`<div class="shead" style="--pc:${n.color};--pt:${ink(n.color)}"><button class="emo" data-act="emojiPick" data-for="newdom" aria-label="Choisir un émoji">${n.emoji}</button><h2>Nouveau domaine<small>il range des projets, ni perso ni pro</small></h2><button class="xbtn" data-act="ndomBack">Retour</button></div><div class="sbody">
+  openSheet(`<div class="shead" style="--pc:${n.color};--pt:${ink(n.color)}"><button class="emo" data-act="emojiPick" data-for="newdom" aria-label="Choisir un émoji">${n.emoji}</button><h2>Nouveau domaine<small>il range des projets, ni perso ni pro</small></h2><button class="xbtn" data-act="ndomBack">Fermer</button></div><div class="sbody">
   <div class="field"><label for="f-ndom">Nom</label><input class="input" id="f-ndom" autocomplete="off" autocorrect="off" placeholder="Ex. Parkour, Maison, Cuisine" value="${esc(n.name)}"></div>
   <div class="field"><span class="lbl">Couleur</span>${domPalette(n.color,'ndomColor')}</div>
   <p class="note" style="margin:0">Un domaine sert à ranger : ses projets (perso ou pro), ses petites tâches et ses notes. Il peut durer toujours, ou finir un jour (on l'archive alors).</p>
@@ -2101,7 +2101,7 @@ const bqComptes=()=>Object.values(BQ.comptes).filter(c=>!c.archive&&c.type!=='pl
 const bqCats=par=>Object.values(BQ.cats).filter(c=>(par?c.parent===par:!c.parent)&&c.id!=='revenus'&&!c.archive).sort((a,b)=>(a.ordre||0)-(b.ordre||0)||String(a.nom).localeCompare(String(b.nom),'fr'));
 function depSheet(err){
   const p=P(dep.pid); if(!p) return;
-  if(!BQ){ openSheet(`<div class="shead" style="${pv(p)}"><h2>Dépense<small>${esc(p.name)}</small></h2><button class="xbtn" data-act="depBack">Retour</button></div><div class="sbody"><p class="note">${navigator.onLine?'Chargement des comptes de la Banque…':'Hors ligne : la Banque n\'a encore jamais été lue sur cet appareil. Réessaie avec du réseau.'}</p></div>`,'dep'); return; }
+  if(!BQ){ openSheet(`<div class="shead" style="${pv(p)}"><h2>Dépense<small>${esc(p.name)}</small></h2><button class="xbtn" data-act="depBack">Fermer</button></div><div class="sbody"><p class="note">${navigator.onLine?'Chargement des comptes de la Banque…':'Hors ligne : la Banque n\'a encore jamais été lue sur cet appareil. Réessaie avec du réseau.'}</p></div>`,'dep'); return; }
   const cs=bqComptes(), subs=dep.maitre?bqCats(dep.maitre):[];
   const pill=(act,v,on,txt)=>`<button class="pill" data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}">${txt}</button>`;
   openSheet(`<div class="shead" style="${pv(p)}"><button class="xbtn" data-act="depBack">Annuler</button><h2>Dépense<small>${p.emoji} ${esc(p.name)} · dans la Banque</small></h2><button class="xbtn okbtn" data-act="depOk">OK</button></div><div class="sbody depf">
@@ -2244,13 +2244,13 @@ function fillWeek(k,size,msg){
   list.forEach(p=>{const q=quad(p); if(q!==lastQ){lastQ=q; html+=`<span class="quad"><i style="background:${QUADS[q][1]}"></i>${QUADS[q][0]}</span>`;}
     const inPrev=pWeeks(p).includes(wkAdd(k,-1));
     html+=`<button class="pickbtn" style="${pv(p)}" data-act="addToWk" data-id="${p.id}"><span class="sw">${p.emoji}</span><span class="tx"><b>${esc(p.name)}</b><span class="meta">${starsHtml(p.imp)}<span>${durLbl(p)}</span>${p.due?`<span>${pic('echeance')} ${fmt(p.due)}</span>`:''}${inPrev?'<span>suite de la sem. d\'avant</span>':''}${urgHtml(p)}</span></span></button>`;});
-  openSheet(`<div class="shead"><h2>${size==='s'?'Sur quelques jours':'Toute la semaine'} · S${wkNum(k)}<small>${wkRange(k)} · ${c.all.length}/${MAXT} projets${size==='s'?'':' · '+c.n.length+'/'+MAXW+' semaines entières'}</small></h2><button class="xbtn" data-act="backWeek" data-k="${k}">Retour</button></div><div class="sbody">
+  openSheet(`<div class="shead"><h2>${size==='s'?'Sur quelques jours':'Toute la semaine'} · S${wkNum(k)}<small>${wkRange(k)} · ${c.all.length}/${MAXT} projets${size==='s'?'':' · '+c.n.length+'/'+MAXW+' semaines entières'}</small></h2><button class="xbtn" data-act="backWeek" data-k="${k}">Fermer</button></div><div class="sbody">
   ${msg||''}
   <button class="btn" data-act="new">+ Nouveau projet</button>
   <div class="picklist">${html||'<p class="empty">Aucun projet à placer.</p>'}</div></div>`,'f:'+k+size);
 }
 function closeFlow(id){const p=P(id), type=ui.finType||'termine', kids=kidsOf(id).filter(k=>!k.closed);
-  openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Archiver<small>${esc(p.name)}</small></h2><button class="xbtn" data-act="back">Retour</button></div><div class="sbody">
+  openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Archiver<small>${esc(p.name)}</small></h2><button class="xbtn" data-act="back">Fermer</button></div><div class="sbody">
     <div class="seg"><button data-act="finType" data-v="termine" aria-pressed="${type==='termine'}">✓ Terminé</button><button data-act="finType" data-v="abandonne" aria-pressed="${type==='abandonne'}">Abandonné</button></div>
     ${type==='abandonne'?`<div class="field"><label for="f-raison">Pourquoi, en une ligne</label><input class="input" id="f-raison" autocomplete="off" placeholder="Plus l'envie, autre priorité, plus le bon moment…"></div><p class="note" style="margin:0">Lâcher un projet, c'est aussi le finir : il ne pèse plus.</p>`:`<div class="field"><label for="f-learn">Ce que j'en retire</label><textarea class="input" id="f-learn" placeholder="Une ou deux phrases suffisent"></textarea></div>
     <div class="field"><label for="f-diff">Ce que je ferais autrement</label><textarea class="input" id="f-diff" placeholder="Prévu ${durLbl(p)}. Et en vrai ?"></textarea></div>`}
