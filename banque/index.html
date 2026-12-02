@@ -399,7 +399,8 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;'
 function fmt(n,signe){ if(n==null||isNaN(n)) return '—'; const a=Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,'’'); return (n<0?'−':(signe&&n>0?'+':''))+a; }
 /* U2 (02.12) : virgule du Dumber Mini (clavier physique) : toutes les sortes de virgules et de points décimaux sont acceptées */
 const VIRG=/[‚，٫،､﹐]/g, PDEC=/[٬·․﹒．]/g;
-function normMontant(v){ return String(v||'').replace(VIRG,',').replace(PDEC,'.'); }
+/* # = virgule (02.12, Nicolas) : sur le Dumber Mini, en mode chiffres, la touche # en bas à gauche est à portée de pouce, la virgule non */
+function normMontant(v){ return String(v||'').replace(VIRG,',').replace(/#/g,',').replace(PDEC,'.'); }
 function num(s){ if(typeof s==='number') return s; const v=parseFloat(normMontant(s).replace(/[’'\s]/g,'').replace(',','.')); return isNaN(v)?null:v; }
 function r2(n){ return Math.round(n*100)/100; }
 function dLong(d){ return new Date(d+'T12:00').toLocaleDateString('fr-CH',{weekday:'long',day:'numeric',month:'long'}); }
@@ -2438,8 +2439,8 @@ document.addEventListener('input',e=>{
   if(e.target.id==='f-q'){ ui.q=e.target.value; const pos=e.target.selectionStart; render(); const i=document.getElementById('f-q'); if(i){ i.focus(); try{ i.setSelectionRange(pos,pos); }catch(x){} } } });
 document.addEventListener('keydown',e=>{
   /* U2 : touche virgule / point d'un clavier physique que le système transforme (ou ne transmet pas) dans un champ de montant → on écrit nous-mêmes le séparateur */
-  const tg=e.target; if(tg&&tg.classList&&(tg.classList.contains('num')||tg.classList.contains('m-in'))&&/^(Comma|Period|NumpadDecimal|NumpadComma)$/.test(e.code||'')&&!/^[.,]$/.test(e.key)&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
-    e.preventDefault(); const a0=tg.selectionStart??tg.value.length, b0=tg.selectionEnd??a0; tg.value=tg.value.slice(0,a0)+'.'+tg.value.slice(b0); try{ tg.setSelectionRange(a0+1,a0+1); }catch(x){} tg.dispatchEvent(new Event('input',{bubbles:true})); return; }
+  const tg=e.target; if(tg&&tg.classList&&(tg.classList.contains('num')||tg.classList.contains('m-in'))&&(e.key==='#'||/^(Comma|Period|NumpadDecimal|NumpadComma)$/.test(e.code||'')&&!/^[.,]$/.test(e.key))&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    e.preventDefault(); const a0=tg.selectionStart??tg.value.length, b0=tg.selectionEnd??a0, sep=e.key==='#'?',':'.'; tg.value=tg.value.slice(0,a0)+sep+tg.value.slice(b0); try{ tg.setSelectionRange(a0+1,a0+1); }catch(x){} tg.dispatchEvent(new Event('input',{bubbles:true})); return; }
   const dv=document.getElementById('docv'); if(dv&&!dv.hidden&&e.key==='Escape'){ e.preventDefault(); fermerDoc(); return; }
   if($scrim.hidden) return;
   if(e.key==='Escape'&&!draft){ e.preventDefault(); fermer(); return; }
