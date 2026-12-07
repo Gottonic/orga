@@ -347,6 +347,10 @@ h1,h2,h3,.card>h2,.sect>.st h2{letter-spacing:-.02em}
 .seg button[aria-pressed="true"]{background:var(--amber);color:var(--amberink)}
 .card{border:1px solid var(--line)}
 .fab{background:var(--amber);color:var(--amberink)}
+.cmcode{font:700 28px var(--title);letter-spacing:.18em;text-align:center;margin:10px 0 4px;padding:10px;border:1px dashed var(--line);border-radius:12px}
+.cmpos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.cmpos>div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}.cmpos .cap{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}.cmpos b{font:700 20px var(--title)}.cmpos small{color:var(--muted);font-size:12px}
+.cmparts{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:6px 0}.cmparts label{display:flex;align-items:center;gap:6px}.cmparts .input{width:74px;text-align:right}
+.tg.cm{background:color-mix(in srgb,var(--accent,#d6b25e) 22%,transparent)}
 </style>
 <link rel="stylesheet" href="../commun/cadre.css">
 <link rel="stylesheet" href="../commun/lieux.css">
@@ -384,7 +388,7 @@ const ARBRE=[['Alimentation',['Courses','Restaurants & cafés']],['Maison',[]],[
 const ARBRE_BASE=ARBRE.filter(([m])=>m!=='Pro');
 /* palette des catégories, validée pour les graphiques (validate_palette.js : contraste, daltonisme, vision normale) */
 const COULEUR={alimentation:'#D02C2A',maison:'#C47D04',mobilite:'#9E1FC6',achats:'#1A99DA',sante:'#DF407F',loisirs:'#4A9D15',numerique:'#4E6AFD',finances:'#AC8B26',revenus:'#267F47',pro:'#3480FC',autres:'#9CA3AF'};
-const TYPES={courant:'Compte courant',epargne:'Épargne',especes:'Espèces',dette:'Dette / créance',placements:'Placements'};
+const TYPES={courant:'Compte courant',epargne:'Épargne',especes:'Espèces',dette:'Dette / créance',placements:'Placements',commun:'Compte commun'};
 
 let S={comptes:{},cats:{},tags:{},tx:{},dettes:{},budgets:{},docs:{},regl:{}};
 let sb=null, UID=null, EMAIL='', prev={}, dirty=new Set(), lastPull=null, pushing=false, pushTimer=null, syncErr='', booted=false;
@@ -443,7 +447,7 @@ function tagsActifs(d){ return Object.values(S.tags).filter(g=>g.du&&g.au&&d>=g.
 function canon(v){ if(Array.isArray(v)) return '['+v.map(x=>canon(x===undefined?null:x)).join(',')+']'; if(v&&typeof v==='object') return '{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}'; return JSON.stringify(v===undefined?null:v); }
 function rowsOf(st){ const r={};
   for(const c of Object.values(st.comptes)) r['c:'+c.id]=c; for(const c of Object.values(st.cats)) r['k:'+c.id]=c;
-  for(const g of Object.values(st.tags)) r['g:'+g.id]=g; for(const t of Object.values(st.tx)) r['t:'+t.id]=t;
+  for(const g of Object.values(st.tags)) r['g:'+g.id]=g; for(const t of Object.values(st.tx)) if(!t.virtuel) r['t:'+t.id]=t;
   for(const d of Object.values(st.dettes)) r['d:'+d.id]=d; for(const b of Object.values(st.budgets||{})) r['b:'+b.id]=b; for(const f of Object.values(st.docs||{})) r['f:'+f.id]=f; if(Object.keys(st.regl).length) r['s:reglages']=st.regl; return r; }
 function fromRows(map){ const st={comptes:{},cats:{},tags:{},tx:{},dettes:{},budgets:{},docs:{},regl:{}};
   for(const k in map){ let d; try{ d=JSON.parse(map[k]); }catch(e){ continue; } if(!d) continue; const p=k[0];
@@ -465,7 +469,7 @@ async function push(){
     const {error}=await sb.from(TABLE).upsert(rows,{onConflict:'user_id,key'}); if(error) throw error;
     keys.forEach(k=>{ if(prev[k]===sent[k]) dirty.delete(k); });
     persist(); syncErr=''; pushing=false; setSync();
-    if(dirty.size) schedulePush(200); else envoyerDocs();
+    if(dirty.size) schedulePush(200); else { envoyerDocs(); pushCommun(); publierPosition(); }
   }catch(e){ pushing=false; syncErr=(e&&e.message)||String(e); setSync(); schedulePush(15000); }
 }
 async function pull(full){
@@ -483,7 +487,8 @@ async function pull(full){
       if(data.length<1000) break; from+=1000;
     }
     lastPull=maxTs; persist();
-    if(changed){ S=fromRows(prev); render(); }
+    pullCommun().then(()=>pushCommun());
+    if(changed){ S=fromRows(prev); appliquerCommun(); render(); }
     syncErr=''; setSync(); return true;
   }catch(e){ syncErr=(e&&e.message)||String(e); setSync(); return false; }
 }
@@ -571,7 +576,8 @@ function opLi(t,sansDate){
   const titre=vir?'Virement':(parts?'Partagé':catNom(t.cat));
   const autre=S.comptes[t.autre]?S.comptes[t.autre].nom:(t.autre||'?');
   const sous=vir?((t.montant<0?'vers ':'depuis ')+autre):((t.tiers?t.tiers+' · ':'')+(parts?t.parts.map(p=>catNom(p.cat)).join(' + '):(S.comptes[t.compte]?S.comptes[t.compte].nom:'')));
-  const tags=(t.projet&&projetNom(t.projet)?'<span class="tg">'+esc(projetNom(t.projet))+'</span>':'')+(t.tags||[]).map(g=>'<span class="tg">'+esc(S.tags[g]?S.tags[g].nom:g)+'</span>').join('')+(t.docs&&t.docs.length?'<span class="clip" data-voirdoc="'+esc(t.docs[0])+'" title="Voir le justificatif">📎'+(t.docs.length>1?t.docs.length:'')+'</span>':'');
+  const cmT=t.commun?'<span class="tg cm">commun'+(t.virtuel?' · '+esc(t.cmPayeur==='commun'?'compte commun':'payé par '+nomMembre((S.comptes[t.compte]||{}).commun,t.cmPayeur)):'')+'</span>':'';
+  const tags=cmT+(t.projet&&projetNom(t.projet)?'<span class="tg">'+esc(projetNom(t.projet))+'</span>':'')+(t.tags||[]).map(g=>'<span class="tg">'+esc(S.tags[g]?S.tags[g].nom:g)+'</span>').join('')+(t.docs&&t.docs.length?'<span class="clip" data-voirdoc="'+esc(t.docs[0])+'" title="Voir le justificatif">📎'+(t.docs.length>1?t.docs.length:'')+'</span>':'');
   const col=vir?'#9CA3AF':parts?'#6B7280':couleur(t.cat), d=vir?P.swap:parts?P.split:icCat(t.cat);
   return '<li><button class="op" data-tx="'+esc(t.id)+'"><span class="ic" style="background:'+col+'">'+svg(d,22,'#fff')+'</span><span class="mid"><span class="ti"><span class="tt">'+esc(titre)+'</span>'+tags+'</span><span class="sub">'+esc(sous)+'</span></span><span class="end"><span class="mt '+(vir?'':t.montant<0?'neg':'pos')+'">'+fmt(t.montant,true)+'</span><span class="ac">'+(sansDate?esc(S.comptes[t.compte]?S.comptes[t.compte].nom:''):esc(dateCourte(t.date)))+'</span></span></button></li>';
 }
@@ -629,6 +635,7 @@ function vCompte(){
   TIPS={}; const dev=c.devise&&c.devise!=='CHF', src=srcDe(c), inv=groupeDe(c)==='invest', s=solde(c), per=ui.cPer||'12m';
   let h=navRetour(esc(c.nom),'accueil',src?'<button class="btn sm" data-act="importyuh" style="width:auto">Importer</button>':'');
   h+='<div class="big" style="margin-top:14px"><span class="cap">'+(inv?'Valeur':'Solde')+'</span><b'+(s<0?' class="neg"':'')+'>'+fmt(s)+(dev?' <small>'+esc(c.devise)+'</small>':'')+'</b></div>';
+  if(c.commun) h+=carteCommunPage(c);
   /* d'où viennent les chiffres */
   if(src){ const au=dernier(src), r=S.regl[src+'Import'], O=orphelines().filter(t=>t.compte===c.id).length, A=aClasser().filter(t=>t.compte===c.id).length;
     h+='<p class="note">Relevé '+(src==='yuh'?'Yuh':'BAS')+' '+(au?'jusqu’au '+esc(dCourte(au))+(r?' (import fait '+esc(ilYa(r.le))+')':''):'pas encore importé')+'.'
@@ -996,6 +1003,7 @@ function vReglages(){
   if(!comptesTous().length) h+='<section class="card"><h2>Données de départ (option)</h2><p class="note" style="margin-top:6px">Si tu as un fichier de départ (<b>cash_depart.json</b>, une remise en ordre préparée avec Claude), charge-le ici. Le recharger ne crée pas de doublons et ne touche pas à ce que tu as déjà modifié.</p><p style="margin:12px 0 0"><button class="btn sm" data-act="charger">Choisir le fichier…</button></p><p class="note" id="r-import"></p></section>';
   const cs=comptesTous();
   if(cs.length&&aGdt()) h+=carteGdt();
+  if(cs.length) h+=carteCommun();
   if(cs.length) h+='<section class="card"><h2>Comptes</h2><p class="note" style="margin-top:6px">Un compte masqué garde son historique, mais disparaît de l’accueil et de la saisie.</p>'+cs.map(c=>{ const dev=c.devise&&c.devise!=='CHF', g=groupeDe(c);
       return '<div class="cpt'+(c.archive?' off':'')+'"><div class="cpt-l"><input class="input" data-nomc="'+esc(c.id)+'" value="'+esc(c.nom)+'" aria-label="Nom du compte"><select class="sel" data-groupe="'+esc(c.id)+'" aria-label="Groupe de '+esc(c.nom)+'">'+[['prive','Privé'],['pro','Pro'],['invest','Investissement']].map(([k,n])=>'<option value="'+k+'"'+(g===k?' selected':'')+'>'+n+'</option>').join('')+'</select></div>'
         +'<div class="cpt-r"><span class="note">'+(g==='invest'?'Valeur actuelle':'Solde au départ ('+esc((c.date_initiale||'').split('-').reverse().join('.'))+')')+'</span>'
@@ -1059,6 +1067,180 @@ function supprimerCompte(){ const c=ecpt&&S.comptes[ecpt.id]; if(!c) return;
   if(!confirm('Supprimer le compte « '+c.nom+' » ?')) return;
   delete S.comptes[c.id]; if(S.regl.dernierCompte===c.id) delete S.regl.dernierCompte; save(); fermer(); render(); }
 
+/* =============================== Compte commun (07.12) ===============================
+   Un compte partagé entre deux personnes (Nicolas et Chloé), chacune avec son propre compte Locus.
+   Le registre commun vit dans Supabase (cash_commun_rows, supabase/cash-commun.sql), à côté des lignes privées de chacun.
+   Une dépense commune = une ligne « e:<id> » du registre : { id, date, montant (total, > 0), payeur (user_id ou 'commun' = payée depuis le compte commun),
+   parts { <user_id>: %, autre: % } (« autre » = l'autre personne, tant qu'on ne connaît pas son id), cat, tiers, note, maj, majPar }.
+   Chez qui a payé : sa vraie dépense (compte réel, catégorie, montant total) + une « contrepartie » sur le compte commun (source 'commun', id 'cc-<e.id>')
+   = la part des autres, dans la même catégorie : sa dépense nette = sa part, et le compte commun dit ce que l'autre lui doit.
+   Chez l'autre : une ligne « virtuelle » (jamais enregistrée dans ses lignes à elle) sur son compte commun = sa part, en dépense de la même catégorie.
+   Position de chacun = solde de son compte commun ; la somme des positions = ce que devrait contenir un compte joint. */
+const CMK=()=>'banque-commun-'+UID;
+let CM={communs:{},rows:{},membres:{},dirty:[],last:{},pub:{}}, cmMsg='', cmErr=false, cmPushing=false, cmTimer=null;
+function cmCharger(){ try{ const c=JSON.parse(localStorage.getItem(CMK())||'null'); if(c) CM=Object.assign({communs:{},rows:{},membres:{},dirty:[],last:{},pub:{}},c); }catch(e){} }
+function cmGarder(){ try{ localStorage.setItem(CMK(),JSON.stringify(CM)); }catch(e){} }
+function cptCommuns(){ return Object.values(S.comptes).filter(c=>c.commun); }
+function cptCommun(cid){ return Object.values(S.comptes).find(c=>c.commun===cid)||null; }
+function communDe(c){ return c&&c.commun?c.commun:null; }
+function autreUid(cid){ return Object.keys(CM.membres[cid]||{}).find(u=>u!==UID)||null; }
+function nomMembre(cid,u){ if(u==='commun') return 'le compte commun'; const m=(CM.membres[cid]||{})[u]; if(m&&m.nom) return m.nom; if(u===UID) return 'toi'; return 'l’autre'; }
+function nomAutre(cid){ const a=autreUid(cid); return a?nomMembre(cid,a):'l’autre'; }
+/* % de la personne connectée dans une ligne : sa clé, sinon « autre » si la ligne a été écrite avant qu'elle rejoigne */
+function monPct(e){ const p=e.parts||{}; if(p[UID]!=null) return +p[UID]; if(p.autre!=null) return +p.autre; return 0; }
+function partsPour(cid,moi){ const a=autreUid(cid), o={[UID]:moi}; o[a||'autre']=r2(100-moi); return o; }
+function cmEcrire(cid,key,data){ (CM.rows[cid]=CM.rows[cid]||{})[key]=data; CM.dirty=CM.dirty.filter(x=>!(x[0]===cid&&x[1]===key)).concat([[cid,key]]); cmGarder(); clearTimeout(cmTimer); cmTimer=setTimeout(pushCommun,800); }
+function cmEntree(cid,id){ const r=(CM.rows[cid]||{})['e:'+id]; return r&&!r.deleted?r:null; }
+function cmTrouver(eid){ for(const cid in CM.rows){ const e=cmEntree(cid,eid); if(e) return [cid,e]; } return [null,null]; }
+
+/* recalcul : lignes virtuelles de ma part, et accord de mes vraies dépenses avec le registre */
+function appliquerCommun(){
+  for(const id in S.tx) if(S.tx[id].virtuel) delete S.tx[id];
+  let modif=false; const now=new Date().toISOString();
+  for(const acc of cptCommuns()){ const cid=acc.commun, R=CM.rows[cid]||{};
+    for(const k in R){ const e=R[k]; if(!e||e.deleted||k[0]!=='e') continue;
+      if(e.payeur===UID){
+        const real=Object.values(S.tx).find(t=>t.commun===e.id&&t.source!=='commun'&&!t.virtuel);
+        if(!real) continue;
+        if(e.maj&&real.cmMaj!==e.maj&&e.majPar!==UID){ /* changé chez l'autre : la catégorie et les parts suivent */
+          if(e.cat&&!(real.parts&&real.parts.length)) real.cat=e.cat; if(e.tiers&&!real.tiers) real.tiers=e.tiers; real.cmMaj=e.maj; modif=true; }
+        const T=r2(Math.abs(real.montant));
+        if(Math.abs(T-e.montant)>=0.005||real.date!==e.date||(real.cat&&real.cat!==e.cat)){ /* changé ici (relevé importé, catégorie) : le registre suit */
+          const n=Object.assign({},e,{montant:T,date:real.date,cat:real.cat||e.cat,maj:now,majPar:UID}); cmEcrire(cid,k,n); real.cmMaj=n.maj; Object.assign(e,n); modif=true; }
+        if(majContrepartie(real,e,acc)) modif=true;
+      } else {
+        const p=monPct(e), part=r2(e.montant*p/100); if(!(part>0)) continue;
+        S.tx['cm:'+e.id]={id:'cm:'+e.id,virtuel:true,commun:e.id,compte:acc.id,date:e.date,montant:-part,cat:S.cats[e.cat]?e.cat:null,tiers:e.tiers||'',
+          note:'Ta part ('+p+' %) · total '+fmt(e.montant)+', payé par '+nomMembre(cid,e.payeur)+(e.note?' · '+e.note:''),source:'commun',cmPayeur:e.payeur};
+      }
+    }
+  }
+  if(modif) save();
+}
+/* contrepartie chez qui a payé : + la part des autres sur le compte commun, même catégorie */
+function majContrepartie(real,e,acc){
+  const id='cc-'+e.id, autres=r2(e.montant*(100-monPct(e))/100), old=S.tx[id];
+  if(!(autres>0)){ if(old){ delete S.tx[id]; return true; } return false; }
+  const cid=acc.commun, n={id,compte:acc.id,date:real.date,montant:autres,cat:real.cat||e.cat||null,tiers:real.tiers||e.tiers||'',
+    note:'Part de '+nomAutre(cid)+' ('+r2(100-monPct(e))+' %) · total '+fmt(e.montant)+' payé par toi',source:'commun',commun:e.id,lien:real.id,cree:old&&old.cree||new Date().toISOString()};
+  if(old&&canon(old)===canon(Object.assign({},old,n))) return false;
+  S.tx[id]=Object.assign({},old||{},n); return true;
+}
+
+/* synchro du registre */
+async function pullCommun(){
+  const ids=cptCommuns().map(c=>c.commun); if(!sb||!UID||!ids.length||!navigator.onLine) return false;
+  let changed=false;
+  try{
+    const {data:cs,error:e1}=await sb.from('cash_communs').select('id,nom,code').in('id',ids); if(e1) throw e1;
+    (cs||[]).forEach(c=>{ if(canon(CM.communs[c.id])!==canon(c)){ CM.communs[c.id]=c; changed=true; } });
+    const {data:ms,error:e2}=await sb.from('cash_commun_membres').select('commun_id,user_id,data').in('commun_id',ids); if(e2) throw e2;
+    const M={}; (ms||[]).forEach(m=>{ (M[m.commun_id]=M[m.commun_id]||{})[m.user_id]=m.data||{}; });
+    if(canon(M)!==canon(CM.membres)){ CM.membres=M; changed=true; }
+    for(const cid of ids){ let from=0, max=CM.last[cid]||null;
+      for(;;){ let q=sb.from('cash_commun_rows').select('key,data,deleted,updated_at').eq('commun_id',cid).order('updated_at',{ascending:true}).range(from,from+999);
+        if(CM.last[cid]) q=q.gte('updated_at',CM.last[cid]);
+        const {data,error}=await q; if(error) throw error;
+        (data||[]).forEach(r=>{ if(!max||r.updated_at>max) max=r.updated_at; if(CM.dirty.some(x=>x[0]===cid&&x[1]===r.key)) return;
+          const R=CM.rows[cid]=CM.rows[cid]||{}, v=r.deleted||r.data==null?{deleted:true}:r.data; if(canon(R[r.key])!==canon(v)){ R[r.key]=v; changed=true; } });
+        if(!data||data.length<1000) break; from+=1000; }
+      CM.last[cid]=max; }
+    cmErr=false; cmGarder();
+  }catch(e){ cmErr=true; cmMsg='Compte commun : '+((e&&e.message)||e); return false; }
+  if(changed){ appliquerCommun(); render(); }
+  publierPosition(); return changed;
+}
+async function pushCommun(){
+  if(!sb||!UID||cmPushing||!CM.dirty.length||!navigator.onLine) return;
+  cmPushing=true; const lot=CM.dirty.slice(0,200);
+  const rows=lot.map(([cid,key])=>{ const d=(CM.rows[cid]||{})[key]; return d&&!d.deleted?{commun_id:cid,key,data:d,deleted:false}:{commun_id:cid,key,data:null,deleted:true}; });
+  try{ const {error}=await sb.from('cash_commun_rows').upsert(rows,{onConflict:'commun_id,key'}); if(error) throw error;
+    CM.dirty=CM.dirty.filter(x=>!lot.some(y=>y[0]===x[0]&&y[1]===x[1])); cmErr=false; cmGarder(); cmPushing=false; if(CM.dirty.length) pushCommun(); else publierPosition(); }
+  catch(e){ cmPushing=false; cmErr=true; cmMsg='Compte commun : '+((e&&e.message)||e); clearTimeout(cmTimer); cmTimer=setTimeout(pushCommun,15000); }
+}
+function monNom(){ const m=(EMAIL||'').split('@')[0].split(/[._-]/)[0]; return (S.regl.monNom||'').trim()||(m?m.charAt(0).toUpperCase()+m.slice(1):'Moi'); }
+async function publierPosition(){
+  if(!sb||!UID||!navigator.onLine) return;
+  for(const acc of cptCommuns()){ const cid=acc.commun, d={nom:monNom(),solde:solde(acc),le:today()};
+    if(canon(CM.pub[cid])===canon(d)) continue;
+    try{ const {error}=await sb.from('cash_commun_membres').update({data:d}).eq('commun_id',cid).eq('user_id',UID); if(error) throw error;
+      CM.pub[cid]=d; (CM.membres[cid]=CM.membres[cid]||{})[UID]=d; cmGarder(); }catch(e){} }
+}
+
+/* créer (depuis un compte existant, ex. TMNOÜS) ou rejoindre avec un code */
+async function creerCommun(accId){
+  const acc=S.comptes[accId]; if(!acc||!sb) return;
+  cmMsg='Création…'; cmErr=false; render();
+  try{ const {data,error}=await sb.rpc('cash_commun_creer',{p_nom:acc.nom,p_data:{nom:monNom(),solde:solde(acc),le:today()}}); if(error) throw error;
+    const r=typeof data==='string'?JSON.parse(data):data; acc.commun=r.id; CM.communs[r.id]={id:r.id,nom:r.nom,code:r.code}; CM.membres[r.id]={[UID]:{nom:monNom(),solde:solde(acc),le:today()}};
+    /* point de départ de l'autre : l'inverse de ta position aujourd'hui (TMNOÜS : ce que Chloé te doit) */
+    cmEcrire(r.id,'o:ouverture',{date:today(),montant:r2(-solde(acc)),par:UID});
+    save(); cmMsg=''; render(); }
+  catch(e){ cmErr=true; cmMsg='Impossible de créer le compte commun : '+((e&&e.message)||e)+(/cash_commun|function|schema/i.test(String(e&&e.message))?' (le SQL supabase/cash-commun.sql a-t-il été lancé ?)':''); render(); }
+}
+async function rejoindreCommun(code){
+  code=(code||'').trim().toUpperCase(); if(!code){ cmErr=true; cmMsg='Tape le code reçu.'; render(); return; }
+  cmMsg='Connexion au compte commun…'; cmErr=false; render();
+  try{ const {data,error}=await sb.rpc('cash_commun_rejoindre',{p_code:code,p_data:{nom:monNom(),solde:0,le:today()}}); if(error) throw error;
+    const r=typeof data==='string'?JSON.parse(data):data;
+    if(cptCommun(r.id)){ cmMsg='Tu fais déjà partie de ce compte commun.'; render(); return; }
+    const {data:rows}=await sb.from('cash_commun_rows').select('key,data,deleted').eq('commun_id',r.id).eq('key','o:ouverture');
+    const o=(rows||[]).find(x=>!x.deleted&&x.data); const ouv=o?o.data:null;
+    semerBase();
+    const id='c'+uid(), ordre=Math.max(-1,...Object.values(S.comptes).map(x=>x.ordre||0))+1;
+    S.comptes[id]={id,nom:r.nom,type:'commun',pro:false,devise:'CHF',commun:r.id,solde_initial:ouv&&ouv.par!==UID?ouv.montant:0,date_initiale:ouv?ouv.date:today(),ordre,cree:new Date().toISOString()};
+    CM.communs[r.id]={id:r.id,nom:r.nom,code:r.code}; CM.last[r.id]=null; save(); cmMsg=''; await pullCommun(); render(); }
+  catch(e){ cmErr=true; const m=(e&&e.message)||String(e); cmMsg=/inconnu/.test(m)?'Ce code ne correspond à aucun compte commun.':/complet/.test(m)?'Ce compte commun a déjà deux personnes.':'Impossible de rejoindre : '+m; render(); }
+}
+
+/* Réglages › Compte commun */
+function carteCommun(){
+  const L=cptCommuns();
+  let h='<section class="card" aria-labelledby="t-cm"><h2 id="t-cm">Compte commun</h2>';
+  if(L.length){ L.forEach(acc=>{ const cid=acc.commun, C=CM.communs[cid]||{}, M=CM.membres[cid]||{}, a=autreUid(cid);
+      h+='<p class="note" style="margin-top:6px"><b>'+esc(acc.nom)+'</b> : '+(a?'partagé avec <b>'+esc(nomMembre(cid,a))+'</b>.':'en attente de l’autre personne.')+'</p>';
+      if(!a&&C.code) h+='<p class="note">Donne-lui ce code ; dans sa Banque : Réglages › Compte commun › Rejoindre.</p><p class="cmcode">'+esc(C.code)+'</p>';
+    });
+    h+='<div class="field" style="margin-top:10px"><label class="lbl" for="cm-nom">Ton nom pour l’autre</label><div class="vrow"><input class="input" id="cm-nom" value="'+esc(monNom())+'" data-sans-brouillon><button class="btn sm" data-act="cmnom" style="width:auto">OK</button></div></div>';
+  } else {
+    const cand=comptesTri().filter(c=>['dette','commun'].includes(typeDe(c))||/commun|tmno/i.test(c.nom));
+    h+='<p class="note" style="margin-top:6px">Un compte que vous partagez à deux, chacun depuis sa Banque. Une dépense marquée « commune » est partagée selon vos parts (50 / 50 au départ) : chacun voit sa part dans ses dépenses, et le compte dit qui doit combien à qui.</p>';
+    if(comptesTri().length) h+='<div class="field"><label class="lbl" for="cm-acc">Partager ce compte</label><div class="vrow"><select class="sel" id="cm-acc">'+(cand.length?cand:comptesTri()).map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nom)+'</option>').join('')+'</select><button class="btn sm" data-act="cmcreer" style="width:auto">Partager</button></div><p class="note">Son solde d’aujourd’hui devient le point de départ (positif : l’autre te doit).</p></div>';
+    h+='<div class="field"><label class="lbl" for="cm-code">Rejoindre avec un code</label><div class="vrow"><input class="input" id="cm-code" maxlength="8" autocapitalize="characters" autocomplete="off" data-sans-brouillon placeholder="Ex. 4F2A9C"><button class="btn sm" data-act="cmrejoindre" style="width:auto">Rejoindre</button></div></div>';
+  }
+  if(cmMsg) h+='<p class="'+(cmErr?'err':'note')+'" role="status">'+esc(cmMsg)+'</p>';
+  return h+'</section>';
+}
+/* Page du compte commun : qui doit combien */
+function carteCommunPage(acc){
+  const cid=acc.commun, a=autreUid(cid), moi=solde(acc), M=(CM.membres[cid]||{})[a]||null;
+  let h='<section class="card" aria-labelledby="t-cmp"><h2 id="t-cmp">Entre vous</h2>';
+  if(!a){ const C=CM.communs[cid]||{}; return h+'<p class="note" style="margin-top:6px">L’autre personne n’a pas encore rejoint ce compte'+(C.code?' (code <b>'+esc(C.code)+'</b>, Réglages › Compte commun).':'.')+'</p></section>'; }
+  const lui=M&&M.solde!=null?+M.solde:null, nm=nomMembre(cid,a);
+  h+='<div class="cmpos"><div><span class="cap">Toi</span><b class="'+(moi<0?'neg':'pos')+'">'+fmt(moi,true)+'</b></div><div><span class="cap">'+esc(nm)+'</span><b class="'+(lui<0?'neg':'pos')+'">'+(lui==null?'—':fmt(lui,true))+'</b>'+(M&&M.le?'<small>au '+esc(dCourte(M.le))+'</small>':'')+'</div></div>';
+  if(lui!=null){ const tot=r2(moi+lui), dif=r2(moi-lui);
+    h+='<p class="note">'+(Math.abs(dif)<0.01?'Vous êtes à égalité.':(dif>0?esc(nm)+' te doit':'Tu dois à '+esc(nm))+' <b>'+fmt(Math.abs(dif)/2)+'</b>'+(dif>0?'':'')+' : un virement de '+fmt(Math.abs(dif)/2)+' de '+(dif>0?esc(nm)+' à toi':'toi à '+esc(nm))+', ou '+fmt(Math.abs(dif))+' versés par '+(dif>0?esc(nm):'toi')+' sur le compte joint, vous remet à égalité.')
+      +(tot>=0.01?' Le compte joint devrait contenir <b>'+fmt(tot)+'</b>.':tot<=-0.01?' Il manque <b>'+fmt(-tot)+'</b> sur le compte joint : des dépenses payées avec lui pas encore couvertes par vos versements.':'')+'</p>'; }
+  h+='<p class="note">Positif : on te doit (ou ta part du compte joint) ; négatif : tu dois. Chiffres de chacun selon sa propre Banque.</p>';
+  if(cmErr&&cmMsg) h+='<p class="err">'+esc(cmMsg)+'</p>';
+  return h+'</section>';
+}
+/* saisie : bloc « Dépense commune » */
+function blocCommun(d){
+  const L=cptCommuns(); if(!L.length||d.type!=='depense'||d.parts) return '';
+  const surCommun=!d.id&&S.comptes[d.compte]&&S.comptes[d.compte].commun;
+  if(!d.cm&&!surCommun) return '';
+  const acc=surCommun?S.comptes[d.compte]:(S.comptes[d.cm&&d.cm.acc]||L[0]), cid=acc.commun, moi=d.cm?d.cm.pct:50, m=num(d.montant)||0, nm=nomAutre(cid);
+  const fixe=d.cm&&d.cm.payeur&&d.cm.payeur!==UID&&d.cm.payeur!=='commun';
+  let h='<div class="field cmbloc"><div class="st"><span class="lbl">Dépense commune · '+esc(acc.nom)+'</span>'+(surCommun||fixe?'':'<button class="pill dash" data-act="cmoff" style="height:32px">Pas commune</button>')+'</div>';
+  h+='<div class="cmparts"><label>Toi <input class="input num" id="cm-moi" inputmode="decimal" value="'+esc(String(moi))+'" aria-label="Ta part en %"> %</label><label>'+esc(nm)+' <input class="input num" id="cm-lui" inputmode="decimal" value="'+esc(String(r2(100-moi)))+'" aria-label="Part de '+esc(nm)+' en %"> %</label></div>';
+  h+='<div class="pills"><button class="pill" data-cmpreset="50" aria-pressed="'+(moi===50)+'">Moitié</button><button class="pill" data-cmpreset="100" aria-pressed="'+(moi===100)+'">Tout pour toi</button><button class="pill" data-cmpreset="0" aria-pressed="'+(moi===0)+'">Tout pour '+esc(nm)+'</button></div>';
+  const pm=r2(m*moi/100), pl=r2(m-pm);
+  h+='<p class="note" id="cm-res">'+(m?'Ta part : <b>'+fmt(pm)+'</b> · '+esc(nm)+' : <b>'+fmt(pl)+'</b>. ':'')
+    +(surCommun||(d.cm&&d.cm.payeur==='commun')?'Payée depuis le compte commun : chacun y compte sa part.':fixe?'Payée par '+esc(nomMembre(cid,d.cm.payeur))+' : tu changes la catégorie, les parts ou la note pour vous deux.':(m&&pl?esc(nm)+' te devra '+fmt(pl)+'.':''))+'</p></div>';
+  return h;
+}
+
 /* =============================== Saisie =============================== */
 let draft=null, sheetErr='';
 function okBtn(act){ return '<button class="okb" data-act="'+act+'">'+svg(P.check,16,null,2.6)+'Enregistrer</button>'; }
@@ -1075,17 +1257,23 @@ function nouvelleSaisie(){
   sheetErr=''; vSaisie(); focusMontant();
 }
 function editer(id){
-  const t=S.tx[id]; if(!t) return;
+  let t=S.tx[id]; if(!t) return;
+  if(t.source==='commun'&&!t.virtuel&&t.lien&&S.tx[t.lien]) t=S.tx[t.lien];  /* contrepartie du compte commun : on ouvre la vraie dépense */
+  if(t.virtuel){ const [cid,e]=cmTrouver(t.commun); if(!e) return; const acc=cptCommun(cid);
+    draft={id:null,cmE:e.id,type:'depense',montant:String(e.montant),compte:acc?acc.id:t.compte,vers:null,cat:S.cats[e.cat]?e.cat:null,maitre:S.cats[e.cat]?maitreDe(e.cat):null,tags:[],date:e.date,tiers:e.tiers||'',note:e.note||'',parts:null,voirTiers:!!e.tiers,voirNote:!!e.note,docs:[],projet:null,voirProjet:false,
+      cm:{acc:acc&&acc.id,pct:monPct(e),payeur:e.payeur}};
+    sheetErr=''; vSaisie(); return; }
   const vir=estVir(t), banque=['yuh','bas'].includes(t.source), src=vir&&t.montant>0&&t.lien&&S.tx[t.lien]&&!banque?S.tx[t.lien]:t;
   draft={id:src.id,type:vir?'virement':(t.montant<0?'depense':'revenu'),montant:String(Math.abs(t.montant)),compte:src.compte,vers:vir?src.autre:null,cat:vir?null:t.cat,maitre:vir?null:maitreDe(t.cat),
     tags:(t.tags||[]).slice(),date:t.date,tiers:t.tiers||'',note:t.note||'',parts:t.parts?t.parts.map(p=>({montant:String(Math.abs(p.montant)),cat:p.cat})):null,source:t.source,orig:t.orig||null,signe:t.montant<0?-1:1,voirTiers:!!t.tiers,voirNote:!!t.note,docs:(t.docs||[]).slice(),mine:t.mine||null,projet:t.projet||null,voirProjet:!!t.projet};
+  if(t.commun){ const [cid,e]=cmTrouver(t.commun); if(e){ const acc=cptCommun(cid); draft.cm={acc:acc&&acc.id,pct:monPct(e),payeur:UID}; } }
   sheetErr=''; vSaisie();
 }
 const TITRES={depense:'Saisie',revenu:'Saisie',virement:'Saisie'};
 function vSaisie(){
   const d=draft, cs=comptesTri(), m=num(d.montant)||0;
   const coul=!m?'var(--muted)':d.type==='depense'?'var(--neg)':d.type==='revenu'?'var(--pos)':'var(--text)';
-  const fixe=['yuh','bas','miroir'].includes(d.source);
+  const fixe=['yuh','bas','miroir'].includes(d.source)||!!(d.cm&&d.cm.payeur&&d.cm.payeur!==UID&&d.cm.payeur!=='commun');
   let h='<div class="sh"><button class="ibtn" data-act="fermer" aria-label="Fermer sans enregistrer">'+svg(P.x,24)+'</button><h2 id="sh-titre">'+(d.id?'Modifier':TITRES[d.type])+'</h2>'+okBtn('enregistrer')+'</div>';
   if(!fixe) h+=seg('type',d.type,[['depense','Dépense'],['revenu','Revenu'],['virement','Virement']],'Type d’opération');
   const sgn=d.type==='depense'?'−':d.type==='revenu'?'+':'';
@@ -1093,7 +1281,8 @@ function vSaisie(){
     :'<label class="montant"><b class="sg" id="s-sg" style="color:'+coul+'">'+sgn+'</b><input class="m-in" id="s-montant" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="'+esc(d.montant)+'" aria-label="Montant en CHF" style="color:'+coul+'"><span>CHF</span></label>';
   if(d.orig) h+='<p class="note" style="text-align:center;margin-top:-8px">Montant d’origine : '+esc(d.orig)+'</p>';
   const banque=fixe&&d.source!=='miroir';
-  if(fixe) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(S.comptes[d.compte]?S.comptes[d.compte].nom:d.compte)+' · '+esc(dLong(d.date))+(d.type==='virement'&&S.comptes[d.vers]?(d.signe>0?' ← ':' → ')+esc(S.comptes[d.vers].nom):'')+'<br>Ligne de ton relevé : seules la catégorie, les étiquettes, la note et le projet se modifient.</p>';
+  if(fixe&&d.cmE) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(dLong(d.date))+' · payée par '+esc(nomMembre((S.comptes[d.compte]||{}).commun,d.cm.payeur))+'<br>Son paiement : la catégorie, les parts, le bénéficiaire et la note se modifient pour vous deux.</p>';
+  else if(fixe) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(S.comptes[d.compte]?S.comptes[d.compte].nom:d.compte)+' · '+esc(dLong(d.date))+(d.type==='virement'&&S.comptes[d.vers]?(d.signe>0?' ← ':' → ')+esc(S.comptes[d.vers].nom):'')+'<br>Ligne de ton relevé : seules la catégorie, les étiquettes, la note et le projet se modifient.</p>';
   if(banque&&d.type==='virement') h+='<div class="field"><span class="lbl">'+(d.signe>0?'Arrive de':'Part vers')+'</span><div class="pills scroll">'+cs.filter(c=>c.id!==d.compte).map(c=>'<button class="pill" data-vers="'+esc(c.id)+'" aria-pressed="'+(d.vers===c.id)+'">'+(d.vers===c.id?'':icCompte(c))+esc(c.nom)+'</button>').join('')+'</div><div class="pills"><button class="pill dash" data-act="pasvir">Ce n’est pas un virement</button></div></div>';
   const choix=fixe?[]:cs.filter(c=>d.type==='virement'||groupeDe(c)!=='invest'||c.id===d.compte);
   if(!fixe){
@@ -1113,19 +1302,19 @@ function vSaisie(){
       h+='</div>';
       }
     } else h+=vParts();
+    h+=blocCommun(d);
   }
-  h+='<div class="pills">'+(d.voirTiers?'':'<button class="pill dash" data-act="voirTiers">+ Bénéficiaire</button>')+(d.voirNote?'':'<button class="pill dash" data-act="voirNote">+ Note</button>')+(d.type!=='virement'&&PB&&!d.voirProjet?'<button class="pill dash" data-act="voirProjet">+ Projet</button>':'')+(d.type!=='virement'&&!d.parts?'<button class="pill dash" data-act="partager">+ Partager</button>':'')+(banque&&d.type!=='virement'?'<button class="pill dash" data-act="estvir">C’est un virement entre mes comptes</button>':'')+'</div>';
+  h+='<div class="pills">'+(d.voirTiers?'':'<button class="pill dash" data-act="voirTiers">+ Bénéficiaire</button>')+(d.voirNote?'':'<button class="pill dash" data-act="voirNote">+ Note</button>')+(d.type!=='virement'&&PB&&!d.voirProjet&&!d.cmE?'<button class="pill dash" data-act="voirProjet">+ Projet</button>':'')+(d.type!=='virement'&&!d.parts&&!d.cm&&!(S.comptes[d.compte]&&S.comptes[d.compte].commun)?'<button class="pill dash" data-act="partager">+ Partager</button>':'')+(d.type==='depense'&&!d.parts&&!d.cm&&cptCommuns().length&&!(S.comptes[d.compte]&&S.comptes[d.compte].commun)?'<button class="pill dash" data-act="cmon">+ Commune</button>':'')+(banque&&d.type!=='virement'?'<button class="pill dash" data-act="estvir">C’est un virement entre mes comptes</button>':'')+'</div>';
   if(d.voirTiers) h+='<div class="field"><label class="lbl" for="s-tiers">'+(d.type==='revenu'?'De qui':'Où, à qui')+'</label><input class="input" id="s-tiers" list="l-tiers" value="'+esc(d.tiers)+'" autocomplete="off"><datalist id="l-tiers">'+[...new Set(Object.values(S.tx).filter(t=>t.source!=='miroir').map(t=>t.tiers).filter(Boolean))].sort().slice(0,500).map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist></div>';
   if(d.voirNote) h+='<div class="field"><label class="lbl" for="s-note">Note</label><input class="input" id="s-note" value="'+esc(d.note)+'"></div>';
   if(d.voirProjet&&d.type!=='virement'){ const L=projetsChoix(); let grp=null, o='';
     L.forEach(({p,d:dm})=>{ const g=p.closed?'Archivés':dm?(dm.emoji?dm.emoji+' ':'')+dm.name:'Autres projets'; if(g!==grp){ if(grp!==null) o+='</optgroup>'; o+='<optgroup label="'+esc(g)+'">'; grp=g; } o+='<option value="'+esc(p.id)+'"'+(d.projet===p.id?' selected':'')+'>'+esc((p.emoji?p.emoji+' ':'')+p.name)+(p.nature==='pro'?' (pro)':'')+'</option>'; });
     if(grp!==null) o+='</optgroup>';
     h+='<div class="field"><label class="lbl" for="s-projet">Projet de l’Établi</label><select class="sel" id="s-projet"><option value="">— Aucun —</option>'+o+'</select><p class="note">L’opération compte dans l’argent du projet (fiche du projet dans l’Établi).</p></div>'; }
-  h+=etiquettesSaisie(d);
-  h+=docsSaisie(d);
+  if(!d.cmE){ h+=etiquettesSaisie(d); h+=docsSaisie(d); }
   if(d.mine&&d.mine.mandat) h+='<p class="note">⛏️ Mandat : '+esc(d.mine.mandat)+' (la Mine la rattache)</p>';
   if(sheetErr) h+='<p class="err" role="alert">'+esc(sheetErr)+'</p>';
-  if(d.id&&!fixe) h+='<button class="btn warn" data-act="supprimer">Supprimer cette opération</button>';
+  if((d.id||(d.cmE&&d.cm&&d.cm.payeur==='commun'))&&!fixe) h+='<button class="btn warn" data-act="supprimer">Supprimer cette opération</button>';
   if(!d.id&&S.comptes[d.compte]&&srcDe(S.comptes[d.compte])) h+='<p class="note" style="text-align:center">Elle sera reliée à sa ligne au prochain import du relevé (Yuh ou BAS).</p>';
   ouvrir(h); remplirVignettes();
 }
@@ -1157,15 +1346,40 @@ function vParts(){
 function lireChamps(){
   const d=draft; if(!d) return; const g=id=>document.getElementById(id);
   if(g('s-montant')) d.montant=normMontant(g('s-montant').value).replace(/[^0-9.,]/g,'');
+  if(d.cm&&g('cm-moi')){ const v=num(g('cm-moi').value); if(v!=null) d.cm.pct=Math.max(0,Math.min(100,r2(v))); }
   if(g('s-date')) d.date=g('s-date').value||today(); if(g('s-tiers')) d.tiers=g('s-tiers').value; if(g('s-note')) d.note=g('s-note').value; if(g('s-projet')) d.projet=g('s-projet').value||null;
   document.querySelectorAll('[data-part-m]').forEach(i=>{ d.parts[+i.dataset.partM].montant=i.value; });
   document.querySelectorAll('[data-part-c]').forEach(s=>{ d.parts[+s.dataset.partC].cat=s.value||null; });
 }
 function focusMontant(){ const i=document.getElementById('s-montant'); if(i&&!i.value){ try{ i.focus(); }catch(e){} } }
+/* ma vraie dépense marquée commune (ou plus) : registre + contrepartie */
+function lierCommun(t,d){
+  const old=t.commun?cmTrouver(t.commun):[null,null];
+  if(!d.cm||d.type!=='depense'||t.parts&&t.parts.length){ if(old[1]){ cmEcrire(old[0],'e:'+old[1].id,{deleted:true}); delete S.tx['cc-'+old[1].id]; } delete t.commun; delete t.cmMaj; return; }
+  const acc=S.comptes[d.cm.acc]||cptCommuns()[0]; if(!acc) return; const cid=acc.commun;
+  const e=Object.assign({},old[1]||{},{id:old[1]?old[1].id:'e'+uid(),date:t.date,montant:r2(Math.abs(t.montant)),payeur:UID,parts:partsPour(cid,d.cm.pct),cat:t.cat,tiers:t.tiers||'',note:t.note||'',maj:new Date().toISOString(),majPar:UID});
+  if(old[0]&&old[0]!==cid) cmEcrire(old[0],'e:'+e.id,{deleted:true});
+  cmEcrire(cid,'e:'+e.id,e); t.commun=e.id; t.cmMaj=e.maj; majContrepartie(t,e,acc);
+}
+/* dépense payée depuis le compte commun, ou modification d'une dépense commune de l'autre : seulement le registre */
+function enregistrerCommun(d,m,accC){
+  if(!d.cat){ sheetErr='Choisis une catégorie.'; vSaisie(); return; }
+  let cid, e;
+  if(d.cmE){ const r=cmTrouver(d.cmE); cid=r[0]; e=Object.assign({},r[1]); if(!e.id){ fermer(); return; } }
+  else { cid=accC.commun; e={id:'e'+uid(),payeur:'commun'}; }
+  const porte=e.payeur==='commun';
+  if(porte){ e.montant=r2(m); e.date=d.date; }
+  const pct=d.cm?d.cm.pct:50;
+  Object.assign(e,{parts:partsPour(cid,pct),cat:d.cat,tiers:(d.tiers||'').trim(),note:(d.note||'').trim(),maj:new Date().toISOString(),majPar:UID});
+  cmEcrire(cid,'e:'+e.id,e); appliquerCommun(); save(); fermer(); render();
+}
 function enregistrer(){
   lireChamps(); const d=draft, m=num(d.montant);
   if(!m||m<=0){ sheetErr='Tape un montant.'; vSaisie(); return; }
   if(!d.compte){ sheetErr='Choisis un compte.'; vSaisie(); return; }
+  const accC=S.comptes[d.compte]&&S.comptes[d.compte].commun?S.comptes[d.compte]:null;
+  if(d.id&&accC&&!d.cmE&&S.tx[d.id]&&S.tx[d.id].compte!==accC.id&&d.type==='depense'){ sheetErr='Cette dépense est déjà notée sur un de tes comptes : marque-la « commune » plutôt que de la déplacer sur le compte commun.'; vSaisie(); return; }
+  if(d.type==='depense'&&(d.cmE||accC&&!d.id)){ enregistrerCommun(d,m,accC); return; }  /* une ancienne ligne à toi sur ce compte (ex. TMNOÜS avant le 07.12) se modifie normalement */  /* payée depuis le compte commun, ou part d'une dépense de l'autre */
   if(!d.id&&!d.newId) d.newId=uid();  /* U1 (02.12) : l'id d'une nouvelle opération est fixé avant d'enregistrer, sinon le projet lié (et les justificatifs) se perdaient */
   const now=new Date().toISOString();
   if(d.type==='virement'){
@@ -1187,9 +1401,13 @@ function enregistrer(){
   }
   const tid=d.id||d.newId; if(tid&&S.tx[tid]){ if(d.type!=='virement'&&d.projet) S.tx[tid].projet=d.projet; else delete S.tx[tid].projet; }
   if(tid&&S.tx[tid]){ if(d.docs&&d.docs.length){ S.tx[tid].docs=d.docs.slice(); d.docs.forEach(x=>{ if(S.docs[x]) S.docs[x].tx=tid; }); } else delete S.tx[tid].docs; }
+  if(tid&&S.tx[tid]) lierCommun(S.tx[tid],d);
   S.regl.dernierCompte=d.compte; save(); fermer(); render();
 }
 function supprimerTx(t){
+  if(t.virtuel){ const [cid,e]=cmTrouver(t.commun); if(e&&e.payeur==='commun') cmEcrire(cid,'e:'+e.id,{deleted:true}); delete S.tx[t.id]; return; }
+  if(t.source==='commun'&&t.lien&&S.tx[t.lien]){ t=S.tx[t.lien]; }
+  if(t.commun){ const [cid,e]=cmTrouver(t.commun); if(e&&e.payeur===UID){ cmEcrire(cid,'e:'+e.id,{deleted:true}); delete S.tx['cc-'+e.id]; } }
   (t.docs||[]).slice().forEach(supprimerDoc);
   if(t.gdt&&t.source==='gdt'){ const g=S.regl.gdt=Object.assign({},S.regl.gdt||{}); g.ignore=Object.assign({},g.ignore||{},{[t.gdt]:true}); }
   const o=estVir(t)&&t.lien&&S.tx[t.lien];
@@ -1197,6 +1415,7 @@ function supprimerTx(t){
   delete S.tx[t.id];
 }
 function supprimer(){
+  if(!draft.id&&draft.cmE){ const [cid,e]=cmTrouver(draft.cmE); if(!e||e.payeur!=='commun') return; if(!confirm('Supprimer cette dépense du compte commun (pour vous deux) ?')) return; cmEcrire(cid,'e:'+e.id,{deleted:true}); appliquerCommun(); save(); fermer(); render(); return; }
   const t=S.tx[draft.id]; if(!t) return;
   if(!confirm('Supprimer cette opération'+(estVir(t)?' (et l’autre côté du virement)':'')+(t.docs&&t.docs.length?' et '+(t.docs.length>1?'ses '+t.docs.length+' justificatifs':'son justificatif'):'')+' ?')) return;
   supprimerTx(t); save(); fermer(); render();
@@ -1474,6 +1693,7 @@ function fusionnerSaisie(s,x){
   if(s.gdt) x.gdt=s.gdt;
   if(s.docs&&s.docs.length){ x.docs=[...new Set((x.docs||[]).concat(s.docs))]; s.docs.forEach(id=>{ if(S.docs[id]) S.docs[id].tx=x.id; }); delete s.docs; }
   if(s.mine&&!x.mine) x.mine=s.mine;
+  if(s.commun){ x.commun=s.commun; x.cmMaj=s.cmMaj; const cc=S.tx['cc-'+s.commun]; if(cc) cc.lien=x.id; }
   x.saisie=avant; x.rapproche=today();
   delete S.tx[s.id]; }
 function historique(){ const H={};
@@ -2315,6 +2535,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.erecur){ const c=(S.regl.recurrents||{})[b.dataset.erecur]; if(c){ er=Object.assign({},c,{sens:c.montant<0?'sortie':'entree',montant:String(Math.abs(c.montant))}); sheetErr=''; vRecurEdit(); } return; }
   if(er&&(b.dataset.rsens||b.dataset.rryt)){ lireRecur(); if(b.dataset.rsens) er.sens=b.dataset.rsens; if(b.dataset.rryt) er.rythme=b.dataset.rryt; vRecurEdit(); return; }
   if(b.dataset.ecpt){ ouvrirCompte(b.dataset.ecpt); return; }
+  if(b.dataset.cmpreset!=null&&draft){ lireChamps(); if(!draft.cm){ const acc=S.comptes[draft.compte]; draft.cm={acc:acc&&acc.commun?acc.id:(cptCommuns()[0]||{}).id,pct:50,payeur:acc&&acc.commun?'commun':UID}; } draft.cm.pct=+b.dataset.cmpreset; vSaisie(); return; }
   if(b.dataset.dette){ ouvrirDette(b.dataset.dette); return; }
   if(b.dataset.payer){ ouvrirDette(b.dataset.payer,true); return; }
   if(b.dataset.dsens&&dd){ lireDette(); dd.sens=b.dataset.dsens; vDette(); return; }
@@ -2380,6 +2601,11 @@ document.addEventListener('click',e=>{
   else if(a==='etiqmoins'){ lireChamps(); draft.toutesEtiq=false; vSaisie(); }
   else if(a==='voirProjet'){ lireChamps(); draft.voirProjet=true; vSaisie(); }
   else if(a==='voirNote'){ lireChamps(); draft.voirNote=true; vSaisie(); setTimeout(()=>{ const i=document.getElementById('s-note'); if(i) i.focus(); },30); }
+  else if(a==='cmon'){ lireChamps(); const L=cptCommuns(); if(L.length){ draft.cm={acc:L[0].id,pct:50,payeur:UID}; vSaisie(); } }
+  else if(a==='cmoff'){ lireChamps(); draft.cm=null; vSaisie(); }
+  else if(a==='cmcreer'){ const v=(document.getElementById('cm-acc')||{}).value; if(v&&confirm('Partager « '+(S.comptes[v]||{}).nom+' » ? L’autre personne le rejoindra avec un code.')) creerCommun(v); }
+  else if(a==='cmrejoindre'){ rejoindreCommun((document.getElementById('cm-code')||{}).value); }
+  else if(a==='cmnom'){ const v=((document.getElementById('cm-nom')||{}).value||'').trim(); S.regl.monNom=v||null; save(); publierPosition(); cmMsg='Nom enregistré.'; cmErr=false; render(); }
   else if(a==='partager'){ lireChamps(); const m=num(draft.montant)||0; draft.parts=[{montant:m?String(m):'',cat:draft.cat},{montant:'',cat:null}]; vSaisie(); }
   else if(a==='partajout'){ lireChamps(); const tot=num(draft.montant)||0, s=draft.parts.reduce((x,p)=>x+(num(p.montant)||0),0); draft.parts.push({montant:tot-s>0?String(r2(tot-s)):'',cat:null}); vSaisie(); }
   else if(a==='partstop'){ lireChamps(); draft.cat=draft.parts[0]&&draft.parts[0].cat; draft.maitre=draft.cat?maitreDe(draft.cat):null; draft.parts=null; vSaisie(); }
@@ -2433,6 +2659,12 @@ document.addEventListener('change',e=>{
   else if(t.dataset.partC!=null||t.dataset.partM!=null){ lireChamps(); vSaisie(); }
 });
 document.addEventListener('input',e=>{
+  if(draft&&draft.cm&&(e.target.id==='cm-moi'||e.target.id==='cm-lui')){ /* parts : toujours 100 % à deux */
+    const v=num(e.target.value); if(v!=null){ const x=Math.max(0,Math.min(100,r2(v))), moi=e.target.id==='cm-moi'?x:r2(100-x); draft.cm.pct=moi;
+      const o=document.getElementById(e.target.id==='cm-moi'?'cm-lui':'cm-moi'); if(o) o.value=String(e.target.id==='cm-moi'?r2(100-x):moi);
+      const m=num((document.getElementById('s-montant')||{}).value||draft.montant)||0, r=document.getElementById('cm-res'), acc=S.comptes[draft.cm.acc]||S.comptes[draft.compte];
+      if(r&&m){ const pm=r2(m*moi/100); r.innerHTML='Ta part : <b>'+fmt(pm)+'</b> · '+esc(nomAutre(acc&&acc.commun))+' : <b>'+fmt(r2(m-pm))+'</b>.'; }
+      document.querySelectorAll('[data-cmpreset]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.cmpreset===moi))); } return; }
   if(e.target.classList&&(e.target.classList.contains('num')||e.target.classList.contains('m-in'))&&!e.isComposing){ const n=normMontant(e.target.value); if(n!==e.target.value){ const p=e.target.selectionStart; e.target.value=n; try{ e.target.setSelectionRange(p,p); }catch(x){} } }
   if(e.target.id==='s-montant'&&draft){ const v=normMontant(e.target.value).replace(/[^0-9.,]/g,''); if(v!==e.target.value&&!e.isComposing) e.target.value=v; draft.montant=v; const c=!num(v)?'var(--muted)':draft.type==='depense'?'var(--neg)':draft.type==='revenu'?'var(--pos)':'var(--text)'; e.target.style.color=c; const sg=document.getElementById('s-sg'); if(sg) sg.style.color=c; return; }
   if(e.target.id==='g-q'){ ui.gQ=e.target.value; const m=gdtP&&gdtP.introuvables.find(x=>x.gk===ui.gChoix), L=document.getElementById('g-liste'); if(m&&L) L.innerHTML=gdtListe(m); return; }
@@ -2479,7 +2711,7 @@ async function enter(user){
   UID=user.id; EMAIL=user.email||''; document.getElementById('login').hidden=true;
   let c=null; try{ c=JSON.parse(localStorage.getItem(CK())||'null'); }catch(e){}
   if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; }
-  S=fromRows(prev); booted=true; render(); setSync();
+  cmCharger(); S=fromRows(prev); appliquerCommun(); booted=true; render(); setSync();
   try{ if(window.Projets&&sb){ PB=Projets.base(sb,UID); PB.tirer(); } }catch(e){ PB=null; }
   await pull(!c);  /* plus de catégories semées d'office (29.11) : un compte neuf passe par « Commencer » (catégories de base, sans Pro) */
   { const v=versLocus('banque'); if(v&&v.act==='saisie'){ const f=document.querySelector('.fab'); if(f) f.click(); } }
