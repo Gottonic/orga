@@ -428,7 +428,7 @@ function calMonter(k){ const el=document.getElementById('r-cal'); if(CALV){ CALV
   CALV=CAL.monter(el,{vue:vueCal(),semaine:N,placer:PLACER[k],regles:true,sansSemaine:k==='agenda',filtre:k==='agenda'?(x=>x.src==='x'||x.src==='e'):null,
     organiser:{etape:ORG_ETAPE[k],routine:true},
     choixVue:['simple',zoomCal()],surVue:v=>{ try{ localStorage.setItem('locus-cal-vuesem-'+UID,v); }catch(e){} },
-    defile:document.getElementById('corps'),ouvrir:x=>CAL.fiche(x,{semaine:N}),vide:q=>CAL.nouveau(q)}); }
+    defile:document.getElementById('corps'),ouvrir:x=>CAL.fiche(x,{semaine:N}),vide:q=>CAL.nouveau(k==='agenda'?Object.assign({evenement:true},q):q)}); }
 /* ce que le calendrier a changé (jour d'une tâche, heures de la semaine) revient dans B, sans le renvoyer */
 function miroirCal(){ if(!CAL) return; let ch=false; const T=CAL.taches();
   Object.keys(T).forEach(id=>{ const b=B['n:'+id], c=T[id]; if(!b||!c) return; if((b.jour||null)!==(c.jour||null)){ const n=Object.assign({},b); if(c.jour) n.jour=c.jour; else delete n.jour; B['n:'+id]=n; ch=true; } else if(!b.id) return; });

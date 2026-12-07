@@ -174,6 +174,8 @@
         P_.filter((p) => !p.later).forEach((p) => taches(p, false));
         (PB.domaines ? PB.domaines() : []).filter((d) => d && !d.closed).forEach((d) => taches(d, true));
       }
+      /* tâches de projets et de domaines avec un jour (07.12) : à cocher ce jour-là ; pas faites et passées = en retard */
+      tachesLignes((x) => !!x.jour).forEach((x) => { if (dans(x.jour)) out.push(Object.assign(x, { retard: !x.fait && x.jour < auj() })); });
       ks.forEach((N) => {
         const m = lundi(N), Hm = H(N).m || {}, Hf = H(N).f || {};
         seances(N).forEach((s) => {
@@ -298,6 +300,7 @@
         else if (x.src === 't') await poserT(x, c, q);
         else if (x.src === 'e') await poserE(x, c, q);
         else if (x.src === 'r') await poserR(x, c, q);
+        else if (x.src === 'q') { if (!(await modifierTache(x, { jour: c.jour }))) throw new Error('tâche introuvable'); }
         else return refus('Ce rendez-vous vient de Proton : il se change là-bas');
       } catch (e) { toast('Pas enregistré : ' + msg(e)); prevenir(); return false; }
       prevenir(); return true;
@@ -366,6 +369,7 @@
       try {
         if (x.src === 'p') { const p = PB.get(x.id); if (!p) return false; if (x.sem) p.weeks = (p.weeks || []).filter((w) => w !== x.sem); else await oterCreneau(p, x.jour, x.idx); p.touche = auj(); PB.ecrire(p); }
         else if (x.src === 'f') { const N = x.semaine; forgeLocale(N, x.id, null); await hEdit(N, (h) => setQ(h, 'f', x.id, null)); const lg = await modifLigne('carnet', 'logs/' + N, (log) => { log.sessions = log.sessions || {}; const cur = Object.assign({}, log.sessions[x.id] || {}); delete cur.day; log.sessions[x.id] = cur; }); S.L = S.L || {}; S.L[N] = lg.sessions || {}; garder(); }
+        else if (x.src === 'q') { if (!(await modifierTache(x, { jour: null }))) return false; }
         else if (x.src === 't') { const n = Object.assign({}, S.T[x.id] || {}); delete n.jour; S.T[x.id] = n; if (x.jour) await hEdit(wkDe(x.jour), (h) => setQ(h, 't', x.id, null)); S.T[x.id] = await modifLigne('biblio_rows', 'n:' + x.id, (y) => { delete y.jour; }); }
         else return refus(x.src === 'e' ? 'Pour supprimer un événement, ouvre-le' : 'Ce rendez-vous vient de Proton : il se change là-bas');
       } catch (e) { toast('Pas enregistré : ' + msg(e)); prevenir(); return false; }
@@ -428,6 +432,98 @@
       (data || []).forEach((r) => { S.EV[r.id] = norm(r); }); return (data || []).map(norm);
     }
     async function supprimerEv(id) { const r = S.EV[id]; if (!r) return false; try { await ecrireEv(Object.assign({}, r, { deleted: true })); } catch (e) { toast('Pas supprimé : ' + msg(e)); return false; } prevenir(); return true; }
+    /* ---------- le modèle commun d'une tâche (retours de Chloé du 07.12, décision LOCUS) ----------
+       Toute nouvelle tâche vit dans les `tasks` d'un projet (p:) ou d'un domaine (d:) de `rows` :
+         { id, t, d (faite), jour ('AAAA-MM-JJ' : le jour où on la fait), due ('AAAA-MM-JJ' : l'échéance), admin: true, fLe (cochée le) }
+       jour et due sont indépendants. Les tâches libres de la Bibliothèque (racine « taches ») restent (2 minutes de la routine).
+       ou = 'p:<id>' | 'd:<id>'. Une ancienne tâche sans id se retrouve par sa place (i) et son texte. */
+    const domaineDe = (id) => { if (!PB || !id) return null; if (PB.domaine) return PB.domaine(id); const d = (PB.domaines ? PB.domaines() : []).find((x) => x && x.id === id); return d ? copie(d) : null; };
+    const ligneDe = (ou) => { const s = String(ou || ''); return s.startsWith('d:') ? domaineDe(s.slice(2)) : s.startsWith('p:') && PB ? PB.get(s.slice(2)) : null; };
+    /* écrire un projet ou un domaine : par PB (la synchro de l'app suit), sinon directement dans rows (l'Établi ne tient
+       que ses projets dans son adaptateur) puis on relit */
+    async function ecrireLigne(ou, ligne) {
+      if (String(ou).startsWith('p:') || (PB && PB.domaine)) { PB.ecrire(ligne); return; }
+      await modifLigne('rows', ou, (y) => { Object.keys(y).forEach((k) => delete y[k]); Object.assign(y, ligne); });
+      if (PB && PB.tirer) await PB.tirer();
+    }
+    /* « Pro › Comédie » : le domaine, puis le projet */
+    function deLigne(ou) {
+      const l = ligneDe(ou); if (!l) return '';
+      const nom = (x) => ((x.emoji || '') + ' ' + (x.name || '')).trim();
+      if (String(ou).startsWith('d:')) return nom(l);
+      const d = l.parent ? domaineDe(l.parent) : null; return d ? nom(d) + ' › ' + nom(l) : nom(l);
+    }
+    const idTache = () => 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    function indexTache(L, ref) {
+      if (ref.ti) { const k = L.findIndex((x) => x && x.id === ref.ti); if (k >= 0) return k; }
+      if (ref.i != null && L[ref.i] && L[ref.i].t === ref.t) return ref.i;
+      return L.findIndex((x) => x && x.t === ref.t);
+    }
+    async function creerTache(q) {
+      const ou = q && q.ou, l = ligneDe(ou), t = String((q && q.t) || '').trim();
+      if (!l) { toast('Choisis où vit la tâche (Pro, Perso ou un projet)'); return null; }
+      if (!t) { toast('Écris la tâche'); return null; }
+      const x = { id: idTache(), t, d: false };
+      if (q.jour) x.jour = q.jour; if (q.due) x.due = q.due; if (q.admin) x.admin = true;
+      const L = (l.tasks || []).map((y) => Object.assign({}, y)); L.push(x);
+      l.tasks = window.Projets.trierTaches(L); if (String(ou).startsWith('p:')) l.touche = auj();
+      try { await ecrireLigne(ou, l); } catch (e) { toast('Tâche pas enregistrée : ' + msg(e)); return null; }
+      prevenir(); return Object.assign({ src: 'q', ou, ti: x.id, de: deLigne(ou) }, x);
+    }
+    /* modifier une tâche de projet ou de domaine (jour, due, admin, t…) : champs à null = retirés */
+    async function modifierTache(ref, champs) {
+      const l = ligneDe(ref.ou); if (!l) return false; const L = (l.tasks || []).map((y) => Object.assign({}, y)), k = indexTache(L, ref); if (k < 0) return false;
+      Object.keys(champs).forEach((c) => { if (champs[c] == null || champs[c] === false) delete L[k][c]; else L[k][c] = champs[c]; });
+      if (!L[k].id) L[k].id = idTache();
+      l.tasks = L; try { await ecrireLigne(ref.ou, l); } catch (e) { toast('Pas enregistré : ' + msg(e)); return false; }
+      prevenir(); return true;
+    }
+    /* toutes les tâches (pas les étapes) des projets en cours et des domaines, avec où elles vivent */
+    function tachesLignes(filtre) {
+      if (!PB || !window.Projets) return [];
+      const out = [], P = window.Projets;
+      const voir = (l, ou) => { const L = l.tasks || []; L.forEach((x, i) => { if (!x || P.estSection(x) || P.estEtape(L, i)) return; if (filtre && !filtre(x)) return;
+        out.push(el({ src: 'q', id: l.id, ou, ti: x.id || null, i, t: x.t || '', titre: x.t || '', jour: x.jour || null, due: x.due ? String(x.due).slice(0, 10) : null, admin: !!x.admin, fait: !!x.d, fLe: x.fLe || null,
+          coul: l.color || null, min: DUREE.t, de: deLigne(ou) })); }); };
+      PB.liste().filter((p) => !p.closed).forEach((p) => voir(p, 'p:' + p.id));
+      (PB.domaines ? PB.domaines() : []).filter((d) => d && !d.closed).forEach((d) => voir(d, 'd:' + d.id));
+      return out;
+    }
+    /* ce qu'il y a à faire un jour : { retard, jour, echeances } (carte Aujourd'hui, Admin…). Chaque élément porte de quoi
+       le cocher (C.cocherEl) et `de` (où il vit). echeances : pas faites, échéance passée ou dans les 7 jours. */
+    async function duJour(date, opts) {
+      date = date || auj(); const N = wkDe(date);
+      if (!(opts && opts.sansCharger) && (!S.L || !S.L[N] || !S.H[N])) { try { await charger(lundi(N), plusJ(lundi(N), 6)); } catch (e) {} }
+      const Q = tachesLignes(), fin7 = plusJ(date, 7);
+      const libres = Object.values(S.T).filter((n) => n.jour && !n.m2 && !(n.remis && n.remis < N)).map((n) => el({ src: 't', id: n.id, jour: n.jour, titre: n.t || '', t: n.t || '', fait: !!n.x, imp: !!n.imp, de: 'Tâches', min: DUREE.t }));
+      const forgeJ = seances(N).filter((s) => typeof s.day === 'number' && plusJ(lundi(N), s.day) === date).map((s) => el({ src: 'f', id: s.id, semaine: N, jour: date, titre: s.t || 'Séance', fait: !!s.done, de: 'La Forge', coul: COUL_FORGE, min: s.min || 60 }));
+      return {
+        retard: Q.filter((x) => x.jour && x.jour < date && !x.fait).concat(libres.filter((x) => x.jour < date && !x.fait)).sort((a, b) => (a.jour < b.jour ? -1 : 1)),
+        jour: Q.filter((x) => x.jour === date).concat(libres.filter((x) => x.jour === date), forgeJ),
+        echeances: Q.filter((x) => x.due && !x.fait && x.due <= fin7).map((x) => Object.assign(x, { jx: window.Projets.jx(x.due, date) })).sort((a, b) => (a.due < b.due ? -1 : 1)),
+      };
+    }
+    /* cocher n'importe quel élément : tâche de projet ou de domaine (q), tâche libre (t), séance de la Forge (f).
+       Cocher à un endroit coche partout : tout le monde lit ces mêmes lignes. */
+    async function cocherEl(x, v) {
+      v = !!v;
+      try {
+        if (x.src === 'q') {
+          const l = ligneDe(x.ou); if (!l) throw new Error('introuvable');
+          const L = (l.tasks || []).map((y) => Object.assign({}, y)), k = indexTache(L, x); if (k < 0) throw new Error('tâche introuvable');
+          window.Projets.cocher(L, k, v); const j = window.Projets.finBranche(L, k);
+          for (let i = k; i < j; i++) { if (v) L[i].fLe = auj(); else delete L[i].fLe; }
+          l.tasks = window.Projets.trierTaches(L); if (String(x.ou).startsWith('p:')) l.touche = auj();
+          await ecrireLigne(x.ou, l);
+        } else if (x.src === 't') { await cocherTache(x.id, v); }
+        else if (x.src === 'f') {
+          const N = x.semaine || wkDe(x.jour || auj());
+          const lg = await modifLigne('carnet', 'logs/' + N, (log) => { log.sessions = log.sessions || {}; const cur = Object.assign({}, log.sessions[x.id] || {}); if (v) cur.done = cur.done || true; else delete cur.done; log.sessions[x.id] = cur; });
+          S.L = S.L || {}; S.L[N] = lg.sessions || {}; garder();
+        } else throw new Error('ne se coche pas');
+      } catch (e) { toast('Pas enregistré : ' + msg(e)); prevenir(); return false; }
+      x.fait = v; prevenir(); return true;
+    }
     /* une tâche nouvelle (racine « taches » de la Bibliothèque), placée sur un jour */
     async function nouvelleTache(t, jour, q) {
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7), n = { id, p: 'taches', o: Date.now() / 1e6, t, cree: auj(), jour };
@@ -454,7 +550,7 @@
     return {
       charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, evDuProjet, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, nouvelleTache, cocherTache, vider,
       surChangement: (f) => ecoute.push(f), prevenir, ev: (id) => S.EV[id] || null, tache: (id) => S.T[id] || null, coulCal,
-      h: (N) => S.H[N] || {}, taches: () => S.T, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
+      h: (N) => S.H[N] || {}, taches: () => S.T, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
       etat: () => ({ erreur, evAbsent, proton: S.PX, protonEnCours: pxEn, attente: attente().length, forge: !!forge() }),
     };
   }
@@ -475,6 +571,7 @@
       $f.addEventListener('click', clic); $f.addEventListener('change', change);
       $f.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'e-titre') { e.preventDefault(); evOk(); }
+        if (e.key === 'Enter' && e.target.id === 'tq-t') { e.preventDefault(); tqOk(); }
         if (e.key === 'Enter' && e.target.id === 'e-rap-n') { e.preventDefault(); rapPlus(); }
         if (e.key === 'Enter' && e.target.id === 'e-etiq-n') { e.preventDefault(); const t = e.target.value.trim().toLowerCase(); if (!t) return; ETIQ.add(t); e.target.value = '';
           if (!$f.querySelector(`[data-etiq="${CSS.escape(t)}"]`)) $('e-etiq').insertAdjacentHTML('beforeend', `<button type="button" data-etiq="${esc(t)}" aria-pressed="true">${esc(t)}</button>`); else $f.querySelector(`[data-etiq="${CSS.escape(t)}"]`).setAttribute('aria-pressed', 'true'); }
@@ -512,6 +609,7 @@
         ouvrirF(tete(esc(x.titre), esc(cal ? cal.nom : 'Proton')) + `<div class="info"><b>${esc(quandL(x))}</b>${e.lieu ? `<span class="note">${esc(e.lieu)}</span>` : ''}</div>${e.note ? `<p class="note" style="white-space:pre-wrap">${esc(e.note)}</p>` : ''}<p class="note">Ce rendez-vous vient de Proton : il se change là-bas, puis « Actualiser ».</p><div class="pied"><a class="btn pri" href="https://calendar.proton.me/" target="_blank" rel="noopener">Ouvrir Proton Calendar</a></div>`);
         return;
       }
+      if (x.src === 'q') { ficheTache(x); return; }
       if (x.src === 'd') {
         ouvrirF(tete(esc(x.titre), x.ech === 'projet' ? 'Échéance du projet' : 'Échéance · ' + esc(x.de || '')) + `<div class="info"><b>${esc(dateL(x.jour))}</b></div><p class="note">Une échéance se change dans l’Établi (la date de la tâche ou du projet).</p><div class="pied">${o.ouvrirProjet && !x.dom ? '<button class="btn pri" type="button" data-r="projet">Ouvrir le projet</button>' : lien(base + 'etabli/#' + (x.dom ? 'd' : 'p') + ':' + encodeURIComponent(x.id), 'Ouvrir dans l’Établi', 'pri')}</div>`);
         return;
@@ -526,8 +624,70 @@
       h += `<div class="pied">${x.tray ? '' : `<button class="btn dang gauche" type="button" data-r="oter">${x.sem ? 'Enlever de la semaine' : 'Enlever de ce jour'}</button>`}${l}${x.sem ? '' : `<button class="btn pri" type="button" data-r="qOk">${x.tray ? 'Placer' : 'Enregistrer'}</button>`}</div>`;
       ouvrirF(h);
     }
-    /* un événement : nouveau (ctx = {jour, moment | debut}) ou à modifier (r) */
+    /* ---------- « + » (07.12, retours de Chloé) : d'abord le choix Tâche / Événement ----------
+       ctx.projet, ctx.preset ou ctx.evenement → directement l'éditeur d'événement (fiche projet, bulles des règles…) ;
+       ctx.tache → directement le formulaire de tâche ; ctx.ou = 'p:<id>' | 'd:<id>' le présélectionne. */
+    let NCTX = null, TQ = null;
     function nouveau(ctx, r) {
+      ctx = ctx || {};
+      if (r || ctx.preset || ctx.projet || ctx.evenement || ctx.debut) { nouvelEvenement(ctx, r); return; }
+      if (ctx.tache) { nouvelleTacheF(ctx); return; }
+      NCTX = ctx; X = null;
+      ouvrirF(tete('Ajouter', ctx.jour ? esc(dateL(ctx.jour)) : 'dans le calendrier')
+        + `<div class="grand-choix">
+            <button type="button" data-r="choixTache"><b>☐ Tâche</b><span>Se fait et se coche. Un jour, pas forcément d’heure.</span><small>Elle vit dans Pro, Perso ou un projet.</small></button>
+            <button type="button" data-r="choixEv"><b>◷ Événement</b><span>Un moment à une heure. Ne se coche pas.</span><small>Rendez-vous, activité, job, congé, admin, modèle (UMA)…</small></button>
+          </div><div class="pied"><button class="btn" type="button" data-r="fermer">Annuler</button></div>`);
+    }
+    /* où peut vivre une tâche : Pro et Perso (ou les domaines épinglés) en puces, tout le reste dans la liste */
+    function lieux() {
+      const pb = PB0(), nom = (x) => ((x.emoji || '') + ' ' + (x.name || '')).trim();
+      const D = (pb && pb.domaines ? pb.domaines() : []).filter((d) => d && !d.closed).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
+      const P = C.projets().filter((p) => !p.closed).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
+      let puces = D.filter((d) => /^(pro|perso)$/i.test(String(d.name || '').trim()));
+      if (!puces.length) puces = D.filter((d) => d.epingle);
+      return { puces: puces.map((d) => ['d:' + d.id, nom(d)]), domaines: D.map((d) => ['d:' + d.id, nom(d)]), projets: P.map((p) => ['p:' + p.id, nom(p)]) };
+    }
+    function nouvelleTacheF(ctx) {
+      ctx = ctx || {}; X = null; const Lx = lieux(), ou = ctx.ou || (ctx.projetTache ? 'p:' + ctx.projetTache : '');
+      TQ = { ou };
+      ouvrirF(tete('Nouvelle tâche', 'se fait et se coche')
+        + `<div class="champ"><span class="lbl">Tâche</span><input class="in" id="tq-t" value="${esc(ctx.t || '')}" placeholder="Appeler la caisse, envoyer le devis…" autocomplete="off" enterkeyhint="done"></div>`
+        + `<div class="champ"><span class="lbl">Elle vit dans</span><div class="choix" id="tq-puces">${Lx.puces.map(([k, l]) => `<button type="button" data-ou="${esc(k)}" aria-pressed="${ou === k}">${esc(l)}</button>`).join('')}</div>
+            <select class="in" id="tq-ou" aria-label="ou un projet"><option value="">${Lx.puces.length ? '… ou un projet, un autre domaine' : '— choisir un projet ou un domaine'}</option>
+            ${Lx.projets.length ? `<optgroup label="Projets">${Lx.projets.map(([k, l]) => `<option value="${esc(k)}"${ou === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>` : ''}
+            ${Lx.domaines.length ? `<optgroup label="Domaines">${Lx.domaines.map(([k, l]) => `<option value="${esc(k)}"${ou === k && !Lx.puces.some((p) => p[0] === k) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>` : ''}</select></div>`
+        + `<div class="champ"><span class="lbl">Jour où la faire</span><div class="rang"><input class="in" type="date" id="tq-jour" value="${esc(ctx.jour || '')}" style="flex:0 1 170px">${jourBtns('tq-jour')}</div><span class="note">Pas obligatoire : sans jour, elle reste dans sa liste.</span></div>`
+        + `<div class="champ"><span class="lbl">Échéance</span><div class="rang"><input class="in" type="date" id="tq-due" value="${esc(ctx.due || '')}" style="flex:0 1 170px"><span class="note">à rendre au plus tard (facultatif)</span></div></div>`
+        + `<label class="coche"><input type="checkbox" id="tq-admin" ${ctx.admin ? 'checked' : ''}> Admin : à faire pendant une séance d’admin</label>`
+        + `<div class="pied"><button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="tqOk">Ajouter la tâche</button></div>`);
+      setTimeout(() => { const t = $('tq-t'); if (t) t.focus(); }, 60);
+    }
+    const jourBtns = (id) => `<button type="button" class="xb" data-jr="${id}" data-v="0">Aujourd’hui</button><button type="button" class="xb" data-jr="${id}" data-v="1">Demain</button>`;
+    async function tqOk() {
+      const ou = (TQ && TQ.ou) || $('tq-ou').value, t = $('tq-t').value.trim();
+      if (!t) { toast('Écris la tâche'); $('tq-t').focus(); return; }
+      if (!ou) { toast('Choisis où elle vit : Pro, Perso ou un projet'); return; }
+      const q = { t, ou, jour: $('tq-jour').value || null, due: $('tq-due').value || null, admin: $('tq-admin').checked };
+      fermer(); const x = await C.creerTache(q); if (x) toast('Tâche ajoutée · ' + x.de + (q.jour ? ' · ' + dateL(q.jour) : ''));
+    }
+    /* la fiche d'une tâche de projet ou de domaine : où elle vit, la cocher, changer son jour */
+    function ficheTache(x) {
+      X = x;
+      ouvrirF(tete(esc(x.titre), x.retard ? 'Tâche · en retard' : 'Tâche')
+        + `<div class="info"><span class="note">Vit dans : <b>${esc(x.de || '')}</b></span></div>`
+        + `<label class="coche"><input type="checkbox" id="q-fait" ${x.fait ? 'checked' : ''}> Faite</label>`
+        + `<div class="champ"><span class="lbl">Jour où la faire</span><div class="rang"><input class="in" type="date" id="q-jour" value="${esc(x.jour || '')}" style="flex:0 1 170px">${jourBtns('q-jour')}<button type="button" class="xb" data-jr="q-jour" data-v="">Sans jour</button></div>${x.retard ? '<span class="note">Prévue un jour passé et pas faite : elle reste visible jusqu’à ce que tu la coches ou la déplaces.</span>' : ''}</div>`
+        + `<div class="champ"><span class="lbl">Échéance</span><input class="in" type="date" id="q-due" value="${esc(x.due || '')}" style="flex:0 1 170px"></div>`
+        + `<label class="coche"><input type="checkbox" id="q-admin" ${x.admin ? 'checked' : ''}> Admin</label>`
+        + `<div class="pied">${o.ouvrirProjet && String(x.ou).startsWith('p:') ? '<button class="btn" type="button" data-r="qProjet">Ouvrir le projet</button>' : lien(base + 'etabli/#' + String(x.ou).replace(':', ':'), String(x.ou).startsWith('d:') ? 'Ouvrir le domaine' : 'Ouvrir le projet')}<button class="btn pri" type="button" data-r="qtOk">Enregistrer</button></div>`);
+    }
+    async function qtOk() {
+      const x = X, jour = $('q-jour').value || null, due = $('q-due').value || null, admin = $('q-admin').checked;
+      fermer(); if (await C.modifierTache(x, { jour, due, admin })) toast(jour ? 'Le ' + dateL(jour) : 'Sans jour');
+    }
+    /* un événement : nouveau (ctx = {jour, moment | debut}) ou à modifier (r) */
+    function nouvelEvenement(ctx, r) {
       ctx = ctx || {}; X = null;
       const jour = ctx.jour || auj();
       R = r ? Object.assign({}, r) : Object.assign({ type: 'rdv', titre: '', jour, moment: ctx.moment || null, debut: ctx.debut || null, duree_min: 60, options: {} }, ctx.preset || {}, ctx.projet ? { lien: { projet: ctx.projet } } : {});
@@ -544,7 +704,7 @@
         + (!r && !modeles.length ? '<div class="pied" style="justify-content:flex-start;margin:0"><button type="button" class="xb" data-r="modeles">Modèles (UMA…)</button></div>' : '')
         + (chaine.length ? `<p class="note" id="e-chaine">Avec : ${chaine.map((y) => esc(y.titre) + ' ' + (y.jour !== r.jour ? '(veille) ' : '') + hCourt(y.debut)).join(' · ')}. Déplacer ou supprimer l’ensemble se fait ici.</p>` : '')
         + (r && r.type === 'admin' ? `<div class="pied" style="justify-content:flex-start;margin:0">${lien(base + 'admin/?jour=' + encodeURIComponent(r.jour), 'Ouvrir l’Admin', 'pri')}</div>` : '')
-        + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (r || pLie ? !['projet', 'tache'].includes(k) || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
+        + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (k === 'tache' ? R.type === 'tache' : r || pLie ? k !== 'projet' || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
         + (absent ? '<p class="note" id="e-absent">Pour les activités, jobs et rendez-vous : lance d’abord supabase/calendrier.sql dans Supabase. Projet et tâche marchent déjà.</p>' : '')
         + `<div class="champ" id="e-projet-c" hidden><span class="lbl">Projet</span><select class="in" id="e-projet"><option value="">— un bloc libre (titre ci-dessous)</option>${projets.map((p) => `<option value="${esc(p.id)}">${esc(((p.emoji || '') + ' ' + p.name).trim())}</option>`).join('')}</select><span class="note">Un projet de l’Établi se place comme dans la routine (son jour, sa demi-journée ou son heure).</span></div>`
         + `<div class="champ" id="e-titre-c"><span class="lbl">Titre</span><input class="in" id="e-titre" value="${esc(R.titre || '')}" placeholder="Dentiste, cours de parkour…" autocomplete="off" enterkeyhint="done"></div>`
@@ -625,10 +785,17 @@
         majForm(); return; }
       if (b.dataset.rap != null) { RAP.splice(+b.dataset.rap, 1); vRap(); return; }
       if (b.dataset.etiq != null) { const t = b.dataset.etiq; if (ETIQ.has(t)) ETIQ.delete(t); else ETIQ.add(t); b.setAttribute('aria-pressed', String(ETIQ.has(t))); return; }
+      if (b.dataset.ou) { TQ.ou = b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.ou; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.ou === TQ.ou))); if (TQ.ou) $('tq-ou').value = ''; return; }
+      if (b.dataset.jr) { const i = $(b.dataset.jr); if (i) i.value = b.dataset.v === '' ? '' : plusJ(auj(), +b.dataset.v); return; }
       if (b.dataset.q) { b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('q-h').hidden = b.dataset.q !== 'heure'; return; }
       const r = b.dataset.r; if (!r) return;
       if (r === 'fermer') { fermer(); return; }
       if (r === 'evOk') { evOk(); return; }
+      if (r === 'choixTache') { nouvelleTacheF(NCTX || {}); return; }
+      if (r === 'choixEv') { nouvelEvenement(Object.assign({}, NCTX || {}, { evenement: true }), null); return; }
+      if (r === 'tqOk') { tqOk(); return; }
+      if (r === 'qtOk') { qtOk(); return; }
+      if (r === 'qProjet') { const x = X; fermer(); if (x && o.ouvrirProjet) o.ouvrirProjet(String(x.ou).slice(2)); return; }
       if (r === 'rapPlus') { rapPlus(); return; }
       if (r === 'notifOn') { try { await window.LocusNotif.activer(o.sb, o.uid); toast('Notifications activées sur cet appareil'); window.LocusNotif.essai().catch(() => {}); } catch (e) { toast(msg(e)); } notifEtat(); return; }
       if (r === 'modeles') { ficheModeles(MOD && MOD.id); return; }
@@ -646,6 +813,8 @@
     function change(e) {
       const el = e.target;
       if (el.id === 't-fait' && X) { C.cocherTache(X.id, el.checked); return; }
+      if (el.id === 'q-fait' && X) { C.cocherEl(X, el.checked); return; }
+      if (el.id === 'tq-ou') { TQ.ou = el.value; $f.querySelectorAll('#tq-puces button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.ou === TQ.ou))); return; }
       if (el.id === 'e-plus') { $('e-jusqu-c').hidden = !el.checked; if (el.checked && $('e-jusqu').value < $('e-jour').value) $('e-jusqu').value = $('e-jour').value; return; }
       if (el.id === 'e-projet') majForm();
       if (el.id === 'e-lien') vLienT();
@@ -741,7 +910,10 @@
 .cal-el .h{font:600 10.5px/1.3 var(--f-mono);flex:none}
 .cal-el .m{font-size:10.5px;color:var(--ink-3);flex:none}
 .cal-el.x{background:var(--surface-2)}
-.cal-el.d{background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--c)}
+.cal-el.d{background:transparent;box-shadow:none;color:var(--ink);font-weight:600;padding-left:2px}
+.cal-el.d .t{color:color-mix(in srgb,var(--c) 55%,var(--ink))}
+.cal-el.q{background:var(--surface);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--c) 70%,var(--line))}
+.cal-el.retard{box-shadow:inset 0 0 0 1.5px var(--bad);background:var(--bad-soft)}
 .cal-el.pale{opacity:.5}
 .cal-el.fait .t{text-decoration:line-through;opacity:.6}
 .cal-el.imp{--c:var(--bad);font-weight:700}
@@ -767,10 +939,16 @@
 .cal-s-jour .cal-el .t{white-space:normal;overflow-wrap:anywhere}
 .cal-s-hs{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
 .cal.glisse .cal-s-l{outline:1.5px dashed color-mix(in srgb,var(--on-page) 45%,transparent);outline-offset:-2px}
-.cal-s-c{position:relative;background:var(--surface);border-radius:10px;padding:4px;min-height:86px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-s-c{position:relative;background:var(--surface);border-radius:10px;padding:4px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal-s-c .tete{display:flex;flex-wrap:wrap;gap:3px;min-height:4px;padding-right:44px}
+.cal-s-c .tete:empty{display:none}
+.cal-s-c .ech{position:relative;display:flex;gap:4px}
+.cal-s-c .regle{position:relative;width:20px;flex:none;border-right:1px solid var(--line)}
+.cal-s-c .regle span{position:absolute;right:3px;transform:translateY(-1px);font:10px/1 var(--f-mono);color:var(--ink-3)}
+.cal-s-c .piste{position:relative;flex:1;min-width:0;background-image:linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:100% 27px}
+.cal-s-c .piste .cal-el{position:absolute;align-items:flex-start;flex-direction:column;gap:0;padding:2px 6px;font-size:12px;overflow:hidden}
+.cal-s-c .piste .cal-el.court{flex-direction:row;align-items:center;gap:5px;padding-top:0;padding-bottom:0}
 .cal-s-c::after{content:attr(data-lab);position:absolute;right:7px;top:4px;font:600 9.5px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);opacity:.7;pointer-events:none}
-.cal-s-c .r{flex:1 0 auto;min-height:24px;display:flex;flex-wrap:wrap;gap:3px;align-items:flex-start;align-content:flex-start;min-width:0}
-.cal-s-c .r .cal-el{max-width:calc(100% - 4px)}
 .cal-s-j.we .cal-s-c{background:color-mix(in srgb,var(--surface) 70%,var(--page))}
 /* vue en heures */
 .cal-h{background:var(--surface);color:var(--ink);border-radius:16px;padding:8px 10px}
@@ -886,6 +1064,12 @@
 
 .cal-sheet .regle{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .cal-sheet .regle .rang .in{flex:1 1 90px}
+.cal-sheet .grand-choix{display:grid;gap:10px}
+.cal-sheet .grand-choix button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border:0;border-radius:16px;padding:14px 16px;background:var(--surface-2);color:var(--ink);cursor:pointer;box-shadow:inset 0 0 0 1.5px var(--line)}
+.cal-sheet .grand-choix button:hover{box-shadow:inset 0 0 0 2px var(--accent)}
+.cal-sheet .grand-choix b{font:700 18px/1.2 var(--f-display)}
+.cal-sheet .grand-choix span{font-size:14.5px}
+.cal-sheet .grand-choix small{font-size:12.5px;color:var(--ink-3)}
 .cal-sheet .taches-p{display:flex;flex-direction:column;gap:4px;margin:4px 0;max-height:220px;overflow:auto}
 .cal-sheet a.xb{text-decoration:none;align-self:flex-start}
 .cal-seg{display:inline-flex;background:var(--creux);border-radius:99px;padding:3px;gap:2px;align-self:flex-start}
@@ -899,12 +1083,13 @@
   /* un élément affiché ; zone = 's' (vue simple), 'h' (vue en heures, positionné), 'm' (mois), 'c' (puce) */
   function puce(V, x, zone, style) {
     V.map.set(x.k, x);
-    const cl = ['cal-el', x.src === 'x' ? 'x' : x.src === 'd' ? 'd' : '', x.lie ? 'lie' : '', x.fait ? 'fait' : '', x.imp ? 'imp' : '', x.pale ? 'pale' : '', (zone === 'h' || zone === 'v') && x.flou ? 'flou' : '', style && style.etroit ? 'etroit' : '', style && style.court ? 'court' : ''].filter(Boolean).join(' ');
+    const cl = ['cal-el', x.src === 'x' ? 'x' : x.src === 'd' ? 'd' : x.src === 'q' ? 'q' : '', x.retard ? 'retard' : '', x.lie ? 'lie' : '', x.fait ? 'fait' : '', x.imp ? 'imp' : '', x.pale ? 'pale' : '', (zone === 'h' || zone === 'v') && x.flou ? 'flou' : '', style && style.etroit ? 'etroit' : '', style && style.court ? 'court' : ''].filter(Boolean).join(' ');
     const h = x.debut && zone !== 'h' ? `<span class="h">${hCourt(x.debut)}${zone === 'v' && x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : ''}</span>` : '';
     const mo = !x.debut && x.moment && zone === 'm' ? `<span class="m">${x.moment === 'matin' ? 'mat.' : 'ap.-m.'}</span>` : '';
-    const pre = x.src === 't' ? (x.fait ? '☑ ' : x.imp ? '★ ' : '☐ ') : x.src === 'd' ? '⏰ ' : '';
+    /* tâche = case à cocher ; échéance = drapeau (07.12 : un repère, pas une bulle) */
+    const pre = x.src === 't' || x.src === 'q' ? (x.fait ? '☑ ' : x.imp ? '★ ' : '☐ ') : x.src === 'd' ? '⚑ ' : '';
     const dec = (x.src === 'e' && x.options && x.options.declare ? ' · déclaré' : '') + (x.src === 'e' && x.row && Array.isArray(x.row.rappels) && x.row.rappels.length ? ' 🔔' : '');
-    const tip = [x.titre, x.debut ? hCourt(x.debut) + (x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : '') : x.moment ? MOMENT_L[x.moment] : '', x.lieu || ''].filter(Boolean).join(' · ');
+    const tip = [x.titre, x.src === 'd' ? 'échéance' : '', x.retard ? 'en retard (prévue le ' + x.jour + ')' : '', x.de || '', x.debut ? hCourt(x.debut) + (x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : '') : x.moment ? MOMENT_L[x.moment] : '', x.lieu || ''].filter(Boolean).join(' · ');
     const pos = style && style.pos ? ` style="--c:${esc(x.coul || 'var(--ink-3)')};${style.pos}"` : ` style="--c:${esc(x.coul || 'var(--ink-3)')}"`;
     const bords = style && style.bords ? '<i class="poignee g" data-cal-bord="g"></i><i class="poignee d" data-cal-bord="d"></i>' : '';
     return `<button type="button" class="${cl}" data-cal-k="${x.k}"${x.mobile ? ' data-cal-drag' : ''}${style && style.ab ? ` data-a="${style.ab[0]}" data-b="${style.ab[1]}"` : ''} title="${esc(tip)}"${pos}>${bords}${h}${mo}<span class="t">${esc(pre + x.titre + dec)}</span></button>`;
@@ -999,9 +1184,24 @@
     }
     /* la rangée d'un élément dans sa demi-journée : 0 en haut, 2 en bas (12 h en bas du matin, le soir en bas de l'après-midi) */
     const rangee = (x) => { if (!x.debut) return 0; const m = enMin(x.debut); return m < DEMI ? (m < 540 ? 0 : m < 660 ? 1 : 2) : (m < 930 ? 0 : m < 1110 ? 1 : 2); };
+    /* vue simple (07.12, retours de Chloé) : une échelle de temps à gauche de chaque demi-journée ; un élément à une heure
+       est placé à son heure, sa hauteur suit sa durée (4 h remplit presque l'après-midi). Ce qui n'a qu'un moment
+       (matin / après-midi, sans heure) reste en tête de la demi-journée. Matin 7:00–12:30, après-midi 12:30–18:00,
+       allongé jusqu'à 22:00 au plus quand un élément finit plus tard. */
+    const PXM = 0.45, ECH = { matin: [420, 750], aprem: [750, 1080] };
     function demi(d, mo, L) {
-      const R = [[], [], []]; L.forEach((x) => R[rangee(x)].push(x));
-      return `<div class="cal-s-c" data-cal-depot data-jour="${d}" data-moment="${mo}" data-lab="${mo === 'matin' ? 'matin' : 'ap.-midi'}">${R.map((r) => `<div class="r">${r.map((x) => puce(V, x, 's')).join('')}</div>`).join('')}</div>`;
+      const tete = L.filter((x) => !x.debut), heur = L.filter((x) => x.debut);
+      let [a, b] = ECH[mo];
+      heur.forEach((x) => { const s0 = enMin(x.debut), f0 = s0 + Math.max(x.min || 60, 15); if (mo === 'matin') a = Math.min(a, Math.max(0, Math.floor(s0 / 60) * 60)); else b = Math.max(b, Math.min(1320, Math.ceil(f0 / 60) * 60)); });
+      const blocs = heur.map((x) => { const s0 = Math.max(a, enMin(x.debut)), f0 = Math.min(b, enMin(x.debut) + Math.max(x.min || 60, 15)); return { x, s0, f0: Math.max(f0, s0 + 15) }; }).sort((p, q) => p.s0 - q.s0 || q.f0 - p.f0);
+      const fins = []; blocs.forEach((k) => { let l = fins.findIndex((f) => f <= k.s0); if (l < 0) { l = fins.length; fins.push(0); } fins[l] = k.f0; k.l = l; });
+      const nl = Math.max(1, fins.length), haut = Math.round((b - a) * PXM);
+      let regle = ''; for (let t = Math.ceil(a / 60) * 60; t < b; t += 60) regle += `<span style="top:${Math.round((t - a) * PXM)}px">${t / 60}</span>`;
+      const piste = blocs.map((k) => { const lw = 100 / nl, top = Math.round((k.s0 - a) * PXM), ht = Math.max(20, Math.round((k.f0 - k.s0) * PXM) - 2);
+        return puce(V, k.x, 'e', { pos: `top:${top}px;height:${ht}px;left:calc(${k.l * lw}% + 1px);width:calc(${lw}% - 2px)`, court: ht < 36 }); }).join('');
+      return `<div class="cal-s-c" data-cal-depot data-jour="${d}" data-moment="${mo}" data-lab="${mo === 'matin' ? 'matin' : 'ap.-midi'}">`
+        + `<div class="tete">${tete.map((x) => puce(V, x, 's')).join('')}</div>`
+        + `<div class="ech" style="height:${haut}px"><div class="regle">${regle}</div><div class="piste" style="background-position:0 ${Math.round(((60 - (a % 60)) % 60) * PXM)}px">${piste}</div></div></div>`;
     }
     function vSimple() {
       const N = semaine(), m = lundi(N), E = els(m, plusJ(m, 6)).filter((x) => !x.sem).map(vu), A = auj();

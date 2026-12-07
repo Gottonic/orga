@@ -69,6 +69,9 @@ main{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 .btn.grand{padding:14px 22px;font-size:16px}
 .btn[disabled]{opacity:.5}
 .lien{border:0;background:none;color:var(--on-page);text-decoration:underline;cursor:pointer;font-size:13.5px;padding:4px 0;align-self:flex-start}
+.bandeau{margin:0;padding:10px 14px;border-radius:14px;background:var(--warn-soft);color:var(--ink);font-weight:600}
+.rep{font:600 10.5px var(--f-mono);letter-spacing:.04em;text-transform:uppercase;color:var(--warn);background:var(--warn-soft);border-radius:99px;padding:1px 7px}
+.regl .chose .in{flex:1}
 .login{position:fixed;inset:0;z-index:70;background:var(--page);display:grid;place-items:center;padding:20px}
 .login form{background:var(--surface);color:var(--ink);border-radius:20px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px}
 .login h1{margin:0;font:700 20px var(--f-display)}
@@ -91,6 +94,8 @@ main{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="../commun/supabase.js"></script>
 <script src="../commun/profil.js"></script>
+<script src="../commun/projets.js"></script>
+<script src="../commun/calendrier.js"></script>
 <script>
 'use strict';
 const SB_URL='https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY='sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
@@ -102,7 +107,7 @@ const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const JOUR=/^\d{4}-\d\d-\d\d$/.test(Q.get('jour')||'')?Q.get('jour'):iso(new Date());
 const JOURS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'], MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function toast(m){ const t=$('toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>{ t.hidden=true; },3000); }
-let sb=null, UID=null, PR={};
+let sb=null, UID=null, PR={}, C=null, REP=new Set(), REPJ='', REGL=false;
 /* 02.12 (retours de Chloé) : une page de lancement, puis « Démarrer » = la vue de travail.
    ad:liste (biblio_rows) = ce qui revient : { choses:[{id, fam, t, cree}], hist:{<id>:[{j, min}]}, sauf:{<semaine>:[ids]} }
      une famille sans chose est elle-même une chose (id « fam:<famille> ») ; hist = les jours où elle a été faite, avec le temps
@@ -115,7 +120,14 @@ function wk(s){ const d=new Date(s+'T12:00'), t=new Date(Date.UTC(d.getFullYear(
 const SEM=wk(JOUR), jours=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
 const fams=()=>PR.familles||[];
 /* toutes les choses proposées, dans l'ordre des familles */
-function toutes(){ const out=[]; fams().forEach(f=>{ const C=(L.choses||[]).filter(c=>c.fam===f.id); if(C.length) C.forEach(c=>out.push({id:c.id,fam:f.id,famN:f.nom,t:c.t,cree:c.cree})); else out.push({id:'fam:'+f.id,fam:f.id,famN:f.nom,t:f.nom,seule:true}); }); return out; }
+/* 07.12 : une chose peut revenir chaque mois (mois: true, « Candidatures · décembre ») : faite ce mois-ci, elle ne revient
+   qu'au mois suivant. Les tâches marquées admin (admin: true) d'un projet ou d'un domaine viennent aussi (famille « d'ailleurs »,
+   id « q|<ou>|<id ou texte> ») : elles se cochent par C.cocherEl, donc partout. */
+const MOISJ=JOUR.slice(0,7);
+const faitCeMois=c=>c.mois&&hist(c.id).some(h=>String(h.j).slice(0,7)===MOISJ&&h.j!==JOUR);
+const qId=q=>'q|'+q.ou+'|'+(q.ti||q.t);
+function ailleurs(){ if(!C) return []; return C.tachesLignes(x=>x.admin&&(!x.d||x.fLe===JOUR)).map(q=>({id:qId(q),fam:'_ail',famN:q.de,t:q.t,q,retard:!!(q.jour&&q.jour<JOUR),fait:q.fait})); }
+function toutes(){ const out=[]; fams().forEach(f=>{ const C2=(L.choses||[]).filter(c=>c.fam===f.id); if(C2.length) C2.forEach(c=>out.push({id:c.id,fam:f.id,famN:f.nom,t:c.t+(c.mois?' · '+MOIS[+MOISJ.slice(5)-1]:''),cree:c.cree,mois:!!c.mois})); else out.push({id:'fam:'+f.id,fam:f.id,famN:f.nom,t:f.nom,seule:true}); }); return out.concat(ailleurs()); }
 const sauf=()=>(L.sauf||{})[SEM]||[];
 const hist=id=>(L.hist||{})[id]||[];
 /* pas faite depuis un mois (ou jamais, et proposée depuis plus d'un mois) */
@@ -129,24 +141,30 @@ function moy(id){ const T=hist(id).filter(h=>h.min!=null&&h.j!==JOUR).map(h=>h.m
 function vLancement(){
   const S=sauf(), T=toutes(), dj=JOUR===iso(new Date());
   let h=`<h1>${dj?'Voici ce qui est prévu aujourd’hui':'Admin du '+$('sous').textContent}</h1>`;
+  const nrep=T.filter(c=>REP.has(c.id)&&!c.fait&&!S.includes(c.id)&&!faitCeMois(c)).length;
+  if(nrep) h+=`<p class="bandeau">↻ ${nrep} tâche${nrep>1?'s':''} reprise${nrep>1?'s':''} de la séance du ${esc(REPJ)}</p>`;
+  h+=REGL?vRegl():'<button class="lien" type="button" data-r="regl">Régler les familles</button>';
   fams().forEach(f=>{ const C=T.filter(c=>c.fam===f.id&&!S.includes(c.id));
     h+=`<section class="carte fam" data-fam="${esc(f.id)}"><div class="tete"><h2>${esc(f.nom)}</h2></div>
-      ${C.map(c=>{ const v=vieille(c); return `<div class="chose${v?' vieille':''}"><span class="t">${c.seule?'<span class="note">toute la famille</span>':esc(c.t)}</span>${v?`<span class="vieux">pas fait depuis ${v>=60?Math.round(v/30)+' mois':Math.round(v/7)+' sem.'}</span>`:''}${moy(c.id)}<button class="ot2" type="button" data-sauf="${esc(c.id)}">pas cette semaine</button>${c.seule?'':`<button class="ot" type="button" data-suppr="${esc(c.id)}" aria-label="Ne plus proposer">✕</button>`}</div>`; }).join('')||'<p class="note">Enlevée cette semaine.</p>'}
+      ${C.map(c=>{ const v=!faitCeMois(c)&&vieille(c), fm=faitCeMois(c); return `<div class="chose${v?' vieille':''}${fm?' x':''}"><span class="t">${c.seule?'<span class="note">toute la famille</span>':esc(c.t)}${REP.has(c.id)&&!fm?' <span class="rep">reprise</span>':''}${fm?' <span class="note">✓ fait ce mois</span>':''}</span>${c.seule?'':`<button class="ot2" type="button" data-mois="${esc(c.id)}" title="Revient chaque mois">${c.mois?'chaque mois ✓':'chaque mois ?'}</button>`}${v?`<span class="vieux">pas fait depuis ${v>=60?Math.round(v/30)+' mois':Math.round(v/7)+' sem.'}</span>`:''}${moy(c.id)}<button class="ot2" type="button" data-sauf="${esc(c.id)}">pas cette semaine</button>${c.seule?'':`<button class="ot" type="button" data-suppr="${esc(c.id)}" aria-label="Ne plus proposer">✕</button>`}</div>`; }).join('')||'<p class="note">Enlevée cette semaine.</p>'}
       <input class="in" data-ajout="${esc(f.id)}" placeholder="+ Une chose (Entrée)" enterkeyhint="done" autocomplete="off" aria-label="Ajouter une chose à ${esc(f.nom)}"></section>`; });
-  if(!fams().length) h+='<p class="aide">Aucune famille réglée.</p>';
+  if(!fams().length) h+='<p class="aide">Aucune famille réglée : « Régler les familles » pour en ajouter.</p>';
+  const A=T.filter(c=>c.q&&!c.fait);
+  h+=`<section class="carte fam" data-fam="_ail"><div class="tete"><h2>Tâches marquées admin, d’ailleurs</h2></div>${A.length?A.map(c=>`<div class="chose${c.retard?' vieille':''}"><span class="t">${esc(c.t)}${REP.has(c.id)?' <span class="rep">reprise</span>':''}${c.retard?' <span class="vieux">en retard</span>':''}</span><span class="fam">${esc(c.famN)}</span>${moy(c.id)}</div>`).join(''):'<p class="note">Aucune. Une tâche d’un projet ou d’un domaine marquée « Admin » (dans sa fiche du calendrier) vient ici.</p>'}</section>`;
   const En=T.filter(c=>S.includes(c.id));
   if(En.length) h+=`<p class="enlevees">Pas cette semaine : ${En.map(c=>`${esc(c.seule?c.famN:c.t)}<button type="button" data-remettre="${esc(c.id)}">remettre</button>`).join(' · ')}</p>`;
-  const n=T.filter(c=>!S.includes(c.id)).length;
+  const n=T.filter(c=>!S.includes(c.id)&&!faitCeMois(c)&&!c.fait).length;
   h+=`<button class="btn pri grand" type="button" data-r="demarrer"${n?'':' disabled'}>${D.liste?'Reprendre':'Démarrer'} · ${n} chose${n>1?'s':''}</button>`;
   $('vue-l').innerHTML=h;
 }
 /* ---------- la vue de travail : seulement les cases à cocher ; une chose cochée descend, d'une autre couleur ---------- */
 function vTravail(){
   const T=toutes(), ids=D.liste||[], C=ids.map(id=>T.find(c=>c.id===id)).filter(Boolean), X=D.x||{};
-  const pas=C.filter(c=>!X[c.id]).sort((a,b)=>(vieille(b)?1:0)-(vieille(a)?1:0)), faits=C.filter(c=>X[c.id]).sort((a,b)=>String(X[a.id].le).localeCompare(String(X[b.id].le)));
+  const nrep=C.filter(c=>REP.has(c.id)&&!X[c.id]).length;
+  const pas=C.filter(c=>!X[c.id]).sort((a,b)=>(REP.has(b.id)?2:0)+(vieille(b)?1:0)-(REP.has(a.id)?2:0)-(vieille(a)?1:0)), faits=C.filter(c=>X[c.id]).sort((a,b)=>String(X[a.id].le).localeCompare(String(X[b.id].le)));
   const ligne=c=>{ const x=X[c.id], v=!x&&vieille(c);
-    return `<div class="chose${x?' x':''}${v?' vieille':''}"><label class="coche" style="flex:1;min-width:0"><input type="checkbox" data-x="${esc(c.id)}" ${x?'checked':''}><span class="t">${esc(c.seule?c.famN:c.t)}</span></label>${c.seule?'':`<span class="fam">${esc(c.famN)}</span>`}${v?`<span class="vieux">${Math.round(v/7)} sem.</span>`:''}${x&&x.ms!=null?`<span class="tps">${fmtM(x.ms/6e4)}</span>`:moy(c.id)}</div>`; };
-  $('travail').innerHTML=`<span class="ey">À cocher · ${faits.length}/${C.length}</span>${pas.map(ligne).join('')}${faits.map(ligne).join('')}`
+    return `<div class="chose${x?' x':''}${v?' vieille':''}"><label class="coche" style="flex:1;min-width:0"><input type="checkbox" data-x="${esc(c.id)}" ${x?'checked':''}><span class="t">${esc(c.seule?c.famN:c.t)}${REP.has(c.id)&&!x?' <span class="rep">reprise</span>':''}</span></label>${c.seule?'':`<span class="fam">${esc(c.famN)}</span>`}${v?`<span class="vieux">${Math.round(v/7)} sem.</span>`:''}${x&&x.ms!=null?`<span class="tps">${fmtM(x.ms/6e4)}</span>`:moy(c.id)}</div>`; };
+  $('travail').innerHTML=(nrep?`<p class="bandeau">↻ ${nrep} tâche${nrep>1?'s':''} reprise${nrep>1?'s':''} de la séance du ${esc(REPJ)}</p>`:'')+`<span class="ey">À cocher · ${faits.length}/${C.length}</span>${pas.map(ligne).join('')}${faits.map(ligne).join('')}`
     +(C.length&&!pas.length?'<p class="note" style="text-align:center">Tout est fait. Bravo.</p>':'');
 }
 function vue(){ $('vue-l').hidden=VUE!=='l'; $('vue-t').hidden=VUE!=='t'; if(VUE==='l') vLancement(); else { vMinuteur(); vTravail(); }
@@ -182,19 +200,28 @@ function cocher(id,v){
   if(v){ const tourne=!!(M.debut||M.cumul), w=travailMs(), ms=tourne?Math.max(0,w-(D.t0||0)):null; D.t0=tourne?w:D.t0||0;
     D.x[id]={le:new Date().toISOString(),ms}; H.push({j:JOUR,min:ms==null?null:Math.round(ms/6e3)/10}); }
   else delete D.x[id];
-  L.hist[id]=H.slice(-30); garderD(); garderL(); vTravail(); }
+  L.hist[id]=H.slice(-30); garderD(); garderL(); vTravail();
+  const q=ailleursPar(id); if(q&&C) C.cocherEl(q,v).then(ok=>{ if(!ok) toast('Pas coché dans son projet : réessaie'); }); }
+const ailleursPar=id=>{ const c=toutes().find(x=>x.id===id)||ailleursCache[id]; return c&&c.q?c.q:null; };
+let ailleursCache={};
 
 $('main').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
   if(b.dataset.moy!=null){ b.classList.toggle('ouv'); return; }
   if(b.dataset.sauf){ L.sauf=L.sauf||{}; L.sauf[SEM]=[...new Set([...sauf(),b.dataset.sauf])]; Object.keys(L.sauf).forEach(k=>{ if(k<wk(iso(new Date(Date.now()-60*864e5)))) delete L.sauf[k]; }); garderL(); vLancement(); return; }
   if(b.dataset.remettre){ L.sauf[SEM]=sauf().filter(x=>x!==b.dataset.remettre); garderL(); vLancement(); return; }
   if(b.dataset.suppr){ if(!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Ne plus proposer ?'; b.style.fontSize='12px'; return; } L.choses=L.choses.filter(c=>c.id!==b.dataset.suppr); L.suppr=[...(L.suppr||[]),b.dataset.suppr]; garderL(); vLancement(); return; }
-  if(b.dataset.r==='demarrer'){ const S=sauf(), T=toutes().filter(c=>!S.includes(c.id)).map(c=>c.id);
+  if(b.dataset.r==='demarrer'){ const S=sauf(), T=toutes().filter(c=>!S.includes(c.id)&&!faitCeMois(c)&&!c.fait).map(c=>c.id);
     /* on garde ce qui a déjà été coché ; ce qui a été enlevé depuis sort de la liste */
     D.liste=[...new Set([...(D.liste||[]).filter(id=>D.x&&D.x[id]),...T])]; garderD(); VUE='t';
     if(!M.debut&&!M.cumul||M.jour&&M.jour!==JOUR){ try{ audio=audio||new (window.AudioContext||window.webkitAudioContext)(); audio.resume(); }catch(x){} M={debut:Date.now(),cumul:0,ici:0}; D.t0=0; garderM(); garderD(); eveil(true); tourner(); }
     vue(); scrollTo(0,0); return; }
-  if(b.dataset.r==='liste'){ VUE='l'; vue(); return; } });
+  if(b.dataset.r==='liste'){ VUE='l'; vue(); return; }
+  if(b.dataset.mois){ const c=(L.choses||[]).find(x=>x.id===b.dataset.mois); if(c){ c.mois=!c.mois; if(!c.mois) delete c.mois; garderL(); vLancement(); } return; }
+  if(b.dataset.r==='regl'){ REGL=true; FAM=JSON.parse(JSON.stringify(fams())); vLancement(); return; }
+  if(b.dataset.r==='reglNon'){ REGL=false; vLancement(); return; }
+  if(b.dataset.r==='famPlus'){ lireFam(); FAM.push({id:'f'+nid(),nom:''}); vLancement(); const ins=document.querySelectorAll('[data-famnom]'); if(ins.length) ins[ins.length-1].focus(); return; }
+  if(b.dataset.famsuppr!=null){ if(!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Retirer ?'; return; } lireFam(); FAM.splice(+b.dataset.famsuppr,1); vLancement(); return; }
+  if(b.dataset.r==='reglOk'){ reglOk(); return; } });
 $('main').addEventListener('change',e=>{ const el=e.target; if(el.dataset.x) cocher(el.dataset.x,el.checked); });
 $('main').addEventListener('keydown',e=>{ const el=e.target; if(e.key!=='Enter'||!el.dataset.ajout) return; e.preventDefault(); const t=el.value.trim(); if(!t) return;
   L.choses=L.choses||[]; L.choses.push({id:nid(),fam:el.dataset.ajout,t,cree:JOUR}); garderL(); vLancement();
@@ -238,7 +265,22 @@ async function entrer(user){ UID=user.id; $('login').hidden=true;
   if(window.LocusProfil){ await LocusProfil.tirer(sb,UID).catch(()=>{}); PR=LocusProfil.lire(UID)||{}; }
   try{ const m=JSON.parse(localStorage.getItem(LSM())||'null'); if(m&&(!m.jour||m.jour===JOUR)) M=Object.assign(M,m); }catch(e){} /* le minuteur d'un autre jour ne revient pas */
   const d=new Date(JOUR+'T12:00'); $('sous').textContent=JOURS_L[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()];
-  if(M.debut) tourner(); await lire(); dire({etat:'pret'}); }
+  if(window.Calendrier&&window.Projets){ const PB=Projets.base(sb,UID); C=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../'}); PB.surChangement(()=>{ ailleurs().forEach(c=>{ ailleursCache[c.id]=c; }); vue(); }); PB.tirer().then(()=>vue()); }
+  if(M.debut) tourner(); await lire(); reprise(); dire({etat:'pret'}); }
+/* reprise (07.12) : ce qui n'a pas été coché à la séance d'admin précédente remonte, avec la mention « reprise » */
+async function reprise(){ if(!sb||!navigator.onLine) return;
+  try{ const {data}=await sb.from('biblio_rows').select('key,data,deleted').like('key','ad:2%').lt('key',CLE).order('key',{ascending:false}).limit(1);
+    const r=(data||[])[0]; if(!r||r.deleted||!r.data||!Array.isArray(r.data.liste)) return;
+    const x=r.data.x||{}; REP=new Set(r.data.liste.filter(id=>!x[id])); const d=new Date(r.key.slice(3)+'T12:00'); REPJ=JOURS_L[d.getDay()]+' '+d.getDate()+' '+MOIS[d.getMonth()]; vue(); }catch(e){} }
+/* régler les familles (07.12) : ajouter, renommer, retirer ; gardées dans le profil (Mon Locus) */
+let FAM=[];
+function vRegl(){ return `<section class="carte regl"><div class="tete"><h2>Familles</h2></div>${FAM.map((f,i)=>`<div class="chose"><input class="in" data-famnom="${i}" value="${esc(f.nom)}" placeholder="Site comedien.ch, mails…" aria-label="Nom de la famille"><button class="ot" type="button" data-famsuppr="${i}" aria-label="Retirer">✕</button></div>`).join('')}
+  <button class="lien" type="button" data-r="famPlus" style="color:var(--ink)">+ Une famille</button><p class="note">Retirer une famille ne supprime pas ses choses : elles reviennent si tu la recrées.</p>
+  <div class="rang" style="justify-content:flex-end"><button class="btn" type="button" data-r="reglNon">Annuler</button><button class="btn pri" type="button" data-r="reglOk">Enregistrer</button></div></section>`; }
+function lireFam(){ document.querySelectorAll('[data-famnom]').forEach(i=>{ const f=FAM[+i.dataset.famnom]; if(f) f.nom=i.value; }); }
+async function reglOk(){ lireFam(); const F=FAM.map(f=>({id:f.id||'f'+nid(),nom:String(f.nom||'').trim()})).filter(f=>f.nom);
+  PR=Object.assign({},window.LocusProfil?LocusProfil.lire(UID):PR,{familles:F}); REGL=false;
+  try{ if(window.LocusProfil) await LocusProfil.enregistrer(sb,UID,PR); toast('Familles enregistrées'); }catch(e){ toast('Pas enregistré : '+((e&&e.message)||e)); } vLancement(); }
 document.querySelector('.oh-orga').addEventListener('click',e=>{ if(DANS){ e.preventDefault(); dire({etat:'fermer'}); } });
 (async function(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js'); }catch(e){} }

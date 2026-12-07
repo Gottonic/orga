@@ -33,7 +33,7 @@ main{max-width:860px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 .etat .err{color:var(--bad)}
 .etat button{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font-size:12.5px}
 .aide{font-size:12.5px;color:var(--on-page);opacity:.75;margin:0}
-.fab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:18px;border:0;background:var(--accent);color:var(--on-acc);display:grid;place-items:center;cursor:pointer;z-index:20;box-shadow:0 6px 18px color-mix(in srgb,var(--page) 60%,transparent)}
+.fab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));height:56px;padding:0 22px 0 16px;border-radius:28px;border:0;background:var(--accent);color:var(--on-acc);display:flex;align-items:center;gap:8px;font:700 17px var(--f-body);cursor:pointer;z-index:20;box-shadow:0 6px 18px color-mix(in srgb,var(--page) 60%,transparent)}
 .fab svg{width:24px;height:24px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
 /* connexion */
 .login .in{height:42px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);padding:0 12px;font-size:15px;width:100%}
@@ -58,7 +58,7 @@ main{max-width:860px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
   <div id="cal"></div>
   <p class="aide" id="aide"></p>
 </main>
-<button class="fab" id="fab" type="button" aria-label="Nouvel événement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="fab" id="fab" type="button" aria-label="Ajouter une tâche ou un événement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span></button>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="../commun/supabase.js"></script>
 <script src="../commun/projets.js"></script>
@@ -111,7 +111,7 @@ function entete(){
       $('n-prec').textContent='‹ S'+K.wkNum(K.wkKey(K.parse(K.plusJ(m,-7)))); $('n-suiv').textContent='S'+K.wkNum(K.wkKey(K.parse(K.plusJ(m,7))))+' ›'; }
     $('n-auj').textContent=E.sem===K.wkKey(new Date())?'Cette semaine':'Aujourd’hui'; }
   $('aide').textContent=E.vue==='journee'?'Glisse pour placer ou déplacer : sur une heure, en haut (toute la journée) ou sur un autre jour ; tire le bas d’un bloc pour changer sa durée. Touche une heure vide pour ajouter un événement.':E.vue==='mois'?'Glisse un élément sur un autre jour : il garde son moment ou son heure. Touche un jour pour ouvrir sa semaine.'
-    :'Glisse pour placer ou déplacer : sur une demi-journée, sur le jour lui-même (toute la journée)'+(E.vue==='heures'?', ou une heure':'')+' ; sors un projet, une séance ou une tâche du calendrier pour l’enlever de son jour. Les rendez-vous Proton restent fixes. Touche une case vide pour ajouter un événement.';
+    :'Glisse pour placer ou déplacer : sur une demi-journée, sur le jour lui-même (toute la journée)'+(E.vue==='heures'?', ou une heure':'')+' ; sors un projet, une séance ou une tâche du calendrier pour l’enlever de son jour. Les rendez-vous Proton restent fixes. « Ajouter » : une tâche (se coche) ou un événement (à une heure). Toucher une case vide fait de même.';
 }
 function etat(){ if(!C) return; const s=C.etat(), P=s.proton||{}, L=[];
   if(s.protonEnCours) L.push('<span>Lecture de Proton…</span>');
