@@ -1282,7 +1282,7 @@ function vSaisie(){
   if(d.orig) h+='<p class="note" style="text-align:center;margin-top:-8px">Montant d’origine : '+esc(d.orig)+'</p>';
   const banque=fixe&&d.source!=='miroir';
   if(fixe&&d.cmE) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(dLong(d.date))+' · payée par '+esc(nomMembre((S.comptes[d.compte]||{}).commun,d.cm.payeur))+'<br>Son paiement : la catégorie, les parts, le bénéficiaire et la note se modifient pour vous deux.</p>';
-  else if(fixe) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(S.comptes[d.compte]?S.comptes[d.compte].nom:d.compte)+' · '+esc(dLong(d.date))+(d.type==='virement'&&S.comptes[d.vers]?(d.signe>0?' ← ':' → ')+esc(S.comptes[d.vers].nom):'')+'<br>Ligne de ton relevé : seules la catégorie, les étiquettes, la note et le projet se modifient.</p>';
+  else if(fixe) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(S.comptes[d.compte]?S.comptes[d.compte].nom:d.compte)+' · '+esc(dLong(d.date))+(d.type==='virement'&&S.comptes[d.vers]?(d.signe>0?' ← ':' → ')+esc(S.comptes[d.vers].nom):'')+'<br>Ligne de ton relevé : seules la catégorie, les étiquettes, la note, le projet et le partage (commune) se modifient.</p>';
   if(banque&&d.type==='virement') h+='<div class="field"><span class="lbl">'+(d.signe>0?'Arrive de':'Part vers')+'</span><div class="pills scroll">'+cs.filter(c=>c.id!==d.compte).map(c=>'<button class="pill" data-vers="'+esc(c.id)+'" aria-pressed="'+(d.vers===c.id)+'">'+(d.vers===c.id?'':icCompte(c))+esc(c.nom)+'</button>').join('')+'</div><div class="pills"><button class="pill dash" data-act="pasvir">Ce n’est pas un virement</button></div></div>';
   const choix=fixe?[]:cs.filter(c=>d.type==='virement'||groupeDe(c)!=='invest'||c.id===d.compte);
   if(!fixe){
@@ -1304,7 +1304,7 @@ function vSaisie(){
     } else h+=vParts();
     h+=blocCommun(d);
   }
-  h+='<div class="pills">'+(d.voirTiers?'':'<button class="pill dash" data-act="voirTiers">+ Bénéficiaire</button>')+(d.voirNote?'':'<button class="pill dash" data-act="voirNote">+ Note</button>')+(d.type!=='virement'&&PB&&!d.voirProjet&&!d.cmE?'<button class="pill dash" data-act="voirProjet">+ Projet</button>':'')+(d.type!=='virement'&&!d.parts&&!d.cm&&!(S.comptes[d.compte]&&S.comptes[d.compte].commun)?'<button class="pill dash" data-act="partager">+ Partager</button>':'')+(d.type==='depense'&&!d.parts&&!d.cm&&cptCommuns().length&&!(S.comptes[d.compte]&&S.comptes[d.compte].commun)?'<button class="pill dash" data-act="cmon">+ Commune</button>':'')+(banque&&d.type!=='virement'?'<button class="pill dash" data-act="estvir">C’est un virement entre mes comptes</button>':'')+'</div>';
+  h+='<div class="pills">'+(d.voirTiers?'':'<button class="pill dash" data-act="voirTiers">+ Bénéficiaire</button>')+(d.voirNote?'':'<button class="pill dash" data-act="voirNote">+ Note</button>')+(d.type!=='virement'&&PB&&!d.voirProjet&&!d.cmE?'<button class="pill dash" data-act="voirProjet">+ Projet</button>':'')+(d.type!=='virement'&&!d.parts&&!d.cm&&!(S.comptes[d.compte]&&S.comptes[d.compte].commun)?'<button class="pill dash" data-act="partager">+ Partager</button>':'')+(d.type==='depense'&&!d.parts&&!d.cm&&!d.cmE&&!(S.comptes[d.compte]&&S.comptes[d.compte].commun)?'<button class="pill dash" data-act="cmon">+ Commune</button>':'')+(banque&&d.type!=='virement'?'<button class="pill dash" data-act="estvir">C’est un virement entre mes comptes</button>':'')+'</div>';
   if(d.voirTiers) h+='<div class="field"><label class="lbl" for="s-tiers">'+(d.type==='revenu'?'De qui':'Où, à qui')+'</label><input class="input" id="s-tiers" list="l-tiers" value="'+esc(d.tiers)+'" autocomplete="off"><datalist id="l-tiers">'+[...new Set(Object.values(S.tx).filter(t=>t.source!=='miroir').map(t=>t.tiers).filter(Boolean))].sort().slice(0,500).map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist></div>';
   if(d.voirNote) h+='<div class="field"><label class="lbl" for="s-note">Note</label><input class="input" id="s-note" value="'+esc(d.note)+'"></div>';
   if(d.voirProjet&&d.type!=='virement'){ const L=projetsChoix(); let grp=null, o='';
@@ -2601,7 +2601,8 @@ document.addEventListener('click',e=>{
   else if(a==='etiqmoins'){ lireChamps(); draft.toutesEtiq=false; vSaisie(); }
   else if(a==='voirProjet'){ lireChamps(); draft.voirProjet=true; vSaisie(); }
   else if(a==='voirNote'){ lireChamps(); draft.voirNote=true; vSaisie(); setTimeout(()=>{ const i=document.getElementById('s-note'); if(i) i.focus(); },30); }
-  else if(a==='cmon'){ lireChamps(); const L=cptCommuns(); if(L.length){ draft.cm={acc:L[0].id,pct:50,payeur:UID}; vSaisie(); } }
+  else if(a==='cmon'){ lireChamps(); const L=cptCommuns(); if(L.length){ draft.cm={acc:L[0].id,pct:50,payeur:UID}; sheetErr=''; vSaisie(); }
+    else { sheetErr='Pas encore de compte commun : partage d’abord TMNOÜS (ou un autre compte) dans Réglages › Compte commun, puis reviens ici.'; vSaisie(); } }
   else if(a==='cmoff'){ lireChamps(); draft.cm=null; vSaisie(); }
   else if(a==='cmcreer'){ const v=(document.getElementById('cm-acc')||{}).value; if(v&&confirm('Partager « '+(S.comptes[v]||{}).nom+' » ? L’autre personne le rejoindra avec un code.')) creerCommun(v); }
   else if(a==='cmrejoindre'){ rejoindreCommun((document.getElementById('cm-code')||{}).value); }
