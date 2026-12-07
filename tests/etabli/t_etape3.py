@@ -47,7 +47,7 @@ with sync_playwright() as pw:
     pg.goto('http://localhost:8765/etabli/#d:dpk'); pg.wait_for_selector('.pcards', timeout=15000)
     pg.wait_for_timeout(800); pg.screenshot(path=OUT + '/1-domaine.png', full_page=False)
     t = pg.inner_text('#sheet')
-    assert 'Racheter de la craie' in t and 'J-2' in t, t[:400]
+    assert 'Racheter de la craie' in t and 'échéance' in t, t[:400]
     assert 'Compétition SPL' in t and 'J-12' in t and 'Préparer le run' in t and 'Choisir les spots' in t, t[:800]
     assert 'Idée' in t and 'Épingler' in t
     # épingler
@@ -56,9 +56,9 @@ with sync_playwright() as pw:
     # ajouter une tâche datée
     pg.fill('#f-task', 'Appeler le club'); pg.evaluate("v=>{ const i=document.getElementById('f-tdue'); i.hidden=false; i.value=v; }", plus(5)); pg.click('.addrow button[type=submit]'); attendre(lambda: len(b.get('rows', 'd:dpk')['tasks']) == 4)
     ts = b.get('rows', 'd:dpk')['tasks']; assert any(x['t'] == 'Appeler le club' and x.get('due') == plus(5) for x in ts), ts
-    assert 'J-5' in pg.inner_text('#sheet')
+    assert pg.locator('.tasks li:has-text("Appeler le club") .ech').count() == 1
     # échéance sur une tâche existante
-    pg.dispatch_event('.tasks li:has-text("Laver les chaussures") .tt', 'click'); pg.fill('.tdue-ed', plus(1)); pg.dispatch_event('.tdue-ed', 'change'); pg.wait_for_timeout(300)
+    pg.click('.tasks li:has-text("Laver les chaussures") .ech0'); pg.click('#echm >> text=Demain'); pg.wait_for_timeout(300)
     pg.click('.shead h2'); attendre(lambda: any(x.get('due') == plus(1) for x in b.get('rows', 'd:dpk')['tasks']))
     ts = b.get('rows', 'd:dpk')['tasks']; assert any(x['t'] == 'Laver les chaussures' and x.get('due') == plus(1) for x in ts), ts
     # ouvrir un projet, le fermer : retour au domaine

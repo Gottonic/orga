@@ -828,6 +828,30 @@ details.more .field{margin-top:10px}
 .jx.proche{background:var(--warn-soft)}
 .jx.passe{background:var(--bad-soft);border-color:var(--neg)}
 .tasks li .jx{align-self:center}
+/* pastille d'échéance (07.12) : drapeau, couleur « warning » des jetons ; rouge si dépassée */
+.ech{all:unset;box-sizing:border-box;flex:none;align-self:center;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);background:var(--warn-soft);color:var(--ink);font-family:var(--mono);font-size:.72rem;font-weight:600;white-space:nowrap;cursor:pointer}
+.ech .ic{width:12px;height:12px}
+.ech.passe{background:var(--bad-soft);border-color:var(--neg)}
+.ech.passe .ic{color:var(--neg)}
+span.ech{cursor:default}
+.ech0{all:unset;box-sizing:border-box;flex:none;width:32px;align-self:stretch;display:grid;place-items:center;color:var(--muted);opacity:.55;cursor:pointer}
+.ech0 .ic{width:15px;height:15px}
+.ech0:hover,.ech0:focus-visible{opacity:1;color:var(--ink)}
+.tjour{flex:none;align-self:center;display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:.75rem;white-space:nowrap}
+.tjour .ic{width:12px;height:12px}
+.tadmin{flex:none;align-self:center;font-family:var(--mono);font-size:.66rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);padding:0 4px}
+.tbloc{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;align-self:center}
+.tbloc .tt{flex:none}
+.tmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tmeta .ech,.tmeta .tjour,.tmeta .tadmin{align-self:auto}
+.echm{position:fixed;z-index:90;min-width:210px;background:var(--surface);color:var(--ink);border:1px solid var(--bd);box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 22%,transparent);display:flex;flex-direction:column;padding:4px 0}
+.echm-t{padding:6px 14px 4px;font-family:var(--mono);font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.echm button,.echm-d{all:unset;box-sizing:border-box;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 14px;cursor:pointer;font-size:.95rem}
+.echm button:hover,.echm button:focus-visible,.echm-d:hover{background:var(--hl)}
+.echm small{color:var(--ink-3);font-size:.78rem}
+.echm-d{position:relative}
+.echm-d input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.echm-s{border-top:1px solid var(--line);margin:4px 0}
 .pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
 .pcard{border:1px solid var(--bd);border-left:8px solid var(--pc);background:var(--cell);color:var(--ink);--muted:var(--ink-3);text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0;cursor:pointer}
 .pcard .pc-h{display:flex;align-items:center;gap:8px;min-width:0}
@@ -1095,6 +1119,48 @@ const H=id=>P(id)||D(id); /* qui porte les tâches et les notes : un projet ou u
 /* Mon Locus (27.11) : en style Neutre, la fiche projet est allégée (pas de taille, d'argent, de dossier ni de planning) */
 const neutre=()=>{ try{ return !!(window.LocusProfil&&UID&&LocusProfil.lire(UID).style==='neutre'); }catch(e){ return false; } };
 /* échéance « J-x » (projets et tâches datées, 27.11) */
+/* Tâche : échéance et jour (07.12, retour de Chloé, modèle commun d'une tâche) — due = échéance, jour = le jour où on la fait
+   (posé depuis le calendrier), admin:true = marquée admin (page Admin). La pastille « échéance 12 déc » (drapeau) remplace l'horloge ;
+   un toucher ouvre le menu de la tâche sur place (Demain, Vendredi, +1 semaine, Date…, Retirer ; Admin). */
+const MOIS_C=['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'], JOURS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
+const dateCourte=d=>{ const x=parse(d); return x.getDate()+' '+MOIS_C[x.getMonth()]+(x.getFullYear()!==new Date().getFullYear()?' '+x.getFullYear():''); };
+function echHtml(h,i,x,lecture){ if(!x||x.d) return ''; const j=x.due?Projets.jx(x.due,todayS):null;
+  const adm=x.admin?'<span class="tadmin" title="Tâche marquée admin">admin</span>':'';
+  const jr=x.jour?`<span class="tjour" title="Jour où la faire : ${fmt(x.jour)}">${pic('calendrier')}${jourCourt(x.jour)}</span>`:'';
+  if(!x.due) return jr+adm+(lecture||x.jour||x.admin?'':`<button class="ech0" data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Poser une échéance" title="Poser une échéance">${pic('drapeau')}</button>`);
+  const tag=lecture?'span':'button', at=lecture?'':` data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Échéance le ${fmt(x.due)}, modifier"`;
+  return `${jr}${adm}<${tag} class="ech${j&&j.passe?' passe':''}"${at} title="Échéance : ${fmt(x.due)}${j?' ('+j.txt+')':''}">${pic('drapeau')}<span>échéance ${dateCourte(x.due)}</span></${tag}>`; }
+/* texte d'une tâche de fiche : avec échéance, jour ou admin, une petite ligne de détails sous le texte ; sinon le drapeau discret à droite */
+function tacheTexte(h,i,x,lecture){ const tt=`<span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>`;
+  if(x.d||!(x.due||x.jour||x.admin)) return tt+(x.d?'':echHtml(h,i,x,lecture));
+  return `<span class="tbloc">${tt}<span class="tmeta">${echHtml(h,i,x,lecture)}${!x.due&&!lecture?'':''}</span></span>${x.due||lecture?'':`<button class="ech0" data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Poser une échéance" title="Poser une échéance">${pic('drapeau')}</button>`}`; }
+function jourCourt(d){ const n=Projets.jx(d,todayS).n; if(n===0) return 'aujourd’hui'; if(n===1) return 'demain'; if(n===-1) return 'hier'; if(n>1&&n<7) return JOURS_L[parse(d).getDay()]; return JOURS_L[parse(d).getDay()].slice(0,3)+' '+dateCourte(d); }
+/* le menu sur place : une seule instance, accrochée au bouton touché */
+let echCible=null;
+function echFermer(){ const m=document.getElementById('echm'); if(m) m.remove(); echCible=null; }
+function echOuvrir(btn){ const h=H(btn.dataset.h), i=Number(btn.dataset.i); if(!h||!h.tasks[i]) return; echFermer(); echCible={h:h.id,x:h.tasks[i]}; const x=h.tasks[i];
+  const vend=(()=>{ const d=parse(todayS); let k=(5-d.getDay()+7)%7; if(k===0) k=7; d.setDate(d.getDate()+k); return iso(d); })();
+  const m=document.createElement('div'); m.id='echm'; m.className='echm'; m.setAttribute('role','menu');
+  m.innerHTML=`<div class="echm-t">Échéance${x.due?' · '+fmt(x.due):''}</div>
+   <button role="menuitem" data-act="echSet" data-v="${plusJours(todayS,1)}">Demain</button>
+   <button role="menuitem" data-act="echSet" data-v="${vend}">Vendredi <small>${dateCourte(vend)}</small></button>
+   <button role="menuitem" data-act="echSet" data-v="${plusJours(x.due&&x.due>todayS?x.due:todayS,7)}">+1 semaine <small>${dateCourte(plusJours(x.due&&x.due>todayS?x.due:todayS,7))}</small></button>
+   <label class="echm-d">Date…<input type="date" data-act="echDate" value="${x.due||''}" data-sans-brouillon aria-label="Choisir une date d'échéance"></label>
+   ${x.due?'<button role="menuitem" data-act="echSet" data-v="">Retirer l’échéance</button>':''}
+   <div class="echm-s"></div>
+   <button role="menuitemcheckbox" aria-checked="${!!x.admin}" data-act="echAdmin">${x.admin?'✓ ':''}Admin <small>dans la page Admin</small></button>`;
+  document.body.appendChild(m); echCible.btn=btn; echPlacer(); const b=m.querySelector('button'); try{ b.focus({preventScroll:true}); }catch(e){} }
+/* le menu suit son bouton quand la liste défile ; il se ferme si le bouton disparaît */
+function echPlacer(){ const m=document.getElementById('echm'), btn=echCible&&echCible.btn; if(!m) return; if(!btn||!btn.isConnected) return echFermer();
+  const r=btn.getBoundingClientRect(), mw=m.offsetWidth, mh=m.offsetHeight; let left=Math.min(Math.max(8,r.right-mw),innerWidth-mw-8), top=r.bottom+4; if(top+mh>innerHeight-8) top=Math.max(8,r.top-mh-4);
+  m.style.left=left+'px'; m.style.top=top+'px'; }
+function echAppliquer(f){ if(!echCible) return; const h=H(echCible.h); if(!h) return echFermer(); const i=h.tasks.indexOf(echCible.x); if(i<0) return echFermer();
+  f(h.tasks[i]); if(Projets.estDomaine(h)) sinkDone(h); if(P(h.id)) h.touche=todayS; save(); echFermer(); echRedessiner(h.id); }
+function echRedessiner(id){ if(!$scrim.hidden){ if(sheetKey==='prio') return prioSheet(); if(sheetId===id&&sheetKey&&/^(d|dom):/.test(sheetKey)) return refresh(id); } render(); }
+document.addEventListener('pointerdown',e=>{ const m=document.getElementById('echm'); if(m&&!m.contains(e.target)&&!(e.target.closest&&e.target.closest('[data-act="echMenu"]'))) echFermer(); },true);
+addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('echm')){ e.preventDefault(); e.stopImmediatePropagation(); echFermer(); } },true);
+document.addEventListener('scroll',()=>{ if(document.getElementById('echm')) echPlacer(); },true);
+addEventListener('resize',()=>{ if(document.getElementById('echm')) echPlacer(); });
 const jxHtml=date=>{ const j=Projets.jx(date,todayS); return j?`<span class="jx${j.passe?' passe':j.n<=3?' proche':''}" title="Échéance : ${fmt(date)}">${j.txt}</span>`:''; };
 /* Achats du projet (choix de Nicolas, 18.11) : une liste dans la fiche ; chaque ligne est un article du Marché lié au projet */
 function achatsListe(p,closed){ const L0=AB.liste(p.id), n=L0.length, f=L0.filter(a=>!a.liste).length, L=L0.filter(a=>a.liste||ui.showAch);
@@ -1200,8 +1266,8 @@ function vTaches(){
   const L=petitesList(), groups=new Map(); L.forEach(o=>{ if(!groups.has(o.h.id)) groups.set(o.h.id,[]); groups.get(o.h.id).push(o); });
   const faites=[]; [...domsOpen(),autresD()].forEach(h=>(h.tasks||[]).forEach((x,i)=>{ if(!x.s&&x.d&&!Projets.estEtape(h.tasks,i)) faites.push({h,x,i,sec:cheminDe(h.tasks,i).join(' › ')}); }));
   const cur=ui.ptDom&&D(ui.ptDom)&&!D(ui.ptDom).closed?ui.ptDom:AUTRES;
-  const li=(o,done)=>`<li${done?' class="done"':''}><input type="checkbox" class="vchk" data-act="ptask" data-d="${o.h.id}" data-i="${o.i}" ${done?'checked':''} aria-label="Fait : ${esc(o.x.t)}"><button class="mt" data-act="dom" data-id="${o.h.id}"><b>${taskText(o.x.t)}</b>${o.sec?`<span class="ptsec">${esc(o.sec)}</span>`:''}</button>${o.x.due&&!done?jxHtml(o.x.due):''}</li>`;
-  $view.innerHTML=`<div class="tform"><form class="inline vadd" style="margin:0" data-act="addPetite"><input class="input" id="f-petite" placeholder="Nouvelle tâche…" autocomplete="off" aria-label="Nouvelle tâche"><button class="btn" type="submit">+</button></form>
+  const li=(o,done)=>`<li${done?' class="done"':''}><input type="checkbox" class="vchk" data-act="ptask" data-d="${o.h.id}" data-i="${o.i}" ${done?'checked':''} aria-label="Fait : ${esc(o.x.t)}"><button class="mt" data-act="dom" data-id="${o.h.id}"><b>${taskText(o.x.t)}</b>${o.sec?`<span class="ptsec">${esc(o.sec)}</span>`:''}</button>${done?'':echHtml(o.h,o.i,o.x)}</li>`;
+  $view.innerHTML=`<div class="tform"><form class="inline vadd" style="margin:0" data-act="addPetite"><input class="input" id="f-petite" placeholder="Nouvelle tâche…" autocomplete="off" aria-label="Nouvelle tâche"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form>
   <label class="tdom"><span>dans</span><select class="input" id="f-pdom">${[...domsOpen(),autresD()].map(d=>`<option value="${d.id}"${d.id===cur?' selected':''}>${esc(domName(d))}</option>`).join('')}</select></label></div>
   ${[...groups.values()].map(G=>{ const h=G[0].h; return `<div class="domhead" style="${pv(h)}"><button data-act="dom" data-id="${h.id}"><i class="tdot"></i>${esc(domName(h))} ›</button><span>${G.length}</span></div><ul class="mlist">${G.map(o=>li(o,false)).join('')}</ul>`; }).join('')||'<p class="empty">Aucune tâche. Note ici ce qui prend une demi-journée au plus et n\'appartient à aucun projet.</p>'}
   ${faites.length?`<button class="linkbtn" style="margin-top:12px" data-act="tFaites">${ui.tFaites?'Masquer les tâches faites':'Afficher les tâches faites ('+faites.length+')'}</button>${ui.tFaites?`<ul class="mlist" style="margin-top:6px">${faites.map(o=>li(o,true)).join('')}</ul>`:''}`:''}
@@ -1227,7 +1293,7 @@ function minisSheet(showDone){
   const all=S.projects.filter(isMini), list=all.filter(p=>showDone?!!p.closed:!p.closed).sort(showDone?(a,b)=>String(b.closed).localeCompare(String(a.closed)):prioSort);
   openSheet(`<div class="shead"><h2>Mini projets<small>moins d'1 jour · ${list.length} ${showDone?'terminé'+(list.length>1?'s':''):'en cours'}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
   ${showDone?'':`<form class="inline vadd" style="margin:0" data-act="addMini"><input class="input" id="f-mini" placeholder="Nouveau mini projet…" autocomplete="off" aria-label="Nouveau mini projet"><button class="btn" type="submit">+</button></form>`}
-  <ul class="mlist">${list.map(p=>{const n=p.tasks.length, d=p.tasks.filter(x=>x.d).length; return `<li>${showDone?'':`<input type="checkbox" class="vchk" data-act="miniChk" data-id="${p.id}" aria-label="Terminé : ${esc(p.name)}">`}<button class="mt" data-act="open" data-id="${p.id}"><b>${esc(p.name)}</b><span class="meta">${starsHtml(p.imp)}${n?`<span>${d}/${n} étape${n>1?'s':''}</span>`:''}${p.due?`<span>${pic('echeance')} ${fmt(p.due)}</span>`:''}${p.notes&&p.notes.some(x=>x.t)?'<span>notes</span>':''}${showDone?`<span>fait le ${fmt(p.closed)}</span>`:urgHtml(p)}</span></button></li>`;}).join('')||`<li class="empty">${showDone?'Aucun mini projet terminé.':'Aucun mini projet en cours.'}</li>`}</ul>
+  <ul class="mlist">${list.map(p=>{const n=p.tasks.length, d=p.tasks.filter(x=>x.d).length; return `<li>${showDone?'':`<input type="checkbox" class="vchk" data-act="miniChk" data-id="${p.id}" aria-label="Terminé : ${esc(p.name)}">`}<button class="mt" data-act="open" data-id="${p.id}"><b>${esc(p.name)}</b><span class="meta">${starsHtml(p.imp)}${n?`<span>${d}/${n} étape${n>1?'s':''}</span>`:''}${p.due?`<span>${pic('drapeau')} ${fmt(p.due)}</span>`:''}${p.notes&&p.notes.some(x=>x.t)?'<span>notes</span>':''}${showDone?`<span>fait le ${fmt(p.closed)}</span>`:urgHtml(p)}</span></button></li>`;}).join('')||`<li class="empty">${showDone?'Aucun mini projet terminé.':'Aucun mini projet en cours.'}</li>`}</ul>
   <button class="linkbtn" style="align-self:center" data-act="${showDone?'minis':'minisDone'}">${showDone?'‹ Mini projets en cours':'Voir les mini projets terminés'}</button></div>`,'minis'+(showDone?'d':''));
 }
 function detailMini(p,msg){
@@ -1250,7 +1316,7 @@ function vMiniHome(){
   <div class="mbig"><button data-act="new"><span class="kb">#</span>+ Projet</button><button class="dark" data-act="summary"><span class="kb">*</span>RECAP</button></div>
   <button class="mminis" data-act="minis">${pic('note')} Petites tâches <b>${nPetites()}</b></button>
   <div class="mlbl"><span>Cette semaine</span><span>${c.all.length}/${MAXT}</span></div>
-  <div class="mrows">${ord.map((p,i)=>`<button class="mrow" style="${pv(p)}" data-act="open" data-id="${p.id}">${i<3?`<span class="kb">${i+1}</span>`:''}<span class="emo">${p.emoji}</span><span class="tx"><b>${esc(p.name)}</b>${nextOf(p)?`<small>${esc(nextOf(p))}</small>`:''}</span>${p.due?`<span class="mdue${urgent(p)?' u':''}">${pic('echeance')} ${fmt(p.due)}</span>`:''}</button>`).join('')||'<p class="empty" style="padding:6px 0">Rien de prévu cette semaine.</p>'}</div>
+  <div class="mrows">${ord.map((p,i)=>`<button class="mrow" style="${pv(p)}" data-act="open" data-id="${p.id}">${i<3?`<span class="kb">${i+1}</span>`:''}<span class="emo">${p.emoji}</span><span class="tx"><b>${esc(p.name)}</b>${nextOf(p)?`<small>${esc(nextOf(p))}</small>`:''}</span>${p.due?`<span class="mdue${urgent(p)?' u':''}">${pic('drapeau')} ${fmt(p.due)}</span>`:''}</button>`).join('')||'<p class="empty" style="padding:6px 0">Rien de prévu cette semaine.</p>'}</div>
   ${S.inbox.length?`<p class="mnote">${S.inbox.length} élément${S.inbox.length>1?'s':''} en vrac à trier sur l'ordi ou le téléphone.</p>`:''}
   <button class="mmode" data-act="miniToggle">Mode complet</button>`;
 }
@@ -1272,7 +1338,7 @@ function slotCard(p,k){
   const m=[starsHtml(p.imp)];
   if(isDay(p)){const [a,b]=wkDates(k); const ds=p.days.filter(x=>x>=a&&x<=b).sort(); m.push(`<span>${ds.map(dayLbl).join(' · ')}</span>`);}
   else {const ws=pWeeks(p); m.push(`<span>sem. ${ws.indexOf(k)+1}/${ws.length}</span>`);}
-  if(p.due) m.push(`<span>${pic('echeance')} ${fmt(p.due)}</span>`);
+  if(p.due) m.push(`<span>${pic('drapeau')} ${fmt(p.due)}</span>`);
   m.push(urgHtml(p));
   return `<button class="slot" style="${pv(p)}" data-act="open" data-id="${p.id}">
    <div class="band"><span class="emo">${p.emoji}</span><span class="nm">${esc(p.name)}</span><span style="font-family:var(--mono);font-size:.74rem;font-weight:600">${durLbl(p)}</span></div>
@@ -1774,14 +1840,14 @@ function tasksBlock(p,closed,word){
       return `<li class="tsupconf" data-i="${i}" data-n="${lv}" style="--n:${lv}"><button class="tsupok" data-act="tsupOk" data-i="${i}">${k?`Supprimer l'étape et ses ${k} tâche${k>1?'s':''} ?`:'Supprimer ?'}</button><button class="tsupno" data-act="tsupNo">Annuler</button></li>`; }
     if(step){ const fin=Projets.finBranche(L,i), F=L.slice(i+1,fin).filter((y,k)=>!et(i+1+k)), fd=F.filter(y=>y.d).length, pl=estPlie(p,x);
       return `<li class="etape${x.d?' done':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}">${true?`<button class="tplie" data-act="tplie" data-i="${i}" aria-expanded="${!pl}" aria-label="${pl?'Déplier':'Replier'} l'étape">${pl?'▸':'▾'}</button>`:'<span class="tplie" aria-hidden="true"></span>'}<input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider l'étape et tout ce qu'elle contient"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${F.length?`<span class="tcnt">${fd}/${F.length}</span>`:''}${closed?'':`<button class="tsub" data-act="tsub" data-i="${i}" aria-label="Ajouter une tâche dans l'étape">+</button>`}${poubelle(i)}${drag}</li>`; }
-    return `<li class="${x.d?'done':''}${i===firstOpen?' next':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}"><input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider la ${word}"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${x.due&&!x.d?jxHtml(x.due):''}${poubelle(i)}${drag}</li>`; };
+    return `<li class="${x.d?'done':''}${i===firstOpen?' next':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}"><input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider la ${word}">${tacheTexte(p,i,x,closed)}${poubelle(i)}${drag}</li>`; };
   const subForm=`<li class="subrow" style="--n:${sub>=0?N(L[sub])+1:0}"><form class="inline" data-act="addSub" data-i="${sub}"><input class="input" id="f-sub" autocomplete="off" autocorrect="off" placeholder="Dans « ${esc(sub>=0?L[sub].t:'')} »" aria-label="Nouvelle tâche dans l'étape"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></li>`;
   let html=''; vis.forEach((o,k)=>{ html+=row(o); const nx=vis[k+1]; if(sub>=0&&o.i>=sub&&o.i<subEnd&&(!nx||nx.i>=subEnd)) html+=subForm; });
   return `<div class="field" data-taches="${p.id}" data-mot="${word}"><span class="lbl">${word==='étape'?'Étapes':'Tâches'} ${n?d+'/'+n:''}${rest?' · reste ≈ '+fmtMins(rest):''}</span>
    ${adminN?`<div class="seg tfilt"><button data-act="tfilt" data-v="0" aria-pressed="${!only}">Toutes</button><button data-act="tfilt" data-v="1" aria-pressed="${only}">Admin (${adminN})</button></div>`:''}
    ${html?`<ul class="list tasks${!only&&L.some((y,k)=>et(k))?' arbre':''}" data-pid="${p.id}">${html}</ul>`:''}
    ${d?`<button class="linkbtn" style="align-self:flex-start" data-act="tdone">${ui.showDone?'Masquer les tâches terminées':'Afficher les tâches terminées ('+d+')'}</button>`:''}
-   ${closed?'':`<div class="addrow"><form class="inline" data-act="addTask"><input class="input" id="f-task" autocomplete="off" autocorrect="off" placeholder="Nouvelle ${word}" aria-label="Nouvelle ${word}"><button class="tdueb" type="button" data-act="tdueAdd" aria-pressed="false" aria-label="Échéance (en option)" title="Échéance (en option)">${pic('echeance')}</button><input class="input tduein" type="date" id="f-tdue" hidden aria-label="Échéance de la nouvelle ${word}"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></div><p class="note thint" style="margin:0">Durée entre parenthèses : (30min), (2h), (1j) — 1j compte 8 h. Ajoute @admin pour une tâche administrative. Pour ranger une tâche dans une autre, glisse-la (≡) au milieu de celle-ci : elle s'assombrit, lâche. Pour supprimer une tâche : la corbeille, ou glisse-la vers la gauche. Une échéance : le réveil à côté du champ, ou touche une tâche pour la modifier.</p>`}</div>`;
+   ${closed?'':`<div class="addrow"><form class="inline" data-act="addTask"><input class="input" id="f-task" autocomplete="off" autocorrect="off" placeholder="Nouvelle ${word}" aria-label="Nouvelle ${word}"><button class="tdueb" type="button" data-act="tdueAdd" aria-pressed="false" aria-label="Échéance (en option)" title="Échéance (en option)">${pic('drapeau')}</button><input class="input tduein" type="date" id="f-tdue" hidden aria-label="Échéance de la nouvelle ${word}"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></div><p class="note thint" style="margin:0">Durée entre parenthèses : (30min), (2h), (1j) — 1j compte 8 h. Ajoute @admin pour une tâche administrative. Pour ranger une tâche dans une autre, glisse-la (≡) au milieu de celle-ci : elle s'assombrit, lâche. Pour supprimer une tâche : la corbeille, ou glisse-la vers la gauche. Une échéance : le drapeau à côté du champ, ou le drapeau d’une tâche (aussi pour la marquer admin).</p>`}</div>`;
 }
 function durPick(mode,dur,act){ const isM=mode===true||mode==='mini', isP=mode==='perm'; return `<div class="durrow"><div class="dfree${isM||isP?'':' on'}"><button class="dstep" data-act="durStep" data-d="-1" data-for="${act}" aria-label="Un jour de moins">−</button><input class="input" type="number" min="0.5" step="any" inputmode="decimal" data-durother="${act}" value="${!isM&&!isP&&dur!=null?dur:''}" placeholder="—" aria-label="Durée en jours"><span>j</span><button class="dstep" data-act="durStep" data-d="1" data-for="${act}" aria-label="Un jour de plus">+</button></div><button class="dmini" data-act="${act}" data-v="perm" aria-pressed="${isP}">∞ Perpétuel<small>sans fin ni durée</small></button></div>`; }
 function applyDur(p,v){ if(v==='perm'){ if(isPerm(p)){ p.size='proj'; p.dur=p.dur||5; return; } if(isMini(p)){ if(!p.emoji) p.emoji='✨'; if(p.color===MINI_COLOR) p.color=COLORS[Math.floor(Math.random()*COLORS.length)]; } p.size='perm'; p.due=null; return; } if(v!=='mini'&&Number(v)<0.5) v=0.5; if(v==='mini'){ p.size='mini'; p.dur=null; p.emoji=''; p.color=MINI_COLOR; p.weeks=[]; p.days=[]; return; } const n=Number(v); if(!(n>0)) return; if(isMini(p)){ if(!p.emoji) p.emoji='✨'; if(p.color===MINI_COLOR) p.color=COLORS[Math.floor(Math.random()*COLORS.length)]; } p.size='proj'; p.dur=n; }
@@ -1862,7 +1928,7 @@ function domainSheet(id,msg){
   const d=D(id); if(!d) return; if(lastDetail!==id){ ui.taskAdmin=false; ui.showDone=false; ui.domEdit=false; lastDetail=id; } sheetId=id; ctx=null; draft=null; placeMode=null;
   if(msg==='arch'||msg==='del') ui.domEdit=true;
   const closed=!!d.closed, ps=domProjects(id), openP=ps.filter(p=>!p.closed).sort((x,y)=>(Projets.etat(x,todayS)==='idee')-(Projets.etat(y,todayS)==='idee')||(x.due||'9').localeCompare(y.due||'9')||prioSort(x,y)), done=ps.filter(p=>p.closed).sort((x,y)=>String(y.closed).localeCompare(String(x.closed)));
-  const pbtn=p=>`<button class="pickbtn" style="${pv(p)}" data-act="open" data-id="${p.id}"><span class="sw">${p.emoji||'·'}</span><span class="tx"><b>${esc(p.name)}</b><span class="meta"><span>${stName(p)}</span>${proHtml(p)}${isPerm(p)?'<span>∞</span>':''}${p.due?`<span>${pic('echeance')} ${fmt(p.due)}</span>`:''}</span></span></button>`;
+  const pbtn=p=>`<button class="pickbtn" style="${pv(p)}" data-act="open" data-id="${p.id}"><span class="sw">${p.emoji||'·'}</span><span class="tx"><b>${esc(p.name)}</b><span class="meta"><span>${stName(p)}</span>${proHtml(p)}${isPerm(p)?'<span>∞</span>':''}${p.due?`<span>${pic('drapeau')} ${fmt(p.due)}</span>`:''}</span></span></button>`;
   const nN=d.notes?d.notes.filter(x=>x.t).length:0, edit=ui.domEdit&&!d.auto&&!closed;
   if(edit){
     const nPropre=ps.filter(x=>x.coulPropre&&!x.closed).length;
@@ -1896,15 +1962,15 @@ function prioSheet(){ sheetId=null; ctx=null; draft=null; placeMode=null;
   const m=prioMode(), R=Projets.priorites(S.projects,S.domains,todayS), N=neutre();
   const chk=(h,i,t)=>`<input type="checkbox" class="vchk" data-act="prioChk" data-id="${h.id}" data-i="${i}" aria-label="Fait : ${esc(t)}">`;
   const tete=(h,date,sous)=>{ const dom=Projets.estDomaine(h); return `<button class="prc-h" data-act="${dom?'dom':'open'}" data-id="${h.id}"><span class="em">${h.emoji||(dom?'📁':'·')}</span><b>${esc(dom?domName(h):h.name)}</b>${sous?`<small>${sous}</small>`:''}${date?jxHtml(date):''}</button>`; };
-  const carteEtape=({p,u})=>`<div class="prc" style="${pv(p)}">${tete(p,p.due,'')}<div class="prc-t">${chk(p,u.i,u.t)}<button class="mt" data-act="open" data-id="${p.id}"><b>${taskText(u.t)}</b>${u.chemin.length?`<span class="ptsec">${esc(u.chemin.join(' › '))}</span>`:''}</button></div></div>`;
+  const carteEtape=({p,u})=>`<div class="prc" style="${pv(p)}">${tete(p,p.due,'')}<div class="prc-t">${chk(p,u.i,u.t)}<button class="mt" data-act="open" data-id="${p.id}"><b>${taskText(u.t)}</b>${u.chemin.length?`<span class="ptsec">${esc(u.chemin.join(' › '))}</span>`:''}</button>${echHtml(p,u.i,p.tasks[u.i])}</div></div>`;
   const carteEch=o=>{ const h=o.p; return o.type==='projet'?`<div class="prc" style="${pv(h)}">${tete(h,o.date,'Échéance du projet')}</div>`
-    :`<div class="prc" style="${pv(h)}">${tete(h,'',Projets.estDomaine(h)?'Domaine':'')}<div class="prc-t">${chk(h,o.i,o.t)}<button class="mt" data-act="${Projets.estDomaine(h)?'dom':'open'}" data-id="${h.id}"><b>${taskText(o.t)}</b><span class="ptsec">${o.chemin.length?esc(o.chemin.join(' › '))+' · ':''}${fmt(o.date)}</span></button>${jxHtml(o.date)}</div></div>`; };
+    :`<div class="prc" style="${pv(h)}">${tete(h,'',Projets.estDomaine(h)?'Domaine':'')}<div class="prc-t">${chk(h,o.i,o.t)}<button class="mt" data-act="${Projets.estDomaine(h)?'dom':'open'}" data-id="${h.id}"><b>${taskText(o.t)}</b><span class="ptsec">${o.chemin.length?esc(o.chemin.join(' › ')):''}</span></button>${echHtml(h,o.i,h.tasks[o.i])}</div></div>`; };
   let corps='';
   if(m==='etapes') corps=R.etapes.map(carteEtape).join('');
   else if(m==='echeances') corps=R.echeances.map(carteEch).join('');
   else { const pro=R.etapes.filter(o=>natureOf(o.p)==='pro'), perso=R.etapes.filter(o=>natureOf(o.p)!=='pro');
     corps=[['Pro',pro],['Perso',perso]].filter(([,L])=>L.length).map(([t,L])=>`<h3 class="prc-g">${t} · ${L.length}</h3>${L.map(carteEtape).join('')}`).join(''); }
-  const vide=m==='echeances'?'Aucune échéance : ajoute une date à une tâche (le réveil à côté du champ) ou à un projet.':'Aucun projet en cours avec une tâche à faire.';
+  const vide=m==='echeances'?'Aucune échéance : ajoute une date à une tâche (le drapeau à côté d’elle) ou à un projet.':'Aucun projet en cours avec une tâche à faire.';
   const sous={etapes:'l’étape n°1 de chaque projet en cours',echeances:'tâches datées et projets, par date',nature:'l’étape n°1, projets pro puis perso'}[m];
   openSheet(`<div class="shead"><h2>Priorités<small>${sous}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody prio">
   <div class="seg"><button data-act="prioMode" data-v="etapes" aria-pressed="${m==='etapes'}">Étape n°1</button><button data-act="prioMode" data-v="echeances" aria-pressed="${m==='echeances'}">Échéances</button><button data-act="prioMode" data-v="nature" aria-pressed="${m==='nature'}">Pro / Perso</button></div>
@@ -2177,7 +2243,7 @@ function detail(id,msg){
   const closed=!!p.closed, par=parentOf(p), kids=kidsOf(p.id), N=neutre(); /* Neutre : ni taille, ni argent, ni dossier, ni planning (27.11) */
   const sous=[par?esc(domName(par)):'',N?'':isPerm(p)?'∞ perpétuel':durLbl(p),N?'':p.imp===3?'important':p.imp===1?'secondaire':''].filter(Boolean).join(' · ');
   openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>${esc(p.name)}<small>${sous}</small></h2>${closed?'':'<button class="xbtn okbtn" data-act="pedit">Modifier</button>'}<button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
-  <div class="pinfo"><span class="state st-${state(p)}">${stName(p)}</span>${proHtml(p)}${N?'':urgHtml(p)}${p.due?`<span class="pdue">${pic('echeance')} ${fmt(p.due)}</span>${closed?'':jxHtml(p.due)}`:''}${p.later||closed||N?'':planSummary(p)||'<span class="pplan off">Pas au planning</span>'}</div>
+  <div class="pinfo"><span class="state st-${state(p)}">${stName(p)}</span>${proHtml(p)}${N?'':urgHtml(p)}${p.due?`<span class="pdue">${pic('drapeau')} ${fmt(p.due)}</span>${closed?'':jxHtml(p.due)}`:''}${p.later||closed||N?'':planSummary(p)||'<span class="pplan off">Pas au planning</span>'}</div>
   ${closed?`<div class="bilan"><span class="lbl">${p.fin&&p.fin.type==='abandonne'?'Abandonné':'Terminé'} le ${fmt(p.closed)}</span>${p.fin&&p.fin.raison?`<p><b>Pourquoi.</b> ${esc(p.fin.raison)}</p>`:''}${p.bilan&&p.bilan.learn?`<p><b>Ce que j'en retire.</b> ${esc(p.bilan.learn)}</p>`:''}${p.bilan&&p.bilan.diff?`<p><b>À refaire autrement.</b> ${esc(p.bilan.diff)}</p>`:''}${!(p.bilan&&(p.bilan.learn||p.bilan.diff))&&!(p.fin&&p.fin.raison)?'<p>Pas de bilan noté.</p>':''}</div>`:''}
   ${msg&&msg!=='del'?msg:''}
   ${p.later&&!closed?`<div class="laterbox"><b>${pic('idee')} Idée</b><span>Pas encore décidé : ni au planning, ni dans les projets en cours.</span><button class="btn" data-act="laterOut">C'est décidé : le passer en cours</button></div>`:''}
@@ -2247,7 +2313,7 @@ function placeSheet(id,msg,startK){
   if(mode==='j'){
     const k0=startK||(ctx&&ctx.k)||CUR;
     let html=''; for(let i=0;i<4;i++){const k=wkAdd(k0,i), m=wkMon(k), c=inWeek(k), has=pWeeks(p).includes(k), full=!has&&!canAdd(p,k,'j');
-      html+=`<div class="dweek"><div class="h"><b>S${wkNum(k)}</b><span>${wkRange(k)}</span>${full?'<span class="full">pleine</span>':`<span>${c.all.length}/${MAXT}</span>`}</div><div class="d7">${JR.map((j,di)=>{const dt=new Date(m); dt.setDate(m.getDate()+di); const s=iso(dt); const on=p.days.includes(s); return `<button data-act="toggleDay" data-d="${s}" data-k="${k}" class="${on?'on':''}${di>4?' we':''}${offOn(s)?' off':''}${p.due===s?' due':''}"${p.due===s?' title="Échéance"':''}>${p.due===s?pic('echeance'):j}<b>${dt.getDate()}</b></button>`;}).join('')}</div></div>`;}
+      html+=`<div class="dweek"><div class="h"><b>S${wkNum(k)}</b><span>${wkRange(k)}</span>${full?'<span class="full">pleine</span>':`<span>${c.all.length}/${MAXT}</span>`}</div><div class="d7">${JR.map((j,di)=>{const dt=new Date(m); dt.setDate(m.getDate()+di); const s=iso(dt); const on=p.days.includes(s); return `<button data-act="toggleDay" data-d="${s}" data-k="${k}" class="${on?'on':''}${di>4?' we':''}${offOn(s)?' off':''}${p.due===s?' due':''}"${p.due===s?' title="Échéance"':''}>${p.due===s?pic('drapeau'):j}<b>${dt.getDate()}</b></button>`;}).join('')}</div></div>`;}
     openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Placer<small>${esc(p.name)} · ${durLbl(p)}</small></h2><button class="xbtn" data-act="${back}">OK</button></div><div class="sbody">
     ${modeSeg}
     ${p.due?`<div class="duebar">⏱ Échéance : <b>${fmt(p.due)} ${parse(p.due).getFullYear()}</b>${urgHtml(p)}</div>`:''}
@@ -2257,7 +2323,7 @@ function placeSheet(id,msg,startK){
   } else {
     let li='', lm=-1; for(let i=0;i<53;i++){const k=wkAdd(CUR,i), c=inWeek(k), has=p.weeks.includes(k), ok=has||canAdd(p,k,'s');
       const th=wkMon(k); th.setDate(th.getDate()+3); if(th.getMonth()!==lm){lm=th.getMonth(); li+=`<li class="wsep">${MOIS_L[lm]} ${th.getFullYear()}</li>`;}
-      li+=`<li><button data-act="toggleWk" data-k="${k}" class="${has?'in':''}"><span><b>S${wkNum(k)}</b><br><span class="note" style="margin:0">${fmtD(wkMon(k))}</span></span><span class="ems">${[...c.n,...c.s].map(x=>`<i style="${pv(x)}" title="${esc(x.name)}">${x.emoji}</i>`).join('')}</span><span class="cap">${p.due&&p.due>=wkDates(k)[0]&&p.due<=wkDates(k)[1]?'<b class="wdue">'+pic('echeance')+' '+fmt(p.due)+'</b> ':''}${has?'✓ placé':ok?c.all.length+'/'+MAXT+' · '+c.n.length+'/'+MAXW+' sem.':'pleine'}</span></button></li>`;}
+      li+=`<li><button data-act="toggleWk" data-k="${k}" class="${has?'in':''}"><span><b>S${wkNum(k)}</b><br><span class="note" style="margin:0">${fmtD(wkMon(k))}</span></span><span class="ems">${[...c.n,...c.s].map(x=>`<i style="${pv(x)}" title="${esc(x.name)}">${x.emoji}</i>`).join('')}</span><span class="cap">${p.due&&p.due>=wkDates(k)[0]&&p.due<=wkDates(k)[1]?'<b class="wdue">'+pic('drapeau')+' '+fmt(p.due)+'</b> ':''}${has?'✓ placé':ok?c.all.length+'/'+MAXT+' · '+c.n.length+'/'+MAXW+' sem.':'pleine'}</span></button></li>`;}
     openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Placer<small>${esc(p.name)} · ${durLbl(p)}</small></h2><button class="xbtn" data-act="${back}">OK</button></div><div class="sbody">
     ${modeSeg}
     ${p.due?`<div class="duebar">⏱ Échéance : <b>${fmt(p.due)} ${parse(p.due).getFullYear()}</b>${urgHtml(p)}</div>`:''}
@@ -2270,7 +2336,7 @@ function fillWeek(k,size,msg){
   let html='', lastQ=-1;
   list.forEach(p=>{const q=quad(p); if(q!==lastQ){lastQ=q; html+=`<span class="quad"><i style="background:${QUADS[q][1]}"></i>${QUADS[q][0]}</span>`;}
     const inPrev=pWeeks(p).includes(wkAdd(k,-1));
-    html+=`<button class="pickbtn" style="${pv(p)}" data-act="addToWk" data-id="${p.id}"><span class="sw">${p.emoji}</span><span class="tx"><b>${esc(p.name)}</b><span class="meta">${starsHtml(p.imp)}<span>${durLbl(p)}</span>${p.due?`<span>${pic('echeance')} ${fmt(p.due)}</span>`:''}${inPrev?'<span>suite de la sem. d\'avant</span>':''}${urgHtml(p)}</span></span></button>`;});
+    html+=`<button class="pickbtn" style="${pv(p)}" data-act="addToWk" data-id="${p.id}"><span class="sw">${p.emoji}</span><span class="tx"><b>${esc(p.name)}</b><span class="meta">${starsHtml(p.imp)}<span>${durLbl(p)}</span>${p.due?`<span>${pic('drapeau')} ${fmt(p.due)}</span>`:''}${inPrev?'<span>suite de la sem. d\'avant</span>':''}${urgHtml(p)}</span></span></button>`;});
   openSheet(`<div class="shead"><h2>${size==='s'?'Sur quelques jours':'Toute la semaine'} · S${wkNum(k)}<small>${wkRange(k)} · ${c.all.length}/${MAXT} projets${size==='s'?'':' · '+c.n.length+'/'+MAXW+' semaines entières'}</small></h2><button class="xbtn" data-act="backWeek" data-k="${k}">Fermer</button></div><div class="sbody">
   ${msg||''}
   <button class="btn" data-act="new">+ Nouveau projet</button>
@@ -2653,6 +2719,9 @@ document.addEventListener('click',e=>{
   else if(a==='prio'){ ui.retour=null; prioSheet(); }
   else if(a==='epHaut'||a==='epBas') epDeplacer(id,a==='epHaut'?-1:1);
   else if(a==='prioMode'){ ui.prioMode=el.dataset.v; try{ localStorage.setItem(PRIO_K,ui.prioMode); }catch(err){} prioSheet(); }
+  else if(a==='echMenu'){ if(document.getElementById('echm')&&echCible&&echCible.h===el.dataset.h&&H(el.dataset.h)&&H(el.dataset.h).tasks[Number(el.dataset.i)]===echCible.x) echFermer(); else echOuvrir(el); }
+  else if(a==='echSet'){ const v=el.dataset.v; echAppliquer(x=>{ if(v) x.due=v; else delete x.due; }); toast(v?'Échéance : '+fmt(v):'Échéance retirée'); }
+  else if(a==='echAdmin'){ let on=false; echAppliquer(x=>{ on=!x.admin; if(on) x.admin=true; else delete x.admin; }); toast(on?'Marquée admin':'Plus dans l’Admin'); }
   else if(a==='tdueAdd'){ const f=el.closest('form'), i=f&&f.querySelector('.tduein'); if(!i) return; const on=i.hidden; i.hidden=!on; el.setAttribute('aria-pressed',String(on)); if(!on) i.value=''; else { try{ i.focus(); if(i.showPicker) i.showPicker(); }catch(err){} } }
   else if(a==='mkDossier'){ const p=P(sheetId); if(!p) return; p.dossier=Dossier.cheminProjet(p,domOf(p)); save(); toast('Locus/'+p.dossier+(fsEtat==='granted'?'':' · créé à la prochaine ouverture sur l\'ordinateur')); syncFichiers().then(fichiersChanges); detail(p.id); }
   else if(a==='fsheet') fichierSheet(el.dataset.f);
@@ -2762,7 +2831,6 @@ document.addEventListener('click',e=>{
   else if(a==='tdel'){ ui.tSup={pid:sheetId,i:Number(el.dataset.i)}; refresh(sheetId); }
   else if(a==='tsupOk'){ const p=H(sheetId), i=Number(el.dataset.i); ui.tSup=null; if(!p||!p.tasks[i]){ refresh(sheetId); return; } const j=Projets.finBranche(p.tasks,i), t=p.tasks[i].t; p.tasks.splice(i,j-i); sinkDone(p); save(); refresh(sheetId); toast(j-i>1?'Étape supprimée avec ses tâches':'« '+t+' » supprimée'); }
   else if(a==='tedit'){ const p=H(sheetId); if(!p||p.closed) return; const i=Number(el.dataset.i), inp=document.createElement('input'); inp.className='input tedit'; inp.autocomplete='off'; inp.setAttribute('autocorrect','off'); inp.value=p.tasks[i].t; inp.dataset.ti=i; inp._x=p.tasks[i]; inp.dataset.sansBrouillon=''; inp.setAttribute('aria-label','Modifier la tâche'); el.replaceWith(inp);
-    if(!Projets.estEtape(p.tasks,i)){ const dt=document.createElement('input'); dt.type='date'; dt.className='input tdue-ed'; dt.value=p.tasks[i].due||''; dt.dataset.ti=i; dt._x=p.tasks[i]; dt.setAttribute('aria-label','Échéance (en option)'); dt.title='Échéance (en option)'; inp.after(dt); }
     try{ inp.focus(); const L=inp.value.length; inp.setSelectionRange(L,L); }catch(err){} }
   else if(a==='minis'){ if(MINI) petitesSheet(); else goView('taches'); }
   else if(a==='tFaites'){ ui.tFaites=!ui.tFaites; render(); }
@@ -2855,6 +2923,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.freecol){ const c=t.value.toUpperCase(); if(t.dataset.freecol==='domColor'){ const d=D(sheetId); if(d){ nomDomaine(); d.color=c; save(); domainSheet(sheetId); } } else if(ui.ndom){ const i=document.getElementById('f-ndom'); if(i) ui.ndom.name=i.value; ui.ndom.color=c; newDomSheet(); } return; }
   if(t.dataset.act==='domPin'){ const d=D(sheetId); if(!d) return; if(t.checked){ d.epingle=true; d.epO=epingles().filter(x=>x!==d).reduce((m,x)=>Math.max(m,x.epO||0),0)+1; } else { delete d.epingle; delete d.epO; } save(); toast(t.checked?'Épinglé sur l’accueil':'Retiré de l’accueil'); return; }
   if(t.dataset.act==='prioChk'){ const h=H(t.dataset.id), i=Number(t.dataset.i); if(h&&h.tasks[i]){ Projets.cocher(h.tasks,i,t.checked); sinkDone(h); if(P(h.id)) h.touche=todayS; save(); setTimeout(()=>{ if(sheetKey==='prio') prioSheet(); },250); } return; }
+  if(t.dataset&&t.dataset.act==='echDate'){ const v=t.value; if(v){ echAppliquer(x=>{ x.due=v; }); toast('Échéance : '+fmt(v)); } return; }
   if(t.classList&&t.classList.contains('tdue-ed')){ const p=H(sheetId), i=p&&t._x?p.tasks.indexOf(t._x):Number(t.dataset.ti); if(p&&i>=0&&p.tasks[i]){ if(t.value) p.tasks[i].due=t.value; else delete p.tasks[i].due; sinkDone(p); save(); toast(t.value?'Échéance : '+fmt(t.value):'Sans échéance'); } return; }
   if(t.dataset.act==='task'){const p=H(sheetId); Projets.cocher(p.tasks,Number(t.dataset.i),t.checked); sinkDone(p); save(); setTimeout(()=>refresh(sheetId),180); return;}
   if(t.dataset.act==='ptask'){const h=H(t.dataset.d), x=h&&h.tasks[Number(t.dataset.i)]; if(x){ Projets.cocher(h.tasks,Number(t.dataset.i),t.checked); sinkDone(h); save(); setTimeout(()=>{ if(enTaches()) render(); else petitesSheet(); },250); } return;}

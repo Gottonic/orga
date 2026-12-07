@@ -14,7 +14,7 @@ with sync_playwright() as pw:
     tasks = lambda: b.get('rows', 'd:dpk')['tasks']
     # tâches datées en tête : « Racheter de la craie » (daté) est déjà en tête ; dater « Laver » plus tôt le fait monter
     assert pg.locator('#sheet .annulb').is_hidden()
-    pg.dispatch_event('.tasks li:has-text("Laver les chaussures") .tt', 'click'); pg.fill('.tdue-ed', plus(1)); pg.dispatch_event('.tdue-ed', 'change'); pg.wait_for_timeout(200)
+    pg.click('.tasks li:has-text("Laver les chaussures") .ech0'); pg.click('#echm >> text=Demain'); pg.wait_for_timeout(200)
     pg.click('.shead h2'); assert attendre(lambda: tasks()[0]['t'] == 'Laver les chaussures'), tasks()
     pg.wait_for_timeout(1500); T = tasks(); assert [x['t'] for x in T] == ['Laver les chaussures', 'Racheter de la craie', 'Vieux truc'] and T[0]['due'] == plus(1) and T[1]['due'] == plus(2), T
     assert pg.inner_text('.tasks li >> nth=0').startswith('Laver')
