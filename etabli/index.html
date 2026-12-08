@@ -341,6 +341,8 @@ textarea.ni{resize:none;overflow:hidden;line-height:1.35;font-family:inherit;dis
 .tasks .tdel:hover,.tasks .tdel:focus-visible{color:var(--neg)}
 .tasks.arbre li.etape{padding-left:calc(2px + var(--n,0) * 24px)}
 .tasks li.etape .tt{font-weight:800}
+/* étape = titre de groupe, sans case (08.12, inventaire ETA-08) : faite toute seule quand toutes ses tâches le sont */
+.tasks li.etape .tetat{flex:none;width:22px;text-align:center;font-weight:800;color:var(--muted)}
 .tasks li.etape.done .tt{font-weight:700}
 .tasks .tplie,.tasks .tsub{all:unset;box-sizing:border-box;flex:none;width:26px;align-self:stretch;display:grid;place-items:center;color:var(--muted);cursor:pointer;font-size:.9rem}
 .tasks .tsub{width:34px;font-size:1.15rem;font-weight:700}
@@ -954,7 +956,7 @@ body{background:var(--page);letter-spacing:.005em;-webkit-font-smoothing:antiali
 </head>
 <body>
 <div id="login" class="login" hidden><form class="lbox" id="loginForm"><h1>L’Établi</h1><p>Connecte-toi pour retrouver tes projets sur tous tes appareils.</p><label for="l-mail">Adresse e-mail</label><input class="input" type="email" id="l-mail" autocomplete="username" required><label for="l-pass">Mot de passe</label><input class="input" type="password" id="l-pass" autocomplete="current-password" required><button class="btn" type="submit" id="l-go">Se connecter</button><p class="lerr" id="l-err" hidden></p></form></div>
-<header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">L’Établi</h1><span class="oh-sub" id="sub"></span><button class="sync" id="sync" data-sync data-act="account" aria-label="Synchronisation et compte">…</button><span class="oh-sp"></span><button class="oh-b oh-recap" type="button" data-act="summary" aria-label="Récap de la semaine"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10v14H5zM8 7h4M8 10h4M8 13h2"/></svg><span>Récap</span></button><button class="oh-b" type="button" data-ampoule><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button><button class="oh-b" type="button" data-act="account" aria-label="Réglages et compte"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/></svg></button></div>
+<header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">L’Établi</h1><span class="oh-sub" id="sub"></span><button class="sync" id="sync" data-sync data-act="account" aria-label="Synchronisation et compte">…</button><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button><button class="oh-b" type="button" data-act="account" aria-label="Réglages et compte"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/></svg></button></div>
 <nav class="ot" aria-label="Vues">
   <button class="tab ot-t" data-view="planning">Planning</button>
   <button class="tab ot-t" data-view="projets">Projets</button>
@@ -1117,6 +1119,8 @@ const D=id=>id===AUTRES?autresD():S.domains.find(d=>d.id===id)||null;
 const isDom=x=>Projets.estDomaine(x);
 const H=id=>P(id)||D(id); /* qui porte les tâches et les notes : un projet ou un domaine */
 /* Mon Locus (27.11) : en style Neutre, la fiche projet est allégée (pas de taille, d'argent, de dossier ni de planning) */
+/* « + Achats » seulement si les Courses (le Marché) sont actives dans Mon Locus (08.12, inventaire) ; les achats déjà là restent visibles */
+const coursesActives=()=>{ try{ return !(window.LocusProfil&&UID)||LocusProfil.actif(LocusProfil.lire(UID),'marche'); }catch(e){ return true; } };
 const neutre=()=>{ try{ return !!(window.LocusProfil&&UID&&LocusProfil.lire(UID).style==='neutre'); }catch(e){ return false; } };
 /* échéance « J-x » (projets et tâches datées, 27.11) */
 /* Tâche : échéance et jour (07.12, retour de Chloé, modèle commun d'une tâche) — due = échéance, jour = le jour où on la fait
@@ -1256,7 +1260,7 @@ function vDomaines(){
   const card=d=>{ const ps=domProjects(d.id).filter(p=>!p.closed).sort((x,y)=>(Projets.etat(x,todayS)==='idee')-(Projets.etat(y,todayS)==='idee')||prioSort(x,y)), nt=openTasks(d).length;
     return `<div class="dcard" style="${pv(d)}"><button class="dhead" data-act="dom" data-id="${d.id}"><span class="emo">${d.emoji||'📁'}</span><b>${esc(d.name)}</b><span class="dn">${ps.length} projet${ps.length>1?'s':''}${nt?' · '+nt+' tâche'+(nt>1?'s':''):''}</span><span class="vgo">›</span></button>
     ${ps.length?`<div class="dps">${ps.map(p=>`<button class="dp${p.later?' idee':''}" style="${pv(p)}" data-act="open" data-id="${p.id}">${p.emoji} ${esc(p.name)}${isPerm(p)?' ∞':''}</button>`).join('')}</div>`:''}</div>`; };
-  const ep=epingles(), epl=ep.length?`<div class="field epl" style="margin-top:14px"><span class="lbl">Sur l’accueil · ${ep.length}</span><ul class="mlist">${ep.map((d,i)=>`<li style="${pv(d)}"><button class="mt" data-act="dom" data-id="${d.id}"><b>${d.emoji||'📁'} ${esc(d.name)}</b></button><button class="epm" data-act="epHaut" data-id="${d.id}" ${i?'':'disabled'} aria-label="Monter ${esc(d.name)}">↑</button><button class="epm" data-act="epBas" data-id="${d.id}" ${i<ep.length-1?'':'disabled'} aria-label="Descendre ${esc(d.name)}">↓</button></li>`).join('')}</ul><p class="note" style="margin:0">L’ordre des tuiles sur l’accueil. Pour en ajouter : « Épingler sur l’accueil » en bas d’un domaine.</p></div>`:'';
+  const ep=epingles(), epl=ep.length?`<div class="field epl" style="margin-top:14px"><span class="lbl">Sur l’accueil · ${ep.length}</span><ul class="mlist">${ep.map((d,i)=>`<li style="${pv(d)}"><button class="mt" data-act="dom" data-id="${d.id}"><b>${d.emoji||'📁'} ${esc(d.name)}</b></button><button class="epm" data-act="epHaut" data-id="${d.id}" ${i?'':'disabled'} aria-label="Monter ${esc(d.name)}">↑</button><button class="epm" data-act="epBas" data-id="${d.id}" ${i<ep.length-1?'':'disabled'} aria-label="Descendre ${esc(d.name)}">↓</button></li>`).join('')}</ul><p class="note aide" style="margin:0">L’ordre des tuiles sur l’accueil. Pour en ajouter : « Épingler sur l’accueil » en bas d’un domaine.</p></div>`:'';
   $view.innerHTML=`${epl}${S.inbox.length?`<div class="alert" style="margin-top:14px"><div><b>Ancien vrac · ${S.inbox.length}</b> : la Bibliothèque les reprend (Vide-tête › Reprendre).</div><a class="btn" style="text-decoration:none" href="../bibliotheque/#vide">Ouvrir</a></div>`:''}<div class="dcards">${ds.map(card).join('')}${card(autresD())}</div>
   <div class="dacts"><button class="btn ghost" data-act="newDom">+ Domaine</button><button class="btn ghost" data-act="prio">${pic('priorites')} Priorités</button>${FB?`<button class="btn ghost" data-act="atrier">${pic('entree')} À trier · ${fichiersDe(Dossier.A_TRIER).length}</button>`:''}</div>
   ${arch.length?`<details class="more"><summary>Domaines archivés · ${arch.length}</summary><div class="pchips" style="margin-top:8px">${arch.map(d=>`<button class="pchip dom closed" style="${pv(d)}" data-act="dom" data-id="${d.id}">${d.emoji} ${esc(d.name)}</button>`).join('')}</div></details>`:''}`;
@@ -1271,7 +1275,7 @@ function vTaches(){
   <label class="tdom"><span>dans</span><select class="input" id="f-pdom">${[...domsOpen(),autresD()].map(d=>`<option value="${d.id}"${d.id===cur?' selected':''}>${esc(domName(d))}</option>`).join('')}</select></label></div>
   ${[...groups.values()].map(G=>{ const h=G[0].h; return `<div class="domhead" style="${pv(h)}"><button data-act="dom" data-id="${h.id}"><i class="tdot"></i>${esc(domName(h))} ›</button><span>${G.length}</span></div><ul class="mlist">${G.map(o=>li(o,false)).join('')}</ul>`; }).join('')||'<p class="empty">Aucune tâche. Note ici ce qui prend une demi-journée au plus et n\'appartient à aucun projet.</p>'}
   ${faites.length?`<button class="linkbtn" style="margin-top:12px" data-act="tFaites">${ui.tFaites?'Masquer les tâches faites':'Afficher les tâches faites ('+faites.length+')'}</button>${ui.tFaites?`<ul class="mlist" style="margin-top:6px">${faites.map(o=>li(o,true)).join('')}</ul>`:''}`:''}
-  <p class="note">Les tâches d'un projet restent dans sa fiche. Ici : ce qui ne relève d'aucun projet.</p>`;
+  <p class="note aide">Les tâches d'un projet restent dans sa fiche. Ici : ce qui ne relève d'aucun projet.</p>`;
 }
 const enTaches=()=>ui.view==='taches'&&$scrim.hidden;
 /* Petites tâches : les tâches des domaines (moins de 4 h, hors projet) */
@@ -1286,7 +1290,7 @@ function petitesSheet(){
   <div class="field" style="margin-top:-4px"><label class="lbl" for="f-pdom">Dans le domaine</label><select class="input" id="f-pdom">${[...domsOpen(),autresD()].map(d=>`<option value="${d.id}"${d.id===cur?' selected':''}>${esc(domName(d))}</option>`).join('')}</select></div>
   ${[...groups.values()].map(G=>{ const h=G[0].h; return `<div class="domhead"><button data-act="dom" data-id="${h.id}">${esc(domName(h))} ›</button><span>${G.length}</span></div><ul class="mlist">${G.map(o=>`<li><input type="checkbox" class="vchk" data-act="ptask" data-d="${h.id}" data-i="${o.i}" aria-label="Fait : ${esc(o.x.t)}"><button class="mt" data-act="dom" data-id="${h.id}"><b>${taskText(o.x.t)}</b>${o.sec?`<span class="ptsec">${esc(o.sec)}</span>`:''}</button></li>`).join('')}</ul>`; }).join('')||'<p class="empty">Aucune petite tâche. Note ici ce qui prend moins de 4 h et n\'appartient à aucun projet.</p>'}
   ${minis.length?`<div class="domhead"><span style="font-weight:800;font-family:inherit;color:var(--ink)">Anciens mini projets</span><span>${minis.length}</span></div><ul class="mlist">${minis.map(p=>`<li><button class="mt" data-act="open" data-id="${p.id}"><b>${esc(p.name)}</b></button></li>`).join('')}</ul>`:''}
-  <p class="note" style="margin:0">Les tâches d'un projet restent dans sa fiche. Ici : ce qui ne relève d'aucun projet, rangé par domaine.</p></div>`,'petites');
+  <p class="note aide" style="margin:0">Les tâches d'un projet restent dans sa fiche. Ici : ce qui ne relève d'aucun projet, rangé par domaine.</p></div>`,'petites');
 }
 function minisSheet(showDone){
   sheetId=null; ctx=null;
@@ -1305,7 +1309,7 @@ function detailMini(p,msg){
   <div class="field"><label for="f-due">Échéance</label><div class="duerow"><input class="input" type="date" id="f-due" data-field="due" value="${p.due||''}"><button data-act="clearDue">Aucune</button></div><p class="duehint">${dueHint(p.due,durOf(p))}</p></div>`}
   <div class="field"><span class="lbl">Notes</span>${hasNotes?`<button class="notesprev" data-act="notes">${p.notes.filter(x=>x.t).slice(0,3).map(x=>`<span style="padding-left:${x.l*14}px">• ${esc(x.t)}</span>`).join('')}<b>Ouvrir les notes</b></button>`:`<button class="btn ghost" data-act="notes">+ Notes</button>`}</div>
   ${closed?`<button class="btn ghost" data-act="reopen">Remettre en cours</button>`:`<button class="btn" data-act="miniDone">Clôturer le projet</button>`}
-  ${closed?'':`<details class="more"><summary>En faire un projet plus grand</summary><div class="field"><span class="lbl">Durée en jours de travail</span>${durPick(true,null,'dur')}</div><p class="note" style="margin:0">Une durée d'1 jour ou plus le transforme en projet complet, avec émoji, couleur et planning.</p></details>`}
+  ${closed?'':`<details class="more"><summary>En faire un projet plus grand</summary><div class="field"><span class="lbl">Durée en jours de travail</span>${durPick(true,null,'dur')}</div><p class="note aide" style="margin:0">Une durée d'1 jour ou plus le transforme en projet complet, avec émoji, couleur et planning.</p></details>`}
   ${msg==='del'?`<div class="danger"><div>Supprimer <b>${esc(p.name)}</b> définitivement ?</div><div class="actions"><button class="btn ghost" data-act="back">Annuler</button><button class="btn warn" data-act="delOk">Supprimer</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="delAsk">Supprimer</button>`}
   </div>`,'d:'+p.id);
 }
@@ -1313,7 +1317,7 @@ function migratePetites(){ const L=(S.lists&&S.lists.petites)||[]; if(!L.length)
 function vMiniHome(){
   const c=inWeek(CUR), ord=[...weekOrder(CUR,c.n),...c.s];
   $view.innerHTML=`<form class="minline" data-act="addVrac"><span class="kb">5</span><input class="input" id="f-vrac" placeholder="Noter en vrac…" aria-label="Noter en vrac" autocomplete="off"><button class="btn" type="submit">+</button></form>
-  <div class="mbig"><button data-act="new"><span class="kb">#</span>+ Projet</button><button class="dark" data-act="summary"><span class="kb">*</span>RECAP</button></div>
+  <div class="mbig"><button data-act="new"><span class="kb">#</span>+ Projet</button></div>
   <button class="mminis" data-act="minis">${pic('note')} Petites tâches <b>${nPetites()}</b></button>
   <div class="mlbl"><span>Cette semaine</span><span>${c.all.length}/${MAXT}</span></div>
   <div class="mrows">${ord.map((p,i)=>`<button class="mrow" style="${pv(p)}" data-act="open" data-id="${p.id}">${i<3?`<span class="kb">${i+1}</span>`:''}<span class="emo">${p.emoji}</span><span class="tx"><b>${esc(p.name)}</b>${nextOf(p)?`<small>${esc(nextOf(p))}</small>`:''}</span>${p.due?`<span class="mdue${urgent(p)?' u':''}">${pic('drapeau')} ${fmt(p.due)}</span>`:''}</button>`).join('')||'<p class="empty" style="padding:6px 0">Rien de prévu cette semaine.</p>'}</div>
@@ -1328,7 +1332,7 @@ function vMini(){
   <div class="mrows">${rows}</div>
   ${sm?`<div class="mchips">${sm}</div>`:''}
   <form class="minline" data-act="addVrac"><span class="kb">5</span><input class="input" id="f-vrac" placeholder="En vrac${S.inbox.length?' ('+S.inbox.length+')':''}…" aria-label="Noter en vrac" autocomplete="off"><button class="btn" type="submit">+</button></form>
-  <div class="mkeys"><button data-act="summary"><span class="kb">*</span>Recap</button><button data-act="new"><span class="kb">#</span>Projet</button><button data-act="goView" data-v="planning"><span class="kb">8</span>Plan</button><button data-act="goView" data-v="projets"><span class="kb">9</span>Liste</button></div>
+  <div class="mkeys"><button data-act="new"><span class="kb">#</span>Projet</button><button data-act="goView" data-v="planning"><span class="kb">8</span>Plan</button><button data-act="goView" data-v="projets"><span class="kb">9</span>Liste</button></div>
   <button class="mmode" data-act="miniToggle">Mode complet</button>`;
 }
 
@@ -1442,7 +1446,7 @@ async function calsSheet(){ sheetId=null; ctx=null;
    <input class="input" id="f-calnom" placeholder="Nom (Perso, Travail…)" autocomplete="off">
    <input class="input" id="f-calurl" placeholder="Lien de partage Proton (https://…)" autocomplete="off" inputmode="url">
    <button class="btn" data-act="calAdd">Ajouter</button>
-   <p class="note" style="margin:0">Dans Proton Calendar : réglages de l'agenda › Partager › « Partager avec tout le monde » (vue complète), puis copier le lien. Le lien reste dans ta base ; l'app ne garde que le nom et la couleur.</p></div>
+   <p class="note aide" style="margin:0">Dans Proton Calendar : réglages de l'agenda › Partager › « Partager avec tout le monde » (vue complète), puis copier le lien. Le lien reste dans ta base ; l'app ne garde que le nom et la couleur.</p></div>
   </div>`,'cals');
   calMsg='';
 }
@@ -1500,7 +1504,7 @@ function vPlanning(){
 }
 function planBas(){ const cals=(CALE&&(CALE.etat().proton||{}).cals)||CALS||[];
   return `<div class="planlegend">${cals.map(x=>`<span><b style="background:${CALE?CALE.coulCal(x.id):coulCal(x.id)}"></b>${esc(x.nom)}</span>`).join('')}<span><b style="background:var(--jour-off-2)"></b>congés (hachurés)</span></div>
-  <p class="note">Glisse un projet sur une demi-journée, une heure, le jour lui-même (toute la journée) ou « Semaine » ; sors-le du calendrier pour l'enlever de ce jour. Touche un projet pour ouvrir sa fiche, une case vide pour ajouter un rendez-vous ou placer un projet. Le même calendrier s'ouvre par le numéro de semaine de l'accueil.</p>
+  <p class="note aide">Glisse un projet sur une demi-journée, une heure, le jour lui-même (toute la journée) ou « Semaine » ; sors-le du calendrier pour l'enlever de ce jour. Touche un projet pour ouvrir sa fiche, une case vide pour ajouter un rendez-vous ou placer un projet. Le même calendrier s'ouvre par le numéro de semaine de l'accueil.</p>
   <div class="dacts"><button class="btn ghost" data-act="cals">${pic('journal')} Agendas${cals.length?' ('+cals.length+')':''}</button><button class="btn ghost" data-act="offs">${pic('conge')} Vacances et congés${S.offs.length?' ('+S.offs.length+')':''}</button></div>`; }
 
 /* Vue projets */
@@ -1514,7 +1518,7 @@ function vProjets(){
     if(f==='attente') return e==='encours'&&!isPerm(p)&&state(p)==='attente';
     return e==='encours'&&!isPerm(p); });
   const mOpen=S.projects.filter(p=>isMini(p)&&!p.closed), mBest=null; /* plus de mini projets : les petites tâches sont dans les domaines */
-  const sort=ui.sort==='etat'||ui.sort==='parent'?ui.sort:'prio', prio=sort==='prio';
+  const sort=ui.sort==='parent'?'parent':'prio', prio=sort==='prio'; /* « Par état » retiré le 08.12 (inventaire ETA-01 : les filtres le font) */
   const inf=S.projects.filter(p=>isPerm(p)&&!p.closed&&!p.later).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
   const F=[['ouverts','En cours'],['attente','Non planifiés'],['prevu','Prévus'],['later','Idées'],['fini','Archivés']];
   const row=p=>{ const par=parentOf(p)||(S.domaines?autresD():null); return `<tr data-act="open" data-id="${p.id}" style="${pv(p)}"><td class="pcell"><div class="in"><span class="sw">${p.emoji}</span><span class="nm"><span>${esc(p.name)}${proHtml(p)}</span></span></div></td><td class="st st-${state(p)}">${stName(p)}</td><td>${starsHtml(p.imp)}</td><td>${p.due?fmt(p.due)+' '+parse(p.due).getFullYear():''} ${urgHtml(p)}</td><td style="font-family:var(--mono)">${f==='prevu'&&p.prevu?'dès '+fmt(p.prevu):durLbl(p)}</td><td class="parcell">${par?esc((par.emoji?par.emoji+' ':'')+par.name):''}</td></tr>`; };
@@ -1533,13 +1537,13 @@ function vProjets(){
      return pre+row(p); }).join('');
   }
   $view.innerHTML=`${needReprise()?`<div class="alert" style="margin-bottom:12px"><div><b>Nouvelle organisation.</b> Les tags laissent la place aux projets parents : un projet peut en contenir d'autres (Isolation › Grenier Marly), et chacun est perso ou pro. Je te propose un rangement, tu le vérifies avant que rien ne change.</div><button class="btn" data-act="reprise">Ranger mes projets</button></div>`:''}${fsEtat==='prompt'?`<div class="alert" style="margin-bottom:12px"><div><b>Dossier Locus.</b> Le navigateur demande ton accord pour écrire dans le dossier de l'ordinateur (un clic).</div><button class="btn" data-act="fsAuth">Redonner l'accès</button></div>`:''}${needDomaines()?`<div class="alert" style="margin-bottom:12px"><div><b>Passer aux domaines.</b> Les projets qui en contiennent d'autres deviennent des <b>domaines</b> : ils rangent, sans perso/pro, état ni temps. Les projets gardent leur perso/pro, et les mini projets deviennent des petites tâches. Tu vérifies avant que rien ne change.</div><button class="btn" data-act="dreprise">Passer aux domaines</button></div>`:''}
-  <div class="ctrl"><div class="seg"><button data-act="sort" data-s="prio" aria-pressed="${sort==='prio'}">Par priorité</button><button data-act="sort" data-s="etat" aria-pressed="${sort==='etat'}">Par état</button><button data-act="sort" data-s="parent" aria-pressed="${sort==='parent'}">Par domaine</button></div>
+  <div class="ctrl"><div class="seg"><button data-act="sort" data-s="prio" aria-pressed="${sort==='prio'}">Par priorité</button><button data-act="sort" data-s="parent" aria-pressed="${sort==='parent'}">Par domaine</button></div>
   <div class="chips">${F.map(([k,l])=>`<button class="chip" data-act="filter" data-f="${k}" aria-pressed="${f===k}">${l}</button>`).join('')}</div></div>
   <p class="cnt">En cours : <b>${nCours}</b> · Prévus : ${nPrevu} · Idées : ${nIdee}</p>
   ${inf.length?`<div class="infrow"><span class="lbl">∞ Toujours là <small>· sans fin, ils ne comptent pas dans les projets en cours</small></span><div class="pchips">${inf.map(p=>{ const n=kidsOf(p.id).filter(k=>!k.closed).length; return `<button class="pchip" style="${pv(p)}" data-act="open" data-id="${p.id}">${p.emoji} ${esc(p.name)}${n?' · '+n:''}</button>`; }).join('')}</div></div>`:''}
   <div class="tablebox" style="margin-top:12px"><table class="ptable"><thead><tr><th class="pth">Projet</th><th>État</th><th>Importance</th><th>Échéance</th><th>${f==='prevu'?'Début':'Taille'}</th><th>Domaine</th></tr></thead>
   <tbody>${body||'<tr class="qrow"><td class="empty" colspan="6"><span class="quad">Aucun projet ici.</span></td></tr>'}</tbody></table></div>
-  <p class="note">« Par priorité » range les projets comme la matrice d'Eisenhower : importance selon tes étoiles, urgence quand il reste moins de 3 × la durée du projet en jours ouvrables (la dernière semaine pour un projet d'1 jour ou moins). « Par domaine » les regroupe par domaine.</p>`;
+  <p class="note aide">« Par priorité » range les projets comme la matrice d'Eisenhower : importance selon tes étoiles, urgence quand il reste moins de 3 × la durée du projet en jours ouvrables (la dernière semaine pour un projet d'1 jour ou moins). « Par domaine » les regroupe par domaine.</p>`;
 }
 
 /* Reprise : les tags deviennent des projets parents (validée par Nicolas avant d'enregistrer) */
@@ -1573,7 +1577,7 @@ function repriseSheet(){
    <div class="sechead" style="margin-top:6px">1 · Tes tags</div>${tagRows||'<p class="note">Aucun tag utilisé.</p>'}
    <div class="sechead">2 · Tes projets</div>${projRows||'<p class="note">Aucun projet ouvert.</p>'}
    <button class="btn" data-act="repSave">Enregistrer la nouvelle organisation</button>
-   <p class="note" style="margin:0">Après l'enregistrement, les tags ne s'affichent plus (ils restent dans la sauvegarde).</p></div>`,'reprise');
+   <p class="note aide" style="margin:0">Après l'enregistrement, les tags ne s'affichent plus (ils restent dans la sauvegarde).</p></div>`,'reprise');
 }
 function backupDownload(tag){ try{ const blob=new Blob([JSON.stringify({app:'etabli',version:1,exported:new Date().toISOString(),data:S},null,2)],{type:'application/json'}); const u=URL.createObjectURL(blob); const l=document.createElement('a'); l.href=u; l.download='etabli-'+todayS+(tag?'-'+tag:'')+'.json'; document.body.appendChild(l); l.click(); setTimeout(()=>{URL.revokeObjectURL(u); l.remove();},1000); return true; }catch(e){ return false; } }
 function repriseSave(){
@@ -1611,11 +1615,11 @@ function dRepriseSheet(){
   openSheet(`<div class="shead"><h2>Passer aux domaines<small>étape 1b de Locus</small></h2><button class="xbtn" data-act="close">Plus tard</button></div><div class="sbody">
    <p class="note" style="margin:0"><b>Domaine</b> : il range (nom, émoji, petites tâches, notes), sans perso/pro, état ni temps. <b>Projet</b> : il prend du temps, de 4 h à ∞, et il est perso ou pro. Rien ne change tant que tu n'as pas enregistré, et une sauvegarde est téléchargée juste avant.</p>
    <div class="sechead" style="margin-top:6px">1 · Tes projets parents deviennent des domaines</div>${parRows||'<p class="note">Aucun projet parent.</p>'}
-   <p class="note" style="margin:0">Leurs tâches et leurs notes vont au domaine. Coche « garder » si tu places ce projet au planning (son temps passe alors dans un projet ∞ du même nom, rangé dedans).</p>
+   <p class="note aide" style="margin:0">Leurs tâches et leurs notes vont au domaine. Coche « garder » si tu places ce projet au planning (son temps passe alors dans un projet ∞ du même nom, rangé dedans).</p>
    <div class="sechead">2 · Tes autres projets du premier niveau</div>${topRows||'<p class="note">Aucun.</p>'}
-   <p class="note" style="margin:0">Un thème ∞ perso (Cuisine…) fait un bon domaine ; un ∞ pro qui regroupe des heures (Petits travaux) reste un projet.</p>
+   <p class="note aide" style="margin:0">Un thème ∞ perso (Cuisine…) fait un bon domaine ; un ∞ pro qui regroupe des heures (Petits travaux) reste un projet.</p>
    ${miniRows?`<div class="sechead">3 · Tes mini projets deviennent des tâches</div>${miniRows}`:''}
-   <p class="note" style="margin:0">Perso ou pro : chaque projet garde ce qu'il affiche aujourd'hui.</p>
+   <p class="note aide" style="margin:0">Perso ou pro : chaque projet garde ce qu'il affiche aujourd'hui.</p>
    <button class="btn" data-act="drepSave">Enregistrer les domaines</button></div>`,'dreprise');
 }
 function dRepriseSave(){
@@ -1839,7 +1843,7 @@ function tasksBlock(p,closed,word){
     if(ui.tSup&&ui.tSup.pid===p.id&&ui.tSup.i===i&&!closed){ const k=step?Projets.finBranche(L,i)-i-1:0;
       return `<li class="tsupconf" data-i="${i}" data-n="${lv}" style="--n:${lv}"><button class="tsupok" data-act="tsupOk" data-i="${i}">${k?`Supprimer l'étape et ses ${k} tâche${k>1?'s':''} ?`:'Supprimer ?'}</button><button class="tsupno" data-act="tsupNo">Annuler</button></li>`; }
     if(step){ const fin=Projets.finBranche(L,i), F=L.slice(i+1,fin).filter((y,k)=>!et(i+1+k)), fd=F.filter(y=>y.d).length, pl=estPlie(p,x);
-      return `<li class="etape${x.d?' done':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}">${true?`<button class="tplie" data-act="tplie" data-i="${i}" aria-expanded="${!pl}" aria-label="${pl?'Déplier':'Replier'} l'étape">${pl?'▸':'▾'}</button>`:'<span class="tplie" aria-hidden="true"></span>'}<input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider l'étape et tout ce qu'elle contient"><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${F.length?`<span class="tcnt">${fd}/${F.length}</span>`:''}${closed?'':`<button class="tsub" data-act="tsub" data-i="${i}" aria-label="Ajouter une tâche dans l'étape">+</button>`}${poubelle(i)}${drag}</li>`; }
+      return `<li class="etape${x.d?' done':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}">${true?`<button class="tplie" data-act="tplie" data-i="${i}" aria-expanded="${!pl}" aria-label="${pl?'Déplier':'Replier'} l'étape">${pl?'▸':'▾'}</button>`:'<span class="tplie" aria-hidden="true"></span>'}<span class="tetat" title="${x.d?'Étape faite : toutes ses tâches sont cochées':'Faite toute seule quand toutes ses tâches le sont'}">${x.d?'✓':''}</span><span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>${F.length?`<span class="tcnt">${fd}/${F.length}</span>`:''}${closed?'':`<button class="tsub" data-act="tsub" data-i="${i}" aria-label="Ajouter une tâche dans l'étape">+</button>`}${poubelle(i)}${drag}</li>`; }
     return `<li class="${x.d?'done':''}${i===firstOpen?' next':''}" data-i="${i}" data-n="${lv}" style="--n:${lv}"><input type="checkbox" data-act="task" data-i="${i}" ${x.d?'checked':''} ${closed?'disabled':''} aria-label="Valider la ${word}">${tacheTexte(p,i,x,closed)}${poubelle(i)}${drag}</li>`; };
   const subForm=`<li class="subrow" style="--n:${sub>=0?N(L[sub])+1:0}"><form class="inline" data-act="addSub" data-i="${sub}"><input class="input" id="f-sub" autocomplete="off" autocorrect="off" placeholder="Dans « ${esc(sub>=0?L[sub].t:'')} »" aria-label="Nouvelle tâche dans l'étape"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></li>`;
   let html=''; vis.forEach((o,k)=>{ html+=row(o); const nx=vis[k+1]; if(sub>=0&&o.i>=sub&&o.i<subEnd&&(!nx||nx.i>=subEnd)) html+=subForm; });
@@ -1847,7 +1851,7 @@ function tasksBlock(p,closed,word){
    ${adminN?`<div class="seg tfilt"><button data-act="tfilt" data-v="0" aria-pressed="${!only}">Toutes</button><button data-act="tfilt" data-v="1" aria-pressed="${only}">Admin (${adminN})</button></div>`:''}
    ${html?`<ul class="list tasks${!only&&L.some((y,k)=>et(k))?' arbre':''}" data-pid="${p.id}">${html}</ul>`:''}
    ${d?`<button class="linkbtn" style="align-self:flex-start" data-act="tdone">${ui.showDone?'Masquer les tâches terminées':'Afficher les tâches terminées ('+d+')'}</button>`:''}
-   ${closed?'':`<div class="addrow"><form class="inline" data-act="addTask"><input class="input" id="f-task" autocomplete="off" autocorrect="off" placeholder="Nouvelle ${word}" aria-label="Nouvelle ${word}"><button class="tdueb" type="button" data-act="tdueAdd" aria-pressed="false" aria-label="Échéance (en option)" title="Échéance (en option)">${pic('drapeau')}</button><input class="input tduein" type="date" id="f-tdue" hidden aria-label="Échéance de la nouvelle ${word}"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></div><p class="note thint" style="margin:0">Durée entre parenthèses : (30min), (2h), (1j) — 1j compte 8 h. Ajoute @admin pour une tâche administrative. Pour ranger une tâche dans une autre, glisse-la (≡) au milieu de celle-ci : elle s'assombrit, lâche. Pour supprimer une tâche : la corbeille, ou glisse-la vers la gauche. Une échéance : le drapeau à côté du champ, ou le drapeau d’une tâche (aussi pour la marquer admin).</p>`}</div>`;
+   ${closed?'':`<div class="addrow"><form class="inline" data-act="addTask"><input class="input" id="f-task" autocomplete="off" autocorrect="off" placeholder="Nouvelle ${word}" aria-label="Nouvelle ${word}"><button class="tdueb" type="button" data-act="tdueAdd" aria-pressed="false" aria-label="Échéance (en option)" title="Échéance (en option)">${pic('drapeau')}</button><input class="input tduein" type="date" id="f-tdue" hidden aria-label="Échéance de la nouvelle ${word}"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form></div><p class="note thint aide" style="margin:0">Durée entre parenthèses : (30min), (2h), (1j) — 1j compte 8 h. Ajoute @admin pour une tâche administrative. Pour ranger une tâche dans une autre, glisse-la (≡) au milieu de celle-ci : elle s'assombrit, lâche. Pour supprimer une tâche : la corbeille, ou glisse-la vers la gauche. Une échéance : le drapeau à côté du champ, ou le drapeau d’une tâche (aussi pour la marquer admin).</p>`}</div>`;
 }
 function durPick(mode,dur,act){ const isM=mode===true||mode==='mini', isP=mode==='perm'; return `<div class="durrow"><div class="dfree${isM||isP?'':' on'}"><button class="dstep" data-act="durStep" data-d="-1" data-for="${act}" aria-label="Un jour de moins">−</button><input class="input" type="number" min="0.5" step="any" inputmode="decimal" data-durother="${act}" value="${!isM&&!isP&&dur!=null?dur:''}" placeholder="—" aria-label="Durée en jours"><span>j</span><button class="dstep" data-act="durStep" data-d="1" data-for="${act}" aria-label="Un jour de plus">+</button></div><button class="dmini" data-act="${act}" data-v="perm" aria-pressed="${isP}">∞ Perpétuel<small>sans fin ni durée</small></button></div>`; }
 function applyDur(p,v){ if(v==='perm'){ if(isPerm(p)){ p.size='proj'; p.dur=p.dur||5; return; } if(isMini(p)){ if(!p.emoji) p.emoji='✨'; if(p.color===MINI_COLOR) p.color=COLORS[Math.floor(Math.random()*COLORS.length)]; } p.size='perm'; p.due=null; return; } if(v!=='mini'&&Number(v)<0.5) v=0.5; if(v==='mini'){ p.size='mini'; p.dur=null; p.emoji=''; p.color=MINI_COLOR; p.weeks=[]; p.days=[]; return; } const n=Number(v); if(!(n>0)) return; if(isMini(p)){ if(!p.emoji) p.emoji='✨'; if(p.color===MINI_COLOR) p.color=COLORS[Math.floor(Math.random()*COLORS.length)]; } p.size='proj'; p.dur=n; }
@@ -1875,7 +1879,7 @@ function newSheet(keep){
    ${d.size==='mini'?'':`
    <details class="more"><summary>Plus de détails</summary>
     <div class="field"><label for="n-why">Pourquoi ce projet</label><input class="input" id="n-why" value="${esc(d.why)}" placeholder="Ce que tu veux en retirer"></div>
-    <div class="field"><span class="lbl">Couleur</span>${colorGrid(nColor(),'ncolor')}${domColorOf(d.parent)&&!d.coulPropre?'<p class="note" style="margin:0">Par défaut, celle du domaine.</p>':''}</div>
+    <div class="field"><span class="lbl">Couleur</span>${colorGrid(nColor(),'ncolor')}${domColorOf(d.parent)&&!d.coulPropre?'<p class="note aide" style="margin:0">Par défaut, celle du domaine.</p>':''}</div>
    </details>`}
    <button class="btn" data-act="create">Créer${ctx?' et placer':''}</button></div>`,'new');
   if(!keep) setTimeout(()=>{const n=document.getElementById('n-name'); if(n) try{n.focus();}catch(e){}},60);
@@ -1933,7 +1937,7 @@ function domainSheet(id,msg){
   if(edit){
     const nPropre=ps.filter(x=>x.coulPropre&&!x.closed).length;
     openSheet(`<div class="shead" style="${pv(d)}"><span class="emo">${d.emoji||'📁'}</span><h2>Modifier<small id="dnom-s">${esc(d.name)}</small></h2><button class="xbtn okbtn" data-act="domEditOk">OK</button></div><div class="sbody">
-    <div class="field"><label for="f-dname">Émoji, nom et couleur</label><div class="namerow" style="--pc:${d.color||'var(--cell)'}"><button class="emobtn" data-act="emojiPick" data-for="${d.id}" aria-label="Changer l'émoji">${d.emoji||'📁'}</button><input class="input" id="f-dname" autocomplete="off" autocorrect="off" enterkeyhint="done" value="${esc(d.name)}" aria-label="Nom du domaine"></div>${domPalette(d.color,'domColor')}<p class="note" style="margin:0">Ses projets prennent cette couleur${nPropre?`, sauf ${nPropre} qui ${nPropre>1?'ont':'a'} la sienne`:''}.</p></div>
+    <div class="field"><label for="f-dname">Émoji, nom et couleur</label><div class="namerow" style="--pc:${d.color||'var(--cell)'}"><button class="emobtn" data-act="emojiPick" data-for="${d.id}" aria-label="Changer l'émoji">${d.emoji||'📁'}</button><input class="input" id="f-dname" autocomplete="off" autocorrect="off" enterkeyhint="done" value="${esc(d.name)}" aria-label="Nom du domaine"></div>${domPalette(d.color,'domColor')}<p class="note aide" style="margin:0">Ses projets prennent cette couleur${nPropre?`, sauf ${nPropre} qui ${nPropre>1?'ont':'a'} la sienne`:''}.</p></div>
     <div class="field"><span class="lbl">Notes</span><a class="btn ghost" style="text-align:center;text-decoration:none" href="../bibliotheque/#d:${d.id}">${pic('bibliotheque')} Notes dans la Bibliothèque</a></div>
     ${msg==='arch'?`<div class="danger"><div>Archiver <b>${esc(domName(d))}</b> ? ${openP.length?`Ses ${openP.length} projet${openP.length>1?'s':''} ouvert${openP.length>1?'s':''} ${openP.length>1?'seront archivés':'sera archivé'} comme terminé${openP.length>1?'s':''}.`:''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn" data-act="domArchOk">Archiver</button></div></div>`:`<button class="btn ghost" data-act="domArch">Archiver le domaine…</button>`}
     ${msg==='del'?`<div class="danger"><div>Supprimer le domaine <b>${esc(domName(d))}</b> ? ${ps.length?`Ses ${ps.length} projet${ps.length>1?'s':''} ${ps.length>1?'iront':'ira'} dans Autres projets.`:''}${d.tasks.length||nN?' Ses tâches et ses notes seront perdues.':''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn warn" data-act="domDelOk">Supprimer</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="domDel">Supprimer le domaine</button>`}
@@ -1941,7 +1945,7 @@ function domainSheet(id,msg){
     return;
   }
   openSheet(`<div class="shead" style="${pv(d)}"><span class="emo">${d.emoji||'📁'}</span><h2>${esc(d.name)}<small>Domaine${closed?' · archivé le '+fmt(d.closed):` · ${openP.length} projet${openP.length>1?'s':''}`}</small></h2>${closed||d.auto?'':'<button class="xbtn okbtn" data-act="domEdit">Modifier</button>'}<button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
-  ${d.auto?'<p class="note" style="margin:0">Les projets et les petites tâches qui n\'ont pas de domaine. Choisis un domaine dans la fiche d\'un projet pour l\'en sortir.</p>':''}
+  ${d.auto?'<p class="note aide" style="margin:0">Les projets et les petites tâches qui n\'ont pas de domaine. Choisis un domaine dans la fiche d\'un projet pour l\'en sortir.</p>':''}
   ${tasksBlock(d,closed,'tâche')}
   <div class="field"><span class="lbl">Projets · ${openP.length}</span>${openP.length?`<div class="pcards">${openP.map(pcard).join('')}</div>`:'<p class="note" style="margin:0">Aucun projet ouvert.</p>'}${closed?'':`<button class="btn ghost" data-act="newInDom">+ Projet dans ce domaine</button>`}
   ${done.length?`<details class="more"><summary>Archivés · ${done.length}</summary><div class="picklist">${done.map(pbtn).join('')}</div></details>`:''}</div>
@@ -1975,7 +1979,7 @@ function prioSheet(){ sheetId=null; ctx=null; draft=null; placeMode=null;
   openSheet(`<div class="shead"><h2>Priorités<small>${sous}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody prio">
   <div class="seg"><button data-act="prioMode" data-v="etapes" aria-pressed="${m==='etapes'}">Étape n°1</button><button data-act="prioMode" data-v="echeances" aria-pressed="${m==='echeances'}">Échéances</button><button data-act="prioMode" data-v="nature" aria-pressed="${m==='nature'}">Pro / Perso</button></div>
   ${corps?`<div class="prcs">${corps}</div>`:`<p class="empty">${vide}</p>`}
-  <p class="note" style="margin:0">${m==='echeances'?'Les tâches faites et les projets archivés ou en idée n’apparaissent pas.':'Cocher une tâche la marque faite : l’étape suivante du projet prend sa place.'+(m==='etapes'&&!N?' Ordre : échéance, puis importance.':'')}</p></div>`,'prio');
+  <p class="note aide" style="margin:0">${m==='echeances'?'Les tâches faites et les projets archivés ou en idée n’apparaissent pas.':'Cocher une tâche la marque faite : l’étape suivante du projet prend sa place.'+(m==='etapes'&&!N?' Ordre : échéance, puis importance.':'')}</p></div>`,'prio');
 }
 /* ret : {draft:true} (retour au nouveau projet), {pid} (retour à la fiche du projet) ou rien (ouvre le domaine) */
 function newDomSheet(ret){
@@ -1984,7 +1988,7 @@ function newDomSheet(ret){
   openSheet(`<div class="shead" style="--pc:${n.color};--pt:${ink(n.color)}"><button class="emo" data-act="emojiPick" data-for="newdom" aria-label="Choisir un émoji">${n.emoji}</button><h2>Nouveau domaine<small>il range des projets, ni perso ni pro</small></h2><button class="xbtn" data-act="ndomBack">Fermer</button></div><div class="sbody">
   <div class="field"><label for="f-ndom">Nom</label><input class="input" id="f-ndom" autocomplete="off" autocorrect="off" placeholder="Ex. Parkour, Maison, Cuisine" value="${esc(n.name)}"></div>
   <div class="field"><span class="lbl">Couleur</span>${domPalette(n.color,'ndomColor')}</div>
-  <p class="note" style="margin:0">Un domaine sert à ranger : ses projets (perso ou pro), ses petites tâches et ses notes. Il peut durer toujours, ou finir un jour (on l'archive alors).</p>
+  <p class="note aide" style="margin:0">Un domaine sert à ranger : ses projets (perso ou pro), ses petites tâches et ses notes. Il peut durer toujours, ou finir un jour (on l'archive alors).</p>
   <button class="btn" data-act="ndomOk">Créer le domaine</button></div>`,'ndom');
   setTimeout(()=>{ const i=document.getElementById('f-ndom'); if(i) try{i.focus();}catch(e){} },60);
 }
@@ -2048,7 +2052,7 @@ function fichierSheet(id){ const x=FB&&FB.get(id); if(!x) return; if(sheetId&&P(
   const consult=x.garde||x.etat==='transit'||fsEtat==='granted';
   openSheet(`<div class="shead"><h2>${esc(x.renommer||x.nom)}<small>${esc(ou)}</small></h2><button class="xbtn" data-act="fback">${ui.fRetour?'‹ Fiche':'Fermer'}</button></div><div class="sbody">
   ${img&&consult?'<div class="fprev" id="fprev"><span class="note">Chargement…</span></div>':''}
-  ${consult?`<button class="btn" data-act="fopen" data-f="${x.id}">Ouvrir</button>`:'<p class="note" style="margin:0">Pour le consulter ici, coche « Garder sur la fiche » : une copie sera mise en ligne à la prochaine ouverture de Locus sur l\'ordinateur.</p>'}
+  ${consult?`<button class="btn" data-act="fopen" data-f="${x.id}">Ouvrir</button>`:'<p class="note aide" style="margin:0">Pour le consulter ici, coche « Garder sur la fiche » : une copie sera mise en ligne à la prochaine ouverture de Locus sur l\'ordinateur.</p>'}
   <label class="fkeep"><input type="checkbox" data-act="fgarde" data-f="${x.id}" ${x.garder?'checked':''}><span><b>Garder sur la fiche</b><small>une copie en ligne, consultable depuis le téléphone${p&&p.closed?' ; elle part dans un mois':' ; automatique tant que le projet vit'+((x.taille||0)>GARDE_MAX?' (sauf les fichiers de plus de 25 Mo : à cocher)':'')+', retirée à l\'archivage'}${x.garderJusqua?' · jusqu\'au '+fmt(x.garderJusqua):''}</small></span></label>
   <div class="field"><label class="lbl" for="f-fnom">Nom</label><div class="inline"><input class="input" id="f-fnom" value="${esc(x.renommer||x.nom)}" autocomplete="off"><button class="btn" data-act="fren" data-f="${x.id}">OK</button></div></div>
   <p class="note" style="margin:0">${fTaille(x.taille||0)} · ${fDate(x.modif)} · Locus/${esc(x.chemin)}</p>
@@ -2207,7 +2211,7 @@ function depSheet(err){
   <div class="two"><div class="field"><label class="lbl" for="dep-d">Date</label><input class="input" type="date" id="dep-d" value="${esc(dep.date)}"></div>
    <div class="field"><label class="lbl" for="dep-t">Où, à qui</label><input class="input" id="dep-t" autocomplete="off" value="${esc(dep.tiers)}" placeholder="Jumbo, Landi…"></div></div>
   <div class="field"><label class="lbl" for="dep-n">Note</label><input class="input" id="dep-n" autocomplete="off" value="${esc(dep.note)}" placeholder="Vis, bâche…"></div>
-  <p class="note" style="margin:0">L'opération va dans la Banque, reliée à ce projet. Tu la retrouves dans « Argent et heures » et dans la Banque, où tu peux la modifier.</p>
+  <p class="note aide" style="margin:0">L'opération va dans la Banque, reliée à ce projet. Tu la retrouves dans « Argent et heures » et dans la Banque, où tu peux la modifier.</p>
   </div>`,'dep');
   setTimeout(()=>{ const i=document.getElementById('dep-m'); if(i&&!i.value) try{ i.focus(); }catch(e){} },80);
 }
@@ -2250,7 +2254,7 @@ function detail(id,msg){
   ${(()=>{ /* tâches, achats, notes : un simple bouton tant qu'ils sont vides ; le toucher ouvre le champ (demande de Nicolas, 18.11) */
     const ouv=ui.ouv&&ui.ouv.id===p.id?ui.ouv.s:[], nN=notesNb(p.id);
     const vT=p.tasks.length>0||ouv.includes('taches'), vA=!!AB&&(AB.liste(p.id).length>0||ouv.includes('achats')), vN=nN!==0||nbSrv[p.id]>0||ouv.includes('notes');
-    const B=[!vT&&!closed?['taches','Tâches']:null, AB&&!vA&&!closed?['achats','Achats']:null, !vN&&!closed?['notes','Notes']:null].filter(Boolean);
+    const B=[!vT&&!closed?['taches','Tâches']:null, AB&&!vA&&!closed&&coursesActives()?['achats','Achats']:null, !vN&&!closed?['notes','Notes']:null].filter(Boolean);
     return (vT?tasksBlock(p,closed,'tâche'):'')+(vA?achatsBlock(p,closed):'')
       +(vN?`<div class="field"><span class="lbl nblbl">Notes<button class="linkbtn" data-act="notesBib" data-id="${p.id}">Plein écran</button></span><div class="nbslot" data-nb="${p.id}"></div></div>`:'')
       +(B.length?`<div class="ajouts" style="display:flex;flex-wrap:wrap;gap:8px">${B.map(([k,l])=>`<button class="btn ghost" data-act="ouvrirSec" data-s="${k}" style="flex:1;min-width:30%">+ ${l}</button>`).join('')}</div>`:''); })()}
@@ -2295,7 +2299,7 @@ function detailEdit(p,msg){
   ${p.later?'':prevuField(p)}
   ${p.later||N?'':`<div class="field"><span class="lbl">Au planning · ${placed.length}</span>
     ${placed.length?`<ul class="list">${placed.map(x=>`<li><span class="t" style="font-family:var(--mono);font-size:.88rem">${x.l}${x.w===CUR?' · cette sem.':''}</span><button class="x" data-act="unplace" data-k="${x.k}" aria-label="Retirer">×</button></li>`).join('')}</ul>`:''}
-    <p class="note" style="margin:0">Pour placer : touche une case du planning, ou glisse sur plusieurs jours ou plusieurs semaines. <button class="linkbtn" style="display:inline;padding:0" data-act="place">Placer d'ici…</button></p></div>`}
+    <p class="note" style="margin:0"><span class="aide">Pour placer : touche une case du planning, ou glisse sur plusieurs jours ou plusieurs semaines. </span><button class="linkbtn" style="display:inline;padding:0" data-act="place">Placer d'ici…</button></p></div>`}
   <div class="field"><label for="f-why">Pourquoi ce projet</label><textarea class="input" id="f-why" data-field="why">${esc(p.why)}</textarea></div>
   ${N?'':dossierBlock(p,false)}
   <button class="btn ghost" data-act="closeStart">Archiver le projet…</button>${p.later?'':`<button class="linkbtn" style="align-self:center" data-act="laterIn">${pic('idee')} Redevient une idée</button>`}
@@ -2317,7 +2321,7 @@ function placeSheet(id,msg,startK){
     openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Placer<small>${esc(p.name)} · ${durLbl(p)}</small></h2><button class="xbtn" data-act="${back}">OK</button></div><div class="sbody">
     ${modeSeg}
     ${p.due?`<div class="duebar">⏱ Échéance : <b>${fmt(p.due)} ${parse(p.due).getFullYear()}</b>${urgHtml(p)}</div>`:''}
-    ${msg||''}<p class="note" style="margin:0">Touche les jours où tu y travailles. Une semaine accueille 5 projets au plus.</p>
+    ${msg||''}<p class="note aide" style="margin:0">Touche les jours où tu y travailles. Une semaine accueille 5 projets au plus.</p>
     <div class="daypick" style="${pv(p)}">${html}</div>
     <div class="actions"><button class="btn ghost" data-act="dayShift" data-d="-4" data-k="${k0}">‹ Avant</button><button class="btn ghost" data-act="dayShift" data-d="4" data-k="${k0}">Après ›</button></div></div>`,'pd:'+id);
   } else {
@@ -2327,7 +2331,7 @@ function placeSheet(id,msg,startK){
     openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Placer<small>${esc(p.name)} · ${durLbl(p)}</small></h2><button class="xbtn" data-act="${back}">OK</button></div><div class="sbody">
     ${modeSeg}
     ${p.due?`<div class="duebar">⏱ Échéance : <b>${fmt(p.due)} ${parse(p.due).getFullYear()}</b>${urgHtml(p)}</div>`:''}
-    ${msg||''}<p class="note" style="margin:0">Touche une semaine pour l'ajouter ou la retirer. Elle occupe les 5 jours ouvrables sur le planning.</p><ul class="wkpick">${li}</ul></div>`,'pw:'+id);
+    ${msg||''}<p class="note aide" style="margin:0">Touche une semaine pour l'ajouter ou la retirer. Elle occupe les 5 jours ouvrables sur le planning.</p><ul class="wkpick">${li}</ul></div>`,'pw:'+id);
   }
 }
 function fillWeek(k,size,msg){
@@ -2345,7 +2349,7 @@ function fillWeek(k,size,msg){
 function closeFlow(id){const p=P(id), type=ui.finType||'termine', kids=kidsOf(id).filter(k=>!k.closed);
   openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Archiver<small>${esc(p.name)}</small></h2><button class="xbtn" data-act="back">Fermer</button></div><div class="sbody">
     <div class="seg"><button data-act="finType" data-v="termine" aria-pressed="${type==='termine'}">✓ Terminé</button><button data-act="finType" data-v="abandonne" aria-pressed="${type==='abandonne'}">Abandonné</button></div>
-    ${type==='abandonne'?`<div class="field"><label for="f-raison">Pourquoi, en une ligne</label><input class="input" id="f-raison" autocomplete="off" placeholder="Plus l'envie, autre priorité, plus le bon moment…"></div><p class="note" style="margin:0">Lâcher un projet, c'est aussi le finir : il ne pèse plus.</p>`:`<div class="field"><label for="f-learn">Ce que j'en retire</label><textarea class="input" id="f-learn" placeholder="Une ou deux phrases suffisent"></textarea></div>
+    ${type==='abandonne'?`<div class="field"><label for="f-raison">Pourquoi, en une ligne</label><input class="input" id="f-raison" autocomplete="off" placeholder="Plus l'envie, autre priorité, plus le bon moment…"></div><p class="note aide" style="margin:0">Lâcher un projet, c'est aussi le finir : il ne pèse plus.</p>`:`<div class="field"><label for="f-learn">Ce que j'en retire</label><textarea class="input" id="f-learn" placeholder="Une ou deux phrases suffisent"></textarea></div>
     <div class="field"><label for="f-diff">Ce que je ferais autrement</label><textarea class="input" id="f-diff" placeholder="Prévu ${durLbl(p)}. Et en vrai ?"></textarea></div>`}
     ${kids.length?`<p class="note" style="margin:0">Ses ${kids.length} sous-projet${kids.length>1?'s':''} en cours ${kids.length>1?'seront archivés':'sera archivé'} aussi.</p>`:''}
     ${p.folder?`<div class="folder"><code>~/Projets/${esc(p.folder)} → ~/Projets/_Archives/${todayS.slice(0,4)}/${esc(p.folder)}</code></div><p class="note" style="margin:0">Dans la vraie version, le dossier sera déplacé automatiquement.</p>`:''}
@@ -2367,7 +2371,7 @@ function summary(){
   const dortHtml=dorment.length?`<div class="alert"><div><b>${dorment.length} projet${dorment.length>1?'s dorment':' dort'}</b> depuis plus de 4 mois. ${dorment.length>1?'Que deviennent-ils ?':'Que devient-il ?'}</div>${dorment.map(p=>`<div class="dort"><b>${p.emoji?p.emoji+' ':''}${esc(p.name)} <small>· rien depuis ${Math.floor(Projets.depuis(p,todayS)/30)} mois</small></b><div class="dbtns"><button data-act="dortFin" data-id="${p.id}" data-v="termine">Terminé</button><button data-act="dortFin" data-id="${p.id}" data-v="abandonne">Abandonné</button><button data-act="dortPrevu" data-id="${p.id}">Prévu plus tard</button><button data-act="dortIdee" data-id="${p.id}">Redevient une idée</button><button data-act="dortGo" data-id="${p.id}">Il avance encore</button></div></div>`).join('')}</div>`:'';
   openSheet(`<div class="shead"><h2>Recap<small>à coller dans la conversation</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
   ${dortHtml}<pre class="sum" id="sumtxt">${esc(L.join('\n'))}</pre><button class="btn" data-act="copySum">Copier le texte</button>
-  <details class="more"><summary>Lien pour la séance du lundi</summary><p class="note" style="margin:0">La tâche planifiée du lundi peut lire ce résumé toute seule (projets, heures de la Mine, vide-tête, journal), par un lien privé en lecture seule. Créer un lien remplace l'ancien.</p><div id="lienLundi"></div><button class="btn ghost" data-act="lienLundi">Créer le lien</button></details></div>`,'recap');
+  <details class="more"><summary>Lien pour la séance du lundi</summary><p class="note aide" style="margin:0">La tâche planifiée du lundi peut lire ce résumé toute seule (projets, heures de la Mine, vide-tête, journal), par un lien privé en lecture seule. Créer un lien remplace l'ancien.</p><div id="lienLundi"></div><button class="btn ghost" data-act="lienLundi">Créer le lien</button></details></div>`,'recap');
   recapPlus(L);
 }
 function bravo(p){
@@ -2403,7 +2407,7 @@ function notesSheet(pid,focusId){
     html+=`<li class="nl${x.d?' done':''}" style="--lv:${x.l}"><button class="nb${kids?' has':''}" data-act="nCol" data-n="${x.id}" aria-label="${kids?(x.c?'Déplier':'Replier'):'Puce'}">${kids?(x.c?'▸':'▾'):'•'}</button><textarea class="ni" data-nid="${x.id}" rows="1" aria-label="Ligne de note">${esc(x.t)}</textarea></li>`; });
   openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>Notes<small>${esc(p.name)}</small></h2><button class="xbtn" data-act="back">OK</button></div>
   <div class="sbody"><ul class="nlist">${html}</ul>
-  <p class="note" style="margin:0">Entrée : nouvelle ligne. Ligne vide + effacer : la supprime. Les boutons du bas agissent sur la ligne sélectionnée.</p></div>
+  <p class="note aide" style="margin:0">Entrée : nouvelle ligne. Ligne vide + effacer : la supprime. Les boutons du bas agissent sur la ligne sélectionnée.</p></div>
   <div class="ntools"><button data-act="nOut" aria-label="Désindenter">⇤</button><button data-act="nIn" aria-label="Indenter">⇥</button><button data-act="nUp" aria-label="Monter">↑</button><button data-act="nDown" aria-label="Descendre">↓</button><button data-act="nDone" aria-label="Barrer">✓</button><button data-act="nDel" aria-label="Supprimer">×</button></div>`,'n:'+pid);
   $sheet.querySelectorAll('textarea.ni').forEach(autoH);
   const f=focusId&&$sheet.querySelector('.ni[data-nid="'+focusId+'"]'); if(f){ lastNid=focusId; try{f.focus({preventScroll:true}); const L=f.value.length; f.setSelectionRange(L,L); f.scrollIntoView({block:'nearest'});}catch(e){} }
@@ -2435,7 +2439,7 @@ function quickVrac(){
   sheetId=null; ctx=null;
   openSheet(`<div class="shead"><h2>Noter en vrac<small>${S.inbox.length?S.inbox.length+' déjà à trier':'boîte vide'}</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
    <form class="inline vadd" style="margin:0" data-act="addVracQ"><input class="input" id="q-vrac" placeholder="Une idée, un truc à ne pas oublier…" autocomplete="off" aria-label="Noter en vrac"><button class="btn" type="submit">+</button></form>
-   <p class="note" style="margin:0">Il va dans le vide-tête de la Bibliothèque, où tu le rangeras plus tard.</p></div>`,'qv');
+   <p class="note aide" style="margin:0">Il va dans le vide-tête de la Bibliothèque, où tu le rangeras plus tard.</p></div>`,'qv');
   setTimeout(()=>{const i=document.getElementById('q-vrac'); if(i) try{i.focus();}catch(e){}},60);
 }
 function offsSheet(){
@@ -2445,14 +2449,14 @@ function offsSheet(){
   openSheet(`<div class="shead"><h2>Vacances et congés prévus<small>en rose sur le planning</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
    ${list.length?`<ul class="list">${list.map(o=>`<li><span class="t"><b>${esc(o.l)}</b><br><span class="d">${o.s===o.e?fmt(o.s)+' '+o.s.slice(0,4):fmt(o.s)+' → '+fmt(o.e)+' '+o.e.slice(0,4)+' · '+nd(o)+' j'}</span></span><button class="x" data-act="offDel" data-i="${o.id}" aria-label="Supprimer">×</button></li>`).join('')}</ul>`:'<p class="empty">Rien de prévu.</p>'}
    <form class="pform" data-act="addOff"><input class="input" type="date" id="o-s" aria-label="Du" required><input class="input" type="date" id="o-e" aria-label="Au (facultatif)"><input class="input full" id="o-l" placeholder="Vacances, férié, congé…" aria-label="Libellé"><button class="btn full" type="submit">Ajouter</button></form>
-   <p class="note" style="margin:0">Pour un seul jour, laisse la deuxième date vide.</p></div>`,'offs');
+   <p class="note aide" style="margin:0">Pour un seul jour, laisse la deuxième date vide.</p></div>`,'offs');
 }
 function tagsSheet(confirmId){
   sheetId=null; ctx=null;
   const count=id=>S.projects.filter(p=>p.tags.includes(id)).length;
   openSheet(`<div class="shead"><h2>Tags<small>renommer, colorer ou supprimer</small></h2><button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
    ${S.tags.length?`<ul class="list">${S.tags.map(t=>`<li style="flex-wrap:wrap;padding-right:12px"><input class="input" style="flex:1;min-width:0" data-tagname="${t.id}" value="${esc(t.name)}" aria-label="Nom du tag" maxlength="20"><span class="d" style="white-space:nowrap">${count(t.id)} projet${count(t.id)>1?'s':''}</span><div class="tcolors">${['',...TAG_COLORS].map(c=>`<button class="tcol${c?'':' none'}" style="--sw:${c||'transparent'}" data-act="tagColor" data-t="${t.id}" data-c="${c}" aria-pressed="${(t.color||'')===c}" aria-label="${c?'Couleur '+c:'Sans couleur'}"></button>`).join('')}</div>${confirmId===t.id?`<div class="actions" style="width:100%"><button class="btn ghost" data-act="tagDelNo">Annuler</button><button class="btn warn" data-act="tagDelOk" data-t="${t.id}">Supprimer « ${esc(t.name)} »</button></div>`:`<button class="tagdel" data-act="tagDel" data-t="${t.id}">Supprimer tag</button>`}</li>`).join('')}</ul>`:'<p class="empty">Aucun tag.</p>'}
-   <p class="note" style="margin:0">Supprimer un tag le retire des projets, sans toucher aux projets eux-mêmes.</p></div>`,'tags');
+   <p class="note aide" style="margin:0">Supprimer un tag le retire des projets, sans toucher aux projets eux-mêmes.</p></div>`,'tags');
 }
 function copy(text,el){const fb=()=>{try{const r=document.createRange(); r.selectNodeContents(el); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('Texte sélectionné, copie-le');}catch(e){}}; try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(()=>toast('Copié'),fb); else fb(); }catch(e){fb();}}
 document.addEventListener('focusout',e=>{ const t=e.target; if(!t||!t.classList||!t.classList.contains('tedit')) return; const p=H(sheetId); if(!p) return; const i=t._x?p.tasks.indexOf(t._x):Number(t.dataset.ti), v=t.value.trim(); if(i<0||!p.tasks[i]) return;
@@ -2983,7 +2987,7 @@ const kbdOn=()=>document.body.classList.contains('kbd');
 function addBadges(){ if(!kbdOn()) return;
   const put=(el,l,end)=>{ if(!el||[...el.children].some(c=>c.classList.contains('kb'))) return; const s=document.createElement('span'); s.className='kb'; s.textContent=l; end?el.appendChild(s):el.insertBefore(s,el.firstChild); };
   [['planning','7'],['projets','8'],['domaines','9']].forEach(([v,l])=>put(document.querySelector('.tab[data-view='+v+']'),l,true));
-  put(document.querySelector('.oh-recap'),'*',true); put(document.getElementById('fab'),'#');
+  /* Récap retiré (08.12, inventaire ETA-12 : « Pour Claude » de la routine l'a remplacé) ; summary() reste dans le code pour le lien de la séance du lundi */ put(document.getElementById('fab'),'#');
   put(document.querySelector('.wknav [data-d="-1"]'),'4'); put(document.querySelector('.wknav [data-d="1"]'),'6',true);
   document.querySelectorAll('.slots > .slot:not(.free) .band').forEach((b,i)=>put(b,String(i+1)));
   put(document.querySelector('.vrac form.inline'),'5');
@@ -3016,7 +3020,7 @@ document.addEventListener('keydown',e=>{
   if(k==='Enter'){ if(t.type==='checkbox'){ e.preventDefault(); t.click(); } return; }
   const sheetOpen=!$scrim.hidden;
   if(k==='0'||k==='Escape'){ e.preventDefault(); if(sheetOpen){ const b=$sheet.querySelector('.xbtn:not(.annulb)'); b?b.click():closeSheet(); } else if(MINI&&ui.view!=='mini'){ goView('mini'); } return; }
-  if(k==='*'){ e.preventDefault(); summary(); return; }
+  /* « * » ouvrait le Récap, retiré le 08.12 */
   if(k==='#'){ e.preventDefault(); ctx=null; newSheet(false); return; }
   if(sheetOpen) return;
   if(k==='4'||k==='6'){ if(ui.view==='planning'){ e.preventDefault(); const b=document.querySelector(k==='4'?'.gnav button:first-child':'.gnav button:last-child'); if(b) b.click(); } return; }
@@ -3185,7 +3189,7 @@ function accountSheet(confirmOut){
    <button class="btn" data-act="syncNow">Synchroniser maintenant</button>
    <button class="btn ghost" data-act="exportData">Exporter mes données (fichier)</button>
    <button class="btn ghost" data-act="miniToggle">${MINI?'✓ Mode mini sur cet appareil : activé':'Mode mini sur cet appareil : désactivé'}</button>
-   ${fsSupported()?`<div class="field"><span class="lbl">Sur cet appareil</span><button class="btn ghost" data-act="fsToggle">${fsAuto()?'✓ Plein écran automatique : activé':'Plein écran automatique : désactivé'}</button><p class="note" style="margin:0">Cache la barre du navigateur dès que tu touches l'écran. Utile si le navigateur n'ouvre pas l'app en plein écran tout seul.</p></div>`:''}
+   ${fsSupported()?`<div class="field"><span class="lbl">Sur cet appareil</span><button class="btn ghost" data-act="fsToggle">${fsAuto()?'✓ Plein écran automatique : activé':'Plein écran automatique : désactivé'}</button><p class="note aide" style="margin:0">Cache la barre du navigateur dès que tu touches l'écran. Utile si le navigateur n'ouvre pas l'app en plein écran tout seul.</p></div>`:''}
    ${confirmOut?`<div class="danger"><div>${dirty.size?'<b>'+dirty.size+' changement'+(dirty.size>1?'s':'')+' pas encore envoyé'+(dirty.size>1?'s':'')+'</b> seraient perdus. ':''}Se déconnecter de cet appareil ?</div><div class="actions"><button class="btn ghost" data-act="account">Annuler</button><button class="btn warn" data-act="logoutOk">Se déconnecter</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="logout">Se déconnecter de cet appareil</button>`}
   </div>`,'acct');
 }
