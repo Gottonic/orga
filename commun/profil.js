@@ -17,6 +17,7 @@
     ['mine', 'La Mine', 'Factures et heures', 'Travail indépendant : mandats, heures, factures'],
     ['semaine', 'Démarrer la semaine', 'Ma semaine', 'Organiser la semaine (routine)'],
     ['priorites', 'Priorités', 'Priorités', 'L’étape n°1 de chaque projet en cours, ou les échéances'],
+    ['aujourdhui', 'Aujourd’hui', 'Aujourd’hui', 'Sur l’accueil : les tâches du jour et en retard, à cocher, et les échéances proches'],
   ];
   /* étapes de « Ma semaine » / de la routine du lundi, dans l'ordre (index.html : CLES) */
   const ETAPES = [
@@ -60,10 +61,10 @@
   const MINUTEUR = [60, 15, 45];
   const STYLES = {
     village: { style: 'village', menu: 'detail', notes: 'tout', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures', m2: true, zoom: 'heures', logoCal: false,
-      modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0 }, etapes: TOUTES.slice(),
+      modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0, aujourdhui: 0 }, etapes: TOUTES.slice(),
       regles: [], modeles: [], familles: FAMILLES, minuteur: MINUTEUR },
     neutre: { style: 'neutre', menu: 'epure', notes: 'autres', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures', m2: false, zoom: 'journee', logoCal: true,
-      modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
+      modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1, aujourdhui: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
       regles: REGLES_NEUTRE, modeles: MODELES_NEUTRE, familles: FAMILLES, minuteur: MINUTEUR },
   };
   const cle = (uid) => 'locus-profil-' + (uid || '');

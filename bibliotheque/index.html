@@ -206,6 +206,7 @@ html.dans .login{position:static;background:transparent;padding:0}
 <script src="../commun/supabase.js"></script>
 <script src="../commun/projets.js"></script>
 <script src="../commun/profil.js"></script>
+<script src="../commun/ranger.js"></script>
 <script>
 'use strict';
 /* =====================================================================================================
@@ -741,11 +742,18 @@ function classerSheet(id,q){
     +(NT.length?`<li class="g">Dans une note${qq?'':' (les plus récentes)'}</li>`+NT.map(x=>`<li><button data-act="classerVers" data-id="${id}" data-r="${x.n.id}"><i class="pt" style="--pc:${x.d.col}"></i>${esc(titreDe(x))} <span class="note">${esc(quand(x.m))}</span></button></li>`).join(''):'');
   D.forEach(d=>{ const ps=P.filter(p=>p.parent===d.id&&ok(p.name)); if(!ok(d.name)&&!ps.length) return; L+=`<li class="g">${esc(d.name)}</li><li><button data-act="classerVers" data-id="${id}" data-r="d:${d.id}">${esc((d.emoji?d.emoji+' ':'')+d.name)} <span class="note">(le domaine)</span></button></li>`+ps.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">&nbsp;&nbsp;${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join(''); });
   const au=P.filter(p=>(!p.parent||!D.some(d=>d.id===p.parent))&&ok(p.name)); if(au.length) L+=`<li class="g">Autres projets</li>`+au.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join('');
-  $sheet.innerHTML=`<div class="sh"><h3>Ranger</h3><button class="btn2" data-act="fermer">Fermer</button></div><p style="margin:0"><b>${esc(n.t||'…')}</b></p>
+  $sheet.innerHTML=`<div class="sh"><h3>Dans une note</h3><button class="btn2" data-act="fermer">Fermer</button></div><p style="margin:0"><b>${esc(n.t||'…')}</b></p>
   <input class="in" id="i-classer" data-id="${id}" placeholder="Chercher une note${aut?'':', un projet'}…" value="${esc(q)}" autocomplete="off"><ul class="pick">${L}</ul>
   <p class="note">L'idée part en bas de la note ou de la page choisie, avec ses sous-lignes.${aut?'':' Pour un nouveau projet, crée-le dans l’Établi, puis range l’idée.'}</p>`;
   $scrim.hidden=false; setTimeout(()=>{ const i=document.getElementById('i-classer'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } },30); }
 function fermer(){ $scrim.hidden=true; $sheet.innerHTML=''; }
+/* Ranger commun (retours de Chloé du 07.12, point 1 ; commun/ranger.js) : les mêmes choix qu'à la routine ; « Note » garde le choix
+   de la note ci-dessus. Tâche, événement, courses : l'idée est archivée une fois rangée. */
+function rangerIdee(id){
+  const n=N[id]; if(!n) return; if(!window.LocusRanger){ classerSheet(id); return; }
+  LocusRanger.ouvrir({ t:n.t||'', sb, uid:UID, PB, url:SB_URL, cle:SB_KEY, toast, profil:profilB(),
+    faire:{ note:()=>classerSheet(id) },
+    fini:m=>{ const x=N[id]; if(x&&!x.a){ couper(); x.a=today(); ecrireN(x); } render(); if(m) toast(m); } }); }
 
 /* =============================== Reprise : notes de l'Établi et vrac =============================== */
 function reprisePanneau(){ return PB&&PB.pret()?`<div class="alerte"><div><b>Reprise.</b> Je reprends ici les notes de tes projets (feuilles de notes de l'Établi) et ce qui attend dans « En vrac ». Les notes restent aussi dans l'Établi en sauvegarde ; le vrac déménage ici.</div><button class="btn" data-act="reprise">Reprendre</button></div>`:''; }
@@ -798,7 +806,7 @@ document.addEventListener('click',e=>{
     const w=W[k]||{}, n=AXES.filter(x=>w[x[0]]).length; fermer(); ui.tab='journal'; ui.page=null; ui.wk=k; render(); toast(n===3?'Semaine notée':'Noté ('+n+' axe'+(n>1?'s':'')+' sur 3)'); return; }
   if(a==='rappelOn'||a==='rappelOff'||a==='rappelTest'){ el.disabled=true; ({rappelOn,rappelOff,rappelTest})[a]().then(()=>{ if(a==='rappelOn') toast('Rappel activé sur cet appareil'); if(a==='rappelOff') toast('Rappel désactivé'); render(); })
     .catch(err=>{ el.disabled=false; toast('Impossible : '+((err&&err.message)||err)); }); return; }
-  if(a==='classer'){ classerSheet(id); return; }
+  if(a==='classer'){ rangerIdee(id); return; }
   if(a==='classerVers'){ const n=N[id], r=el.dataset.r; if(!n) return; n.p=r; n.o=ordreFin(r); ecrireN(n); fermer(); render(); toast('Rangé dans '+nomRacine(r)); return; }
   if(a==='fermer'){ fermer(); return; }
   if(a==='collerClaude'){ collerSheet(); return; }

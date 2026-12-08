@@ -627,9 +627,11 @@
     /* ---------- « + » (07.12, retours de Chloé) : d'abord le choix Tâche / Événement ----------
        ctx.projet, ctx.preset ou ctx.evenement → directement l'éditeur d'événement (fiche projet, bulles des règles…) ;
        ctx.tache → directement le formulaire de tâche ; ctx.ou = 'p:<id>' | 'd:<id>' le présélectionne. */
-    let NCTX = null, TQ = null;
+    let NCTX = null, TQ = null, APRES = null;
+    /* ctx.apres(x) : appelé une fois la tâche ou l'événement enregistré (le Ranger commun archive alors l'idée, LOCUS 08.12) */
+    const apres = (x) => { const f = APRES; APRES = null; if (f) { try { f(x); } catch (e) {} } };
     function nouveau(ctx, r) {
-      ctx = ctx || {};
+      ctx = ctx || {}; APRES = typeof ctx.apres === 'function' ? ctx.apres : null;
       if (r || ctx.preset || ctx.projet || ctx.evenement || ctx.debut) { nouvelEvenement(ctx, r); return; }
       if (ctx.tache) { nouvelleTacheF(ctx); return; }
       NCTX = ctx; X = null;
@@ -669,7 +671,7 @@
       if (!t) { toast('Écris la tâche'); $('tq-t').focus(); return; }
       if (!ou) { toast('Choisis où elle vit : Pro, Perso ou un projet'); return; }
       const q = { t, ou, jour: $('tq-jour').value || null, due: $('tq-due').value || null, admin: $('tq-admin').checked };
-      fermer(); const x = await C.creerTache(q); if (x) toast('Tâche ajoutée · ' + x.de + (q.jour ? ' · ' + dateL(q.jour) : ''));
+      fermer(); const x = await C.creerTache(q); if (x) { toast('Tâche ajoutée · ' + x.de + (q.jour ? ' · ' + dateL(q.jour) : '')); apres(x); }
     }
     /* la fiche d'une tâche de projet ou de domaine : où elle vit, la cocher, changer son jour */
     function ficheTache(x) {
@@ -774,7 +776,7 @@
       Object.keys(opt).forEach((x) => { if (opt[x] === undefined) delete opt[x]; });
       const r = Object.assign({}, R, { rappels: RAP.length ? RAP.slice() : null, titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? +$('e-duree').value : R.duree_min || null,
         lieu: $('e-lieu').value.trim() || null, note: $('e-note').value.trim() || null, options: opt });
-      fermer(); const id = await C.enregistrerEv(r); if (id) toast(R.id ? 'Modifié' : 'Ajouté');
+      fermer(); const id = await C.enregistrerEv(r); if (id) { toast(R.id ? 'Modifié' : 'Ajouté'); if (!R.id) apres({ id }); }
     }
     async function clic(e) {
       const b = e.target.closest('button'); if (!b) return;

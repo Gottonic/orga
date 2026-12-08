@@ -76,6 +76,25 @@ iframe.dans.actif.vu{opacity:1;pointer-events:auto}
 .proj b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .proj small{font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .proj .pt{width:10px;height:10px;border-radius:3px;flex:none}
+.auj{gap:6px}
+.auj .c-tete h2{font-size:16px}
+.auj-plus{width:32px;height:32px;border-radius:99px;border:0;background:var(--accent);color:var(--on-acc);display:grid;place-items:center;cursor:pointer;flex:none}
+.auj-plus .ic{width:16px;height:16px}
+.auj .eyebrow{color:var(--on-page-2)}
+.auj-l{display:flex;align-items:flex-start;gap:10px;background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 12px;cursor:pointer}
+.auj-l input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--accent)}
+.auj-l .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.auj-l b{font-weight:600;overflow-wrap:anywhere}
+.auj-l small{font-size:12.5px;color:var(--ink-3)}
+.auj-l.fait b{text-decoration:line-through;color:var(--ink-3);font-weight:500}
+.auj-ech{display:flex;flex-direction:column;gap:4px;padding-top:4px}
+.auj-ech button{border:0;background:none;color:var(--on-page);font:500 13.5px var(--f-body);text-align:left;padding:4px 2px;cursor:pointer}
+.auj-ech button.passe b{text-decoration:underline}
+.auj-ech i{font-style:normal;color:var(--warn)}
+.auj-ech b{font-weight:600}
+.auj-ech small{color:var(--on-page-2);font-size:12px}
+.auj-vide{margin:0;font-size:14px;color:var(--on-page-2)}
+.auj-lien{border:0;background:none;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:0}
 .seance{display:flex;align-items:center;gap:12px}
 .seance .tx{flex:1;min-width:0;display:flex;flex-direction:column}
 .seance b{font:700 16px/1.2 var(--f-display);letter-spacing:-.02em}
@@ -192,6 +211,7 @@ pre.claude{margin:0;white-space:pre-wrap;background:var(--surface);border-radius
 <script src="commun/achats.js"></script>
 <script src="commun/profil.js"></script>
 <script src="commun/calendrier.js"></script>
+<script src="commun/ranger.js"></script>
 <script src="commun/notif.js"></script>
 <script>
 'use strict';
@@ -337,6 +357,7 @@ function vAccueil(){
   /* Admin (29.11) : le jour où une demi-journée « Admin » est posée dans le calendrier, un bouton ouvre la page Admin */
   const ADM=adminDuJour(); if(ADM.length) h+=`<button class="tuile-sem" type="button" id="b-admin"><span class="pl">${P('journal')}</span><span class="tx"><b>Admin</b><small>${esc(ADM.map(x=>x.debut?x.debut:x.moment==='matin'?'ce matin':x.moment==='aprem'?'cet après-midi':'aujourd’hui').join(', '))} · familles, cases à cocher, minuteur</small></span>${P('suivant')}</button>`;
   h+=`<form class="ligne" id="f-vide" autocomplete="off">${PRF&&PRF.logoCal?`<button type="button" class="sem-n logo" id="b-semaine" title="Ouvrir le calendrier" aria-label="Ouvrir le calendrier"><i>${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][new Date().getMonth()]}</i><b>${new Date().getDate()}</b></button>`:`<button type="button" class="sem-n" id="b-semaine" title="Voir la semaine ${wkNum(CUR())}" aria-label="Voir le planning de la semaine ${wkNum(CUR())}">${wkNum(CUR())}</button>`}<input id="i-vide" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
+  if(act('aujourdhui')) h+=carteAuj();
   /* les objectifs se notent / se corrigent ici (25.11 : avant, il fallait les écrire dans le journal de la Bibliothèque) */
   if(!epure&&(o.principal||o.secondaire||o.conseil)) h+=`<section class="obj" id="b-obj" role="button" tabindex="0" style="cursor:pointer" aria-label="Objectifs de la semaine, toucher pour modifier"><span class="eyebrow">Objectif de la semaine</span>${o.principal?`<b>${esc(o.principal)}</b>`:''}${o.secondaire?`<span>${esc(o.secondaire)}</span>`:''}${o.conseil?`<span class="conseil">${esc(o.conseil)}</span>`:''}</section>`;
   else if(!epure&&(!PRF||PRF.style!=='neutre')) h+=`<button type="button" class="obj-vide" id="b-obj">+ Noter les objectifs de la semaine ${wkNum(CUR())}</button>`;
@@ -548,6 +569,26 @@ function triHtml(n){
   else if(der==='bn') h=notesHtml(n);
   else if(der==='a:forge') h=`<span class="eyebrow">La Forge</span><div class="act">${chip('fr','Remarque de la semaine')}</div>`;
   return `<div class="tri" style="display:flex;flex-direction:column;gap:8px;padding-top:4px">${h}${bas}</div>`; }
+/* Ranger commun (retours de Chloé du 07.12, point 1 ; commun/ranger.js) : la même feuille qu'à la Bibliothèque. Tâche et
+   événement passent par le calendrier (Pro, Perso ou un projet) ; le reste par triFaire comme avant. « Aussi » : les rangements
+   propres à la routine de Nicolas (2 minutes, liste à placer, journal, projet, Mine, Forge, envie à mijoter), selon Mon Locus.
+   « Ranger ensemble » (plusieurs idées) garde l'arborescence ci-dessus. */
+function rangerIdee(id){
+  const n=B['n:'+id]; if(!n) return; const PRF=prof(), act=a=>!window.LocusProfil||LocusProfil.actif(PRF,a), village=!PRF||PRF.style!=='neutre';
+  const nav=ch=>()=>{ R.tri={id,ch}; vRoutine(); };
+  const ex=[];
+  if(!PRF||PRF.m2!==false) ex.push({label:'⏱ Tâche de 2 minutes',faire:()=>triFaire(id,'t2')});
+  if(village){
+    ex.push({label:'Liste de tâches à placer',faire:()=>triFaire(id,'tl')});
+    if(act('etabli')) ex.push({label:'Dans un projet (note, achat…)',faire:nav(['a:etabli'])});
+    if(act('mine')) ex.push({label:'Un mandat de la Mine',faire:nav(['a:mine'])});
+    ex.push({label:'Journal de la semaine',faire:()=>triFaire(id,'bj')});
+    if(act('forge')) ex.push({label:'Remarque pour la Forge',faire:()=>triFaire(id,'fr')});
+    if(act('marche')&&AB&&AB.envie) ex.push({label:'Envie à mijoter',faire:()=>triFaire(id,'mj')});
+  }
+  LocusRanger.ouvrir({ t:n.t||'', C:CAL, PB, sb, uid:UID, toast, profil:PRF, extras:ex,
+    faire:{ projet:()=>triFaire(id,'np'), note:nav(['a:bibliotheque']), courses:()=>triFaire(id,'ma'), depense:()=>triFaire(id,'bs') },
+    fini:m=>{ const x=Object.assign({},B['n:'+id]); if(x.id&&!x.a){ x.a=AUJ(); ecrireB('n:'+x.id,x); } R.coche.delete(id); R.tri=null; vRoutine(); if(m) toast(m); } }); }
 const FEUILLES=['t2','tl','np','nd','pn','pt','pa','dn','dt','bj','ma','mj','bs','fr'];
 let OUVRIR_P=null;
 /* range une ligne ; renvoie le message, ou '' si rien n'a été fait. Les remarques de la Forge sont rassemblées dans « forge » (un seul envoi). */
@@ -731,7 +772,7 @@ $plein.addEventListener('click',e=>{
     if(k==='stress'){ const avant=w.stress!=null?w.stress:(w.calme!=null?11-w.calme:null); if(avant===n){ delete w.stress; delete w.calme; } else { w.stress=n; w.calme=Math.min(10,Math.max(1,11-n)); } }
     else if(w[k]===n) delete w[k]; else w[k]=n; ecrireB('w:'+Pr,w); vRoutine(); return; }
   if(a==='obj'){ garderNote(); const w=Object.assign({},B['w:'+Pr]||{}), ev=Object.assign({},w.obj||{}), k=el.dataset.k, v=el.dataset.v; if(ev[k]===v) delete ev[k]; else ev[k]=v; w.obj=ev; ecrireB('w:'+Pr,w); vRoutine(); return; }
-  if(a==='tri'){ R.tri={id:el.dataset.id,ch:[]}; vRoutine(); return; }
+  if(a==='tri'){ if(el.dataset.id!=='*'&&window.LocusRanger){ rangerIdee(el.dataset.id); return; } R.tri={id:el.dataset.id,ch:[]}; vRoutine(); return; }
   if(a==='triAnnuler'){ R.tri=null; vRoutine(); return; }
   if(a==='triRetour'){ if(R.tri){ if(R.tri.ch[R.tri.ch.length-1]==='bn'&&R.tri.nav&&R.tri.nav.length) R.tri.nav.pop(); else { R.tri.ch.pop(); R.tri.nav=[]; } } vRoutine(); return; }
   if(a==='notesVa'){ if(R.tri){ (R.tri.nav=R.tri.nav||[]).push(el.dataset.v); vRoutine(); } return; }
@@ -888,8 +929,44 @@ async function entrer(user){
   UID=user.id; reprendre(); PB=Projets.base(sb,UID); try{ AB=window.Achats?Achats.base(sb,UID):null; }catch(e){ AB=null; } PB.surChangement(()=>{ if($plein.hidden) render(); else if(CALV&&document.getElementById('r-cal')) CALV.dessiner(); else if($plein.dataset.e) vRoutine(); });
   /* le Calendrier (commun/calendrier.js) : étapes de la routine, planning du texte pour Claude */
   try{ CAL=window.Calendrier?Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'',ouvrirProjet:id=>ouvrirDans('etabli','','p:'+id)}):null; }catch(e){ CAL=null; }
+  if(CAL){ CAL.surChangement(()=>majAuj(true)); PB.surChangement(()=>majAuj(true)); }
   if(CAL) CAL.surChangement(()=>{ miroirCal(); if($plein.hidden&&!$dans&&document.getElementById('b-semaine')&&!!adminDuJour().length!==!!document.getElementById('b-admin')) render(); if(CALV&&document.getElementById('r-cal')){ CALV.dessiner(); if(etapeIci()==='agenda'){ const b=document.getElementById('r-cals'); if(b) b.innerHTML=vCalendriers(); } } });
   PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); }
+/* ===== Carte « Aujourd'hui » (retours de Chloé du 07.12, point 8 ; réglage Mon Locus › Aujourd'hui : Neutre oui, Village non) =====
+   Les tâches du jour et en retard, à cocher, puis les échéances proches : C.duJour(). Cocher passe par C.cocherEl, comme le
+   calendrier, l'Admin et l'Établi : une tâche cochée ici l'est partout. Toucher une échéance ouvre la fiche de la tâche. */
+let AJ=null, AJ_EN=false;
+async function majAuj(leger){
+  if(!CAL||AJ_EN) return; AJ_EN=true; const d=AUJ();
+  try{ AJ={date:d,r:await CAL.duJour(d,leger?{sansCharger:true}:undefined)}; }catch(e){ AJ={date:d,r:null}; }
+  AJ_EN=false; const el=document.getElementById('c-auj'); if(el) el.outerHTML=carteAuj();
+}
+function quandAuj(j){ const a=AUJ(); if(j<a) return 'dépassée'; if(j===a) return 'aujourd’hui'; const d=new Date(j+'T12:00:00'), n=Math.round((d-new Date(a+'T12:00:00'))/864e5);
+  return n===1?'demain':['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][d.getDay()]; }
+function depuisAuj(j){ const d=new Date(j+'T12:00:00'), n=Math.round((new Date(AUJ()+'T12:00:00')-d)/864e5); return n===1?'depuis hier':n<7?'depuis '+['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'][d.getDay()]:'depuis le '+d.getDate()+'.'+(d.getMonth()+1); }
+function carteAuj(){
+  const tete=x=>`<article class="carte auj" id="c-auj"><div class="c-tete"><h2>Aujourd’hui</h2>${x||''}<button type="button" class="auj-plus" id="b-auj-plus" aria-label="Ajouter une tâche pour aujourd’hui">${P('plus')}</button></div>`;
+  if(!AJ||AJ.date!==AUJ()){ if(CAL&&!AJ_EN) setTimeout(()=>majAuj(false),0); return tete()+`<p class="auj-vide">…</p></article>`; }
+  const R_=AJ.r; if(!R_) return tete()+`<p class="auj-vide">Pas chargé. <button type="button" class="auj-lien" id="b-auj-re">Réessayer</button></p></article>`;
+  const L=[...R_.retard.map(x=>({x,r:1})),...R_.jour.map(x=>({x,r:0}))]; AJ.items=L;
+  const fait=R_.jour.filter(x=>x.fait).length, tot=R_.jour.length;
+  const ligne=(o,i)=>`<label class="auj-l${o.x.fait?' fait':''}"><input type="checkbox" data-auj="${i}" ${o.x.fait?'checked':''}><span class="tx"><b>${esc(o.x.titre||'…')}</b>${o.x.de||o.r?`<small>${esc([o.r?depuisAuj(o.x.jour):'',o.x.de].filter(Boolean).join(' · '))}</small>`:''}</span></label>`;
+  let h=tete(tot?`<span class="eyebrow">${fait} sur ${tot}</span>`:'');
+  if(R_.retard.length) h+=`<span class="eyebrow">En retard</span>`+L.filter(o=>o.r).map(o=>ligne(o,L.indexOf(o))).join('');
+  if(tot) h+=(R_.retard.length?`<span class="eyebrow">Du jour</span>`:'')+L.filter(o=>!o.r).map(o=>ligne(o,L.indexOf(o))).join('');
+  if(!L.length) h+=`<p class="auj-vide">Rien de prévu aujourd’hui. <button type="button" class="auj-lien" id="b-auj-plus2">Ajouter une tâche</button></p>`;
+  if(R_.echeances.length) h+=`<div class="auj-ech">${R_.echeances.map((x,i)=>`<button type="button" data-auj-e="${i}"${x.due<AUJ()?' class="passe"':''}><i aria-hidden="true">⚑</i> Échéance ${esc(quandAuj(x.due))} : <b>${esc(x.titre||'…')}</b>${x.de?` <small>${esc(x.de)}</small>`:''}</button>`).join('')}</div>`;
+  return h+`</article>`;
+}
+document.addEventListener('change',async e=>{
+  const c=e.target; if(!c.matches||!c.matches('input[data-auj]')||!AJ||!AJ.items||!CAL) return;
+  const o=AJ.items[Number(c.dataset.auj)]; if(!o) return; const v=c.checked, l=c.closest('.auj-l'); if(l) l.classList.toggle('fait',v);
+  const ok=await CAL.cocherEl(o.x,v); if(!ok){ c.checked=!v; if(l) l.classList.toggle('fait',!v); } majAuj(true); });
+document.addEventListener('click',e=>{
+  if(!CAL) return; const b=e.target.closest('[data-auj-e]');
+  if(b&&AJ&&AJ.r){ const x=AJ.r.echeances[Number(b.dataset.aujE)]; if(x) CAL.fiche(x); return; }
+  if(e.target.closest('#b-auj-plus,#b-auj-plus2')){ CAL.nouveau({tache:true,jour:AUJ()}); return; }
+  if(e.target.closest('#b-auj-re')){ AJ=null; majAuj(false); } });
 /* la semaine en cours, pour le bouton Admin du jour (et le calendrier de la routine) */
 function calJour(){ if(!CAL) return; const m=Projets.lundi(CUR()); CAL.charger(m,plusJ(m,6)); }
 (async function(){
