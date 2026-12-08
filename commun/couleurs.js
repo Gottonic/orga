@@ -91,6 +91,11 @@
     let st = document.getElementById('locus-couleurs');
     if (!st) { st = document.createElement('style'); st.id = 'locus-couleurs'; (document.head || document.documentElement).appendChild(st); }
     const c = css(ch); if (st.textContent !== c) st.textContent = c;
+    /* Textes d'aide (inventaire du 08.12) : réglage Mon Locus « aides » ; Neutre allumé, Village coupé. Les textes marqués
+       class="aide" sont cachés par commun/cadre.css quand <html data-aides="0">. Posé ici, dans le <head>, pour éviter qu'ils clignotent. */
+    const pr = p === undefined ? profil() : p;
+    const ai = pr && typeof pr.aides === 'boolean' ? pr.aides : !(pr && pr.style !== 'neutre');
+    document.documentElement.setAttribute('data-aides', ai ? '1' : '0');
     /* la barre du téléphone : l'en-tête de l'app. Vivaldi : on change le contenu de la balise, jamais la balise elle-même. */
     const lieu = document.documentElement.getAttribute('data-lieu'), m = document.querySelector('meta[name="theme-color"]');
     if (lieu && m) {

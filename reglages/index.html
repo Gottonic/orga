@@ -280,6 +280,7 @@ function dessinerProfil(){
     <p class="sous">Calendrier</p><div class="choix">${[['heures','Zoom : heures','La semaine en heures, de gauche à droite'],['journee','Zoom : journée','Un seul jour, les heures de haut en bas']].map(([v,t,d])=>`<button type="button" data-zoom="${v}" aria-pressed="${P.zoom===v}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
     <div class="choix">${[['numero','Numéro de semaine','Sur l’accueil : le numéro (49) ouvre le calendrier'],['logo','Logo de calendrier','Sur l’accueil : un calendrier avec le jour ; les dates plutôt que les numéros']].map(([v,t,d])=>`<button type="button" data-semn="${v}" aria-pressed="${(P.logoCal?'logo':'numero')===v}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
     <p class="sous">Étapes de « ${esc(L.nom(P,'semaine'))} »</p><div class="etapes">${eta}</div>
+    <p class="sous">Textes d’aide</p><div class="etapes"><label><input type="checkbox" data-opt="aides" ${(typeof P.aides==='boolean'?P.aides:P.style==='neutre')?'checked':''}>Explications sous les titres, les étapes et les boutons</label></div>
     <p class="sous">Tâches</p><div class="etapes"><label><input type="checkbox" data-opt="m2" ${P.m2!==false?'checked':''}>Tâches de 2 minutes (au tri du vide-tête et dans « ${esc(L.nom(P,'semaine'))} »)</label></div>
     <p class="note" id="profil-etat">${P.le?'Enregistré.':''}</p>`;
   if(act&&$(act)){ const el=$(act); el.focus(); if(el.setSelectionRange&&el.value!=null) el.setSelectionRange(el.value.length,el.value.length); }
@@ -296,7 +297,7 @@ $('mon-locus').addEventListener('click',e=>{ const b=e.target.closest('button');
   if(b.dataset.zoom){ PROF.zoom=b.dataset.zoom; enregistrerProfil(true); return; }
   if(b.dataset.semn){ PROF.logoCal=b.dataset.semn==='logo'; enregistrerProfil(true); return; } });
 $('mon-locus').addEventListener('change',e=>{ const el=e.target; if(!PROF) return;
-  if(el.dataset.opt){ PROF[el.dataset.opt]=el.checked; enregistrerProfil(false); return; }
+  if(el.dataset.opt){ PROF[el.dataset.opt]=el.checked; enregistrerProfil(false); if(window.LocusCouleurs) LocusCouleurs.poser(PROF); return; }
   if(el.dataset.mod){ PROF.modules=Object.assign({},PROF.modules,{[el.dataset.mod]:el.checked?1:0}); enregistrerProfil(false); return; }
   if(el.dataset.etape){ const L=new Set(PROF.etapes); if(el.checked) L.add(el.dataset.etape); else L.delete(el.dataset.etape); PROF.etapes=LocusProfil.ETAPES.map(x=>x[0]).filter(k=>L.has(k)); enregistrerProfil(false); return; } });
 $('mon-locus').addEventListener('input',e=>{ const el=e.target; if(!PROF||!el.dataset.nom) return; PROF.noms=Object.assign({},PROF.noms,{[el.dataset.nom]:el.value}); if(!el.value.trim()) delete PROF.noms[el.dataset.nom]; enregistrerProfil(false); });

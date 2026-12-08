@@ -83,3 +83,6 @@ body::before{content:none!important}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{background:color-mix(in srgb,currentColor 28%,transparent);border-radius:8px;border:2px solid transparent;background-clip:padding-box}
 ::-webkit-scrollbar-button{display:none;height:0;width:0}
+
+/* Textes d'aide (réglage Mon Locus « Textes d'aide », inventaire du 08.12) : tout texte d'explication porte class="aide". */
+html[data-aides="0"] .aide{display:none!important}

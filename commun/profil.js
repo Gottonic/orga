@@ -60,10 +60,10 @@
   ];
   const MINUTEUR = [60, 15, 45];
   const STYLES = {
-    village: { style: 'village', menu: 'detail', notes: 'tout', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures', m2: true, zoom: 'heures', logoCal: false,
+    village: { style: 'village', menu: 'detail', notes: 'tout', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures', m2: true, aides: false, zoom: 'heures', logoCal: false,
       modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0, aujourdhui: 0 }, etapes: TOUTES.slice(),
       regles: [], modeles: [], familles: FAMILLES, minuteur: MINUTEUR },
-    neutre: { style: 'neutre', menu: 'epure', notes: 'autres', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures', m2: false, zoom: 'journee', logoCal: true,
+    neutre: { style: 'neutre', menu: 'epure', notes: 'autres', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures', m2: false, aides: true, zoom: 'journee', logoCal: true,
       modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1, aujourdhui: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
       regles: REGLES_NEUTRE, modeles: MODELES_NEUTRE, familles: FAMILLES, minuteur: MINUTEUR },
   };
