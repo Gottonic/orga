@@ -423,7 +423,7 @@ function editeur(root){
     <h2 class="titre" style="font-size:1.35rem">${esc(zoom.t||'…')}</h2>${zoom.d?`<p class="note">${esc(zoom.d)}</p>`:''}`; }
   h+=`<div class="ol" data-root="${esc(base)}">`+(L.map(({n,lv})=>{ const kids=enfants(n.id).length, lk=liens(n.t);
     return `<div class="ln${n.x?' fait':''}${n.a?' archi':''}${n.dos?' dos':''}" data-id="${n.id}" style="--lv:${lv}"><button class="bul${kids?' has':''}" data-act="bul" data-id="${n.id}" aria-label="${kids?(n.c?'Déplier':'Replier')+' ; double-clic : zoomer':'Zoomer'}" title="${kids?'Clic : plier · double-clic : zoomer':'Zoomer sur cette ligne'}">${kids?(n.c?'▸':'▾'):'•'}</button><textarea class="ti" data-id="${n.id}" rows="1" aria-label="Ligne" data-sans-brouillon>${esc(n.t)}</textarea><span class="lk">${lk}${root==='vide'&&!ui.zoom&&lv===0?`<button class="go" data-act="classer" data-id="${n.id}" title="Ranger cette idée">→</button>`:''}</span>${n.d!=null?`<textarea class="ti nd" data-nid="${n.id}" rows="1" data-sans-brouillon placeholder="Note…" aria-label="Note sous la ligne">${esc(n.d)}</textarea>`:''}</div>`; }).join('')
-    ||`<p class="vide">Vide. Touche ici pour écrire.</p>`)+`</div>`;
+    ||`<p class="vide">${SEUL&&root===SEUL?'Écris tes notes ici…':'Vide. Touche ici pour écrire.'}</p>`)+`</div>`;
   return h; }
 function apresRendu(){
   $view.querySelectorAll('textarea.ti,textarea.titreN').forEach(autoH);
@@ -438,7 +438,7 @@ function vVide(){
   <form class="capture" id="f-capture" autocomplete="off"><input class="in" id="i-capture" placeholder="Une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="btn plus" type="submit" aria-label="Noter (Entrée)" title="Noter (Entrée)"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v6a3 3 0 0 1-3 3H4M8 9l-4 4 4 4"/></svg></button></form>
   ${REG.reprise?'':reprisePanneau()}
   ${editeur('vide')}
-  <p class="note">→ range une idée dans un projet, un domaine ou le journal (le lundi, par exemple). Tab et Maj+Tab pour emboîter, Entrée pour une nouvelle ligne.</p>`; }
+  <p class="note aide">→ range une idée dans un projet, un domaine ou le journal (le lundi, par exemple). Tab et Maj+Tab pour emboîter, Entrée pour une nouvelle ligne.</p>`; }
 function etatP(p){ const e=Projets.etat(p,today()); return Projets.ETATS[e]||''; }
 /* Onglet Notes (15.11, idée de Nicolas) : une page libre façon Workflowy (racine « arbre »), avec en tête la ligne « Domaines ».
    Sous Domaines, chaque domaine de l'Établi : sa page a ses notes à lui et la liste de ses projets. Les notes d'un projet
@@ -518,7 +518,7 @@ function vNote(){ const n=N[ui.note], DS=dossiers(), d=dossierDe(n,DS)||DOS_NOTE
   return `<div class="fil"><button data-act="noteFermer">‹ Notes</button></div>
   <div class="ntete" style="--pc:${d.col}"><textarea class="titreN" data-id="${n.id}" rows="1" data-sans-brouillon placeholder="Titre" aria-label="Titre de la note">${esc(n.t)}</textarea>
   <div class="chips"><button class="chip" data-act="noteDossier" style="--pc:${d.col}"><i class="pt"></i>${esc(d.nom)}</button><span class="note">${esc(quand(infoNote(n,indexer()).m))}</span><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button><button class="chip" data-act="noteArch">Archiver la note</button>${corbeille(n.id,'Supprimer la note')}</div></div>
-  <div class="page">${editeur(n.id)}</div>${vide?'<p class="note">Touche la page pour écrire le texte de la note.</p>':''}`; }
+  <div class="page">${editeur(n.id)}</div>${vide?'<p class="note aide">Touche la page pour écrire le texte de la note.</p>':''}`; }
 /* modifier un dossier depuis Post-its ou Liste (26.11) : nom, couleur ; un domaine se change dans l'Établi */
 const dosModifier=f=>f&&f.startsWith('l:')&&N[f.slice(2)]?`<button class="btn2" data-act="dosEdit" data-id="${f.slice(2)}">Modifier le dossier</button>`:f&&f.startsWith('d:')?`<a class="btn2" href="../etabli/#projets" style="text-decoration:none">Domaine : dans l’Établi</a>`:'';
 function dosSheet(id){ const n=N[id]; if(!n) return; const cur=n.col||'';
@@ -541,13 +541,13 @@ function vPage(){
   if(r.startsWith('p:')){ location.href='../etabli/#'+r; return '<p class="note">Ouverture de la fiche dans l’Établi…</p>'; }
   const did=r.slice(2), ps=projetsDe(did), vide=!enfants(r).length;
   return `<div class="fil"><button data-act="page" data-r="">‹ Notes</button> › <button data-act="page" data-r="">Domaines</button></div><h2 class="titre">${esc(nomRacine(r))} <small>domaine</small></h2>
-  ${ps.length?`<p class="cap">Projets · leurs notes sont dans l’Établi</p><ul class="plinks">${ps.map(lienProjet).join('')}</ul>`:''}
+  ${ps.length?`<p class="cap">Projets<span class="aide"> · leurs notes sont dans l’Établi</span></p><ul class="plinks">${ps.map(lienProjet).join('')}</ul>`:''}
   <p class="cap">Notes du domaine</p>
   <div class="chips"><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>${vide?'<button class="chip" data-act="modele">+ Plan / À faire / Ressources / Journal</button>':''}${did!=='autres'?`<a class="chip" href="../etabli/#projets" style="text-decoration:none">Domaine dans l’Établi</a>`:''}</div>
   ${editeur(r)}`; }
 /* mode « seul » : les notes d'un projet, montrées dans l'Établi */
 function vSeul(){ const vide=!enfants(SEUL).length; setTimeout(annoncerAttente,0);
-  return `${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="chips"${DANS&&!vide?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}${vide?'<button class="chip" data-act="modele">+ Plan / À faire / Ressources / Journal</button>':''}</div>${editeur(SEUL)}`; }
+  return `${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="chips"${DANS?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}</div>${editeur(SEUL)}`; } /* 08.12 (inventaire, ETA-13) : plus de modèle Plan / À faire / Ressources / Journal dans la fiche projet ; les notes déjà écrites ne changent pas */
 function vJournal(){
   const k=ui.wk||(ui.wk=wkKey(new Date())), w=W[k]||{};
   return `<h2 class="titre">Journal</h2>
@@ -605,7 +605,7 @@ async function rappelTest(){ const reg=await navigator.serviceWorker.ready;
    Les objectifs vont dans le journal de la semaine ; les projets reçoivent la semaine au planning de l'Établi. */
 function collerSheet(){ const k=ui.wk||wkKey(new Date());
   $sheet.innerHTML=`<div class="sh"><h3>Bloc de la séance</h3><button class="btn2" data-act="fermer">Fermer</button></div>
-  <p class="note">Colle ici le bloc « LOCUS » que Claude t'a donné à la fin de la séance du lundi. Il va dans la semaine ${esc(wkLabel(k))}.</p>
+  <p class="note aide">Colle ici le bloc « LOCUS » que Claude t'a donné à la fin de la séance du lundi. Il va dans la semaine ${esc(wkLabel(k))}.</p>
   <textarea class="in" id="i-bloc" rows="8" placeholder="LOCUS&#10;OBJECTIF PRINCIPAL : …&#10;OBJECTIF SECONDAIRE : …&#10;CONSEIL : …&#10;PROJETS : … ; …"></textarea>
   <button class="btn" data-act="appliquerBloc">Ajouter au journal et au planning</button>`; $scrim.hidden=false; setTimeout(()=>{ const t=document.getElementById('i-bloc'); if(t) t.focus(); },30); }
 /* 16.11 : plus d'émojis devant les objectifs et le conseil (demande de Nicolas) ; les lignes déjà collées sont corrigées une fois */
@@ -744,7 +744,7 @@ function classerSheet(id,q){
   const au=P.filter(p=>(!p.parent||!D.some(d=>d.id===p.parent))&&ok(p.name)); if(au.length) L+=`<li class="g">Autres projets</li>`+au.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join('');
   $sheet.innerHTML=`<div class="sh"><h3>Dans une note</h3><button class="btn2" data-act="fermer">Fermer</button></div><p style="margin:0"><b>${esc(n.t||'…')}</b></p>
   <input class="in" id="i-classer" data-id="${id}" placeholder="Chercher une note${aut?'':', un projet'}…" value="${esc(q)}" autocomplete="off"><ul class="pick">${L}</ul>
-  <p class="note">L'idée part en bas de la note ou de la page choisie, avec ses sous-lignes.${aut?'':' Pour un nouveau projet, crée-le dans l’Établi, puis range l’idée.'}</p>`;
+  <p class="note aide">L'idée part en bas de la note ou de la page choisie, avec ses sous-lignes.${aut?'':' Pour un nouveau projet, crée-le dans l’Établi, puis range l’idée.'}</p>`;
   $scrim.hidden=false; setTimeout(()=>{ const i=document.getElementById('i-classer'); if(i){ i.focus(); i.setSelectionRange(i.value.length,i.value.length); } },30); }
 function fermer(){ $scrim.hidden=true; $sheet.innerHTML=''; }
 /* Ranger commun (retours de Chloé du 07.12, point 1 ; commun/ranger.js) : les mêmes choix qu'à la routine ; « Note » garde le choix
