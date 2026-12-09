@@ -9,6 +9,7 @@
   const b = document.createElement('script'); b.src = src.replace(/cadre\.js(\?.*)?$/, 'brouillon.js'); document.head.appendChild(b); } catch (e) {} })();
 (function () {
   'use strict';
+  const RACINE_CADRE = (() => { try { const x = (document.currentScript && document.currentScript.src) || ''; return x ? x.replace(/commun\/cadre\.js(\?.*)?$/, '') : ''; } catch (e) { return ''; } })();
   const rgb = (v) => { const d = document.createElement('i'); d.style.color = v; document.body.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return c; };
   function appliquer() {
     const h = document.querySelector('header.oh'); if (!h || !document.body) return;
@@ -33,7 +34,8 @@
   /* Au premier plan sur l'accueil (18.11, demande de Nicolas) : l'accueil de Locus ouvre l'app dans un cadre par-dessus lui
      (?dans=accueil). Seule la feuille de l'app (#scrim) se voit, sur l'accueil assombri ; quand elle se ferme, le cadre dit
      « fermer » et l'accueil reprend la main. Les messages (toasts) de l'app sont montrés par l'accueil.
-     Avec &plein=1 (la Forge), toute l'app se voit, et c'est elle qui dit quand fermer. */
+     Avec &plein=1 (la Forge), toute l'app se voit, et c'est elle qui dit quand fermer.
+     Depuis le 09.12 (inventaire, ACC-16), l'app se voit toujours en entier (voir PLEIN_ECRAN). */
   function premierPlan() {
     const q = new URLSearchParams(location.search); if (q.get('dans') !== 'accueil' || window.parent === window) return;
     const dire = (o) => { try { parent.postMessage(Object.assign({ locus: 1 }, o), location.origin); } catch (e) {} };
@@ -41,7 +43,10 @@
     /* fenêtre gardée prête en arrière-plan (&attente=1) : l'accueil envoie « ouvrir » au moment du toucher */
     addEventListener('message', (e) => { const d = e.data; if (e.origin !== location.origin || e.source !== parent || !d || d.locus !== 'ouvrir') return; document.dispatchEvent(new CustomEvent('locus:ouvrir', { detail: d })); });
     const html = document.documentElement; html.classList.add('dans-acc');
-    if (!q.get('plein')) {
+    /* inventaire du 08.12 (ACC-16) : Nicolas préfère le plein écran, pour toutes les apps. L'app se voit en entier, sa feuille
+       par-dessus ; fermer la feuille ramène toujours à l'accueil. Ancien rendu (seule la feuille, sur l'accueil assombri) : PLEIN_ECRAN = false. */
+    const PLEIN_ECRAN = true;
+    if (!q.get('plein') && !PLEIN_ECRAN) {
       const st = document.createElement('style');
       st.textContent = 'html.dans-acc,html.dans-acc body{background:transparent!important}html.dans-acc body::before{display:none!important}' +
         'html.dans-acc body>*:not(#scrim):not(#toast):not(.toast):not(#login):not(.cal-scrim):not(script){display:none!important}';
@@ -58,6 +63,17 @@
     if (to) { let der = ''; new MutationObserver(() => { if (to.hidden) { der = ''; return; } const s = to.querySelector('span'), x = ((s || to).textContent || '').trim(); if (x && x !== der) { der = x; dire({ toast: x }); } }).observe(to, { attributes: true, childList: true, subtree: true, characterData: true }); }
   }
   premierPlan();
+  /* Une seule connexion (inventaire du 08.12, P-22) : une app ouverte seule, sans session, ne demande plus de se connecter
+     chez elle ; elle renvoie à l'accueil, qui est le seul écran de connexion. Dans le cadre de l'accueil, rien ne change. */
+  function uneConnexion() {
+    const lg = document.getElementById('login'); if (!lg || window.parent !== window) return;
+    let t = null;
+    const voir = () => { clearTimeout(t); if (lg.hidden) return; t = setTimeout(() => {
+      if (!lg.hidden) location.replace(RACINE_CADRE || '../');
+    }, 400); };
+    new MutationObserver(voir).observe(lg, { attributes: true, attributeFilter: ['hidden'] }); voir();
+  }
+  uneConnexion();
   /* Une sélection de texte commencée dans une feuille et relâchée sur le fond ne ferme plus la feuille (18.11) :
      le clic n'atteint le fond (#scrim) que si le doigt s'y était posé. */
   let posé = null;

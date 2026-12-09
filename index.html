@@ -28,7 +28,7 @@ main{max-width:760px;margin:0 auto;padding:14px max(14px,env(safe-area-inset-rig
 .ligne input{flex:1;min-width:0;height:48px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--pill);padding:0 16px;font-size:15px}
 .ligne input::placeholder{color:var(--ink-3);opacity:.8}
 #plein .vide-r{margin:0 0 10px}#plein .vide-r input{height:40px;font-size:14px}#plein .vide-r .rondb{width:40px;height:40px}
-.sem-n{flex:none;width:48px;height:48px;border-radius:14px;background:#17141C;color:#F3F1E7;display:grid;place-items:center;font:700 24px/1 var(--f-display);letter-spacing:-.04em;border:0;padding:0;cursor:pointer}
+.sem-n{flex:none;width:48px;height:48px;border-radius:14px;background:var(--ink);color:var(--surface);display:grid;place-items:center;font:700 24px/1 var(--f-display);letter-spacing:-.04em;border:0;padding:0;cursor:pointer}
 /* 02.12 (Mon Locus › logo de calendrier, Neutre) : un petit calendrier avec le jour, au lieu du numéro de semaine */
 .sem-n.logo{display:flex;flex-direction:column;overflow:hidden}
 .sem-n.logo i{display:block;width:100%;font:700 9.5px/15px var(--f-mono);letter-spacing:.08em;text-transform:uppercase;font-style:normal;background:color-mix(in srgb,currentColor 24%,transparent)}
@@ -87,6 +87,10 @@ iframe.dans.actif.vu{opacity:1;pointer-events:auto}
 .auj-l b{font-weight:600;overflow-wrap:anywhere}
 .auj-l small{font-size:12.5px;color:var(--ink-3)}
 .auj-l.fait b{text-decoration:line-through;color:var(--ink-3);font-weight:500}
+.auj-rv{display:flex;flex-direction:column;gap:4px}
+.auj-rv button{display:flex;gap:10px;align-items:baseline;border:0;background:var(--surface);color:var(--ink);border-radius:12px;padding:9px 12px;text-align:left;font:inherit;cursor:pointer}
+.auj-rv .hr{font:600 12.5px var(--f-mono);color:var(--ink-3);flex:none}
+.auj-rv b{font-weight:600;overflow-wrap:anywhere}
 .auj-ech{display:flex;flex-direction:column;gap:4px;padding-top:4px}
 .auj-ech button{border:0;background:none;color:var(--on-page);font:500 13.5px var(--f-body);text-align:left;padding:4px 2px;cursor:pointer}
 .auj-ech button.passe b{text-decoration:underline}
@@ -147,6 +151,7 @@ a.carre:active,.carte a:active{filter:brightness(.95)}
 .plein header h2{margin:0;flex:1;font:700 15px/1.2 var(--f-display);letter-spacing:-.02em}
 .plein header .eyebrow{color:var(--on-page-2);padding-right:6px}
 .plein .corps{flex:1;overflow:auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:16px;max-width:760px;width:100%;margin:0 auto}
+.plein nav.pied .etape-n{flex:none;align-self:center;font:600 11px/1 var(--f-mono);letter-spacing:.06em;color:var(--on-page-2);white-space:nowrap}
 .plein nav.pied{flex:none;display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));max-width:760px;width:100%;margin:0 auto}
 .pied button{height:48px;border-radius:var(--pill);font-weight:600;cursor:pointer;padding:0 20px}
 .pied .sec{background:none;border:1px solid var(--line);color:var(--on-page)}
@@ -346,17 +351,18 @@ function cartePrio(nom){ const m=prioMode(), R=Projets.priorites(PB?PB.liste():[
 function carre(app,nom,href,bouton){ return `<article class="carre" data-lieu="${app}"><a href="${href}">${PL(app)}<span class="nom">${nom}</span></a>${bouton||''}</article>`; }
 const adminDuJour=()=>CAL?CAL.elements(AUJ(),AUJ()).filter(x=>x.src==='e'&&x.type==='admin'&&!x.lie):[];
 function vAccueil(){
-  const N=semaineRoutine(), fait=((B['s:routine']||{}).fait||[]).includes(N);
+  /* P-14 (inventaire du 08.12) : en menu épuré, une semaine organisée depuis le calendrier compte aussi comme faite (la tuile le dit) */
+  const N=semaineRoutine(), PRF0=prof(), fait=((B['s:routine']||{}).fait||[]).includes(N)||!!(PRF0&&PRF0.menu==='epure'&&CAL&&CAL.org&&CAL.org(N)==='fait');
   const o=objectifs(CUR()), P_=projetsDuJour(), S_=seancesDuJour(), pj=protJour();
   /* « Mon Locus » (25.11) : modules affichés, noms, menu épuré ou détaillé, palette (commun/profil.js) */
   const PRF=prof(), epure=PRF&&PRF.menu==='epure', act=id=>!window.LocusProfil||LocusProfil.actif(PRF,id), nm=id=>window.LocusProfil?LocusProfil.nom(PRF,id):id;
   appliquerPalette(PRF);
   let h='';
   if(!profilChoisi()) h+=`<section class="bienvenue"><b>Bienvenue dans Locus</b><span>Comment veux-tu ton accueil ? Tu pourras tout changer dans les Réglages, « Mon Locus ».</span><div class="choix2"><button type="button" data-style-init="village"><b>Village</b><small>Chaque app est un lieu, l’accueil montre ta journée</small></button><button type="button" data-style-init="neutre"><b>Neutre</b><small>Des noms simples, un accueil épuré</small></button></div></section>`;
-  if(act('semaine')&&(epure||jourRoutine()&&!fait)) h+=`<button class="tuile-sem" type="button" id="b-routine"><span class="pl">${P('lecture')}</span><span class="tx"><b>${esc(nm('semaine'))}</b><small>${epure?(fait?'Faite cette semaine':'À faire cette semaine'):PRF&&PRF.style==='neutre'?'Vide-tête, tâches, semaine':'Humeur, journal, boîtes, Banque, vide-tête, tâches, semaine, puis Claude'}</small></span>${P('suivant')}</button>`;
+  if(act('semaine')&&(epure||jourRoutine()&&!fait)) h+=`<button class="tuile-sem" type="button" id="b-routine"><span class="pl">${P('lecture')}</span><span class="tx"><b>${esc(nm('semaine'))}</b>${epure?`<small>${fait?'Faite cette semaine':'À faire cette semaine'}</small>`:`<small class="aide">${PRF&&PRF.style==='neutre'?'Vide-tête, tâches, semaine':'Humeur, journal, boîtes, Banque, vide-tête, tâches, semaine, puis Claude'}</small>`}</span>${P('suivant')}</button>`;
   /* Admin (29.11) : le jour où une demi-journée « Admin » est posée dans le calendrier, un bouton ouvre la page Admin */
-  const ADM=adminDuJour(); if(ADM.length) h+=`<button class="tuile-sem" type="button" id="b-admin"><span class="pl">${P('journal')}</span><span class="tx"><b>Admin</b><small>${esc(ADM.map(x=>x.debut?x.debut:x.moment==='matin'?'ce matin':x.moment==='aprem'?'cet après-midi':'aujourd’hui').join(', '))} · familles, cases à cocher, minuteur</small></span>${P('suivant')}</button>`;
-  h+=`<form class="ligne" id="f-vide" autocomplete="off">${PRF&&PRF.logoCal?`<button type="button" class="sem-n logo" id="b-semaine" title="Ouvrir le calendrier" aria-label="Ouvrir le calendrier"><i>${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][new Date().getMonth()]}</i><b>${new Date().getDate()}</b></button>`:`<button type="button" class="sem-n" id="b-semaine" title="Voir la semaine ${wkNum(CUR())}" aria-label="Voir le planning de la semaine ${wkNum(CUR())}">${wkNum(CUR())}</button>`}<input id="i-vide" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
+  const ADM=adminDuJour(); if(ADM.length) h+=`<button class="tuile-sem" type="button" id="b-admin"><span class="pl">${P('journal')}</span><span class="tx"><b>Admin</b><small>${esc(ADM.map(x=>x.debut?x.debut:x.moment==='matin'?'ce matin':x.moment==='aprem'?'cet après-midi':'aujourd’hui').join(', '))}<span class="aide"> · familles, cases à cocher, minuteur</span></small></span>${P('suivant')}</button>`;
+  h+=`<form class="ligne" id="f-vide" autocomplete="off">${PRF&&PRF.logoCal?`<button type="button" class="sem-n logo" id="b-semaine" title="Ouvrir le calendrier" aria-label="Ouvrir le calendrier"><i>${['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'][new Date().getMonth()]}</i><b>${new Date().getDate()}</b></button>`:`<button type="button" class="sem-n logo" id="b-semaine" title="Voir la semaine ${wkNum(CUR())}" aria-label="Voir le planning de la semaine ${wkNum(CUR())}"><i>sem</i><b>${wkNum(CUR())}</b></button>`}<input id="i-vide" placeholder="Vide-tête" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
   if(act('aujourdhui')) h+=carteAuj();
   /* les objectifs se notent / se corrigent ici (25.11 : avant, il fallait les écrire dans le journal de la Bibliothèque) */
   if(!epure&&(o.principal||o.secondaire||o.conseil)) h+=`<section class="obj" id="b-obj" role="button" tabindex="0" style="cursor:pointer" aria-label="Objectifs de la semaine, toucher pour modifier"><span class="eyebrow">Objectif de la semaine</span>${o.principal?`<b>${esc(o.principal)}</b>`:''}${o.secondaire?`<span>${esc(o.secondaire)}</span>`:''}${o.conseil?`<span class="conseil">${esc(o.conseil)}</span>`:''}</section>`;
@@ -365,8 +371,8 @@ function vAccueil(){
   if(act('priorites')){ if(epure) carres.push(`<article class="carre" data-lieu="etabli"><a href="etabli/#priorites" data-dans="etabli" data-hash="priorites">${PL('priorites')}<span class="nom">${esc(nm('priorites'))}</span></a></article>`); else grandes.push(cartePrio(nm('priorites'))); }
   if(act('etabli')&&!epure&&P_.length) grandes.push(`<article class="carte" data-lieu="etabli"><a class="c-tete" href="etabli/">${PL('etabli')}<h2>${esc(nm('etabli'))}</h2><span class="eyebrow">Aujourd’hui</span></a>${P_.map(p=>{ const t=prochaine(p); return `<a class="proj" href="etabli/#p:${esc(p.id)}" data-dans="etabli" data-hash="p:${esc(p.id)}"><span class="em">${esc(p.emoji||'')}</span><span class="tx"><b>${esc(p.name)}</b><small>${Projets.nature(p)==='pro'?'Pro':'Perso'}${t?' · '+esc(t):''}</small></span><span class="pt" style="background:${esc(p.color||'#888')}"></span></a>`; }).join('')}</article>`);
   else if(act('etabli')) carres.push(carre('etabli',nm('etabli'),'etabli/'));
-  if(act('forge')&&!epure&&S_.length) grandes.push(`<article class="carte" data-lieu="forge"><a class="c-tete" href="forge/">${PL('forge')}<h2>${esc(nm('forge'))}</h2><span class="eyebrow">${S_.some(s=>s.run)?'En cours':S_.length>1?'Entraînements':'Entraînement'}</span></a>${S_.map(s=>`<div class="seance"><span class="tx"><b>${esc(s.t)}</b><small>${[s.min?'≈ '+fmtMin(s.min):'',s.run?'commencée':s.retard?'prévue '+JOURS[s.day]+', pas encore faite':''].filter(Boolean).join(' · ')}</small></span><button class="btn-acc" type="button" data-forge="${esc(s.id)}">${P('lecture')}${s.run?'Reprendre':'Démarrer'}</button></div>`).join('')}${pj?`<a class="prot-j" href="forge/#nutrition"><span class="eyebrow">Protéines du jour</span><b>${pj.g} g</b><small>${esc(pj.l)}</small></a>`:''}</article>`);
-  else if(act('forge')) carres.push(carre('forge',nm('forge'),'forge/',epure?'':pj?`<a class="prot-c" href="forge/#nutrition" title="Protéines du jour : ${esc(pj.l)}"><b>${pj.g} g</b><small>protéines</small></a>`:''));
+  if(act('forge')&&!epure&&S_.length) grandes.push(`<article class="carte" data-lieu="forge"><a class="c-tete" href="forge/">${PL('forge')}<h2>${esc(nm('forge'))}</h2><span class="eyebrow">${S_.some(s=>s.run)?'En cours':S_.length>1?'Entraînements':'Entraînement'}</span></a>${S_.map(s=>`<div class="seance"><span class="tx"><b>${esc(s.t)}</b><small>${[s.min?'≈ '+fmtMin(s.min):'',s.run?'commencée':s.retard?'prévue '+JOURS[s.day]+', pas encore faite':''].filter(Boolean).join(' · ')}</small></span><button class="btn-acc" type="button" data-forge="${esc(s.id)}">${P('lecture')}${s.run?'Reprendre':'Démarrer'}</button></div>`).join('')}</article>`);
+  else if(act('forge')) carres.push(carre('forge',nm('forge'),'forge/',''));
   const marche=(`<article class="carte" data-lieu="marche" style="grid-column:span MARCHE"><a class="c-tete" href="marche/">${PL('marche')}<h2>${esc(nm('marche'))}</h2></a><form class="ligne" id="f-marche" autocomplete="off"><input id="i-marche" placeholder="Un achat à faire…" aria-label="Ajouter un achat au Marché" enterkeyhint="send" autocapitalize="sentences"><button class="rondb" type="submit" aria-label="Ajouter">${P('plus')}</button></form></article>`);
   const ch=chronoTxt();
   if(act('mine')) carres.push(carre('mine',nm('mine'),'mine/',epure?'':`<button class="rond" type="button" id="b-chrono" aria-label="${ch?'Chrono en cours : '+ch:'Démarrer le chrono'}">${ch?esc(ch):P('lecture')}</button>`));
@@ -380,7 +386,7 @@ function vAccueil(){
   let reste=mL===4?n-1:n; const fin=reste%3===2;
   const cs=carres.map((c,i)=>fin&&i>=n-2?c.replace('<article class="carre"','<article class="carre" style="grid-column:span 3"'):c);
   h+=`<div class="apps">${grandes.join('')}${avecMarche?marche.replace('span MARCHE','span '+mL):''}${cs.join('')}</div>`;
-  if(act('semaine')&&!epure&&!(jourRoutine()&&!fait)) h+=`<button type="button" id="b-routine" class="lien-r">Ouvrir ${PRF&&PRF.style==='neutre'?'« '+esc(nm('semaine'))+' »':'la routine du lundi'}</button>`;
+  if(act('semaine')&&!epure&&!(jourRoutine()&&!fait)) h+=`<button type="button" id="b-routine" class="lien-r">Ouvrir « ${esc(nm('semaine'))} »</button>`;
   if(sync&&!navigator.onLine) h+=`<p class="note">Hors ligne : ce que tu notes partira au retour du réseau.</p>`;
   $main.innerHTML=h;
 }
@@ -396,7 +402,7 @@ function render(){ if(!UID) return; if(document.activeElement&&$main.contains(do
 const $plein=document.getElementById('plein');
 const R={etape:1, sel:null, note:null, tri:null, coche:new Set()};
 /* ordre voulu par Nicolas (19.11, 20.11, 23.11) : humeur, journal, boîtes à vider, Banque, tâches pas faites, vide-tête, tâches de 2 minutes, agenda, projets, entraînements, tâches, Claude */
-const ETAPES=['Ta semaine passée','Le journal','La Forge','Vider les boîtes','La Banque','Les tâches pas faites','Vider la tête','Les tâches de 2 minutes','L’agenda','Placer les projets','Placer les entraînements','Placer les tâches','Pour Claude'];
+const ETAPES=['Ta semaine passée','Le journal','La Forge','Vider les boîtes','La Banque','Les tâches pas faites','Tri du vide-tête','Les tâches de 2 minutes','L’agenda','Placer les projets','Placer les entraînements','Placer les tâches','Pour Claude'];
 const CLES=['humeur','journal','sport','boites','banque','report','vide','deuxmin','agenda','projets','forge','taches','claude'];
 /* les étapes de la personne (« Mon Locus », 25.11) : celles cochées, sans celles d'un module coupé */
 function etapesActives(){ const p=prof(); let L=CLES.slice(); if(p&&window.LocusProfil){ const a=id=>LocusProfil.actif(p,id);
@@ -462,7 +468,7 @@ function vRoutine(){
   const EA=etapesActives(); if(e>EA.length){ R.etape=EA.length; return vRoutine(); }
   try{ localStorage.setItem(posK(),JSON.stringify({sem:N,k:EA[e-1],t:Date.now()})); }catch(er){}
   const pts=`<div class="points">${EA.map((_,i)=>`<span class="${i+1<=e?'on':''}${i+1===e?' ici':''}"></span>`).join('')}</div>`;
-  const tete=(t,s)=>`${pts}<div class="titre"><span class="eyebrow">Étape ${e}</span><h3>${t}</h3><p>${s}</p></div>`;
+  const tete=(t,s)=>`${pts}<div class="titre"><h3>${t}</h3><p class="aide">${s}</p></div>`;
   let c='';
   const k=EA[e-1];
   if(k==='humeur'){ const w=B['w:'+Pr]||{}; /* Stress (19.11, demande de Nicolas ; de 1 à 10 comme les autres depuis le 23.11) : 1 = pas du tout stressé, 10 = hyper stressé ; gardé dans « stress », et « calme » = 10 − stress pour la Bibliothèque et le pont du lundi */
@@ -504,7 +510,7 @@ function vRoutine(){
       return `<div class="idee"><div style="display:flex;gap:10px;align-items:flex-start">${R.plusieurs?`<label style="display:flex;cursor:pointer;flex:none;padding:1px 0"><input type="checkbox" data-coche="${esc(n.id)}" ${R.coche.has(n.id)?'checked':''} aria-label="Choisir pour ranger ensemble" style="width:20px;height:20px;margin:0;accent-color:#C3B6DF"></label>`:''}<span class="t" contenteditable="plaintext-only" data-titre="${esc(n.id)}" enterkeyhint="done" spellcheck="true" title="Toucher pour modifier" style="flex:1;min-width:0;outline:none;border-radius:6px;cursor:text">${esc(n.t||'')}</span>${n.report?'<span class="eyebrow" style="flex:none;padding-top:3px">reportée</span>':''}</div>${R.tri&&R.tri.id===n.id?triHtml(n):`<div class="act" style="align-items:center"><button type="button" class="disc" data-r="garder" data-id="${esc(n.id)}">Plus tard</button><button type="button" class="disc ico" data-r="archiver" data-id="${esc(n.id)}" aria-label="Archiver" title="Archiver">${P('archiver').replace('class="ic"','class="ic" style="width:16px;height:16px"')}</button><button type="button" class="disc ico" data-r="supprimer" data-id="${esc(n.id)}" aria-label="Supprimer" title="Supprimer">${P('corbeille').replace('class="ic"','class="ic" style="width:16px;height:16px"')}</button><span class="droite">${dv?devBouton(n,dv):''}<button type="button" class="ranger" data-r="tri" data-id="${esc(n.id)}">Ranger ›</button></span></div>`}</div>`; };
     const grp=R.coche.size?`<div class="idee" style="outline:2px solid var(--on-page);position:sticky;top:0;z-index:2"><b>${R.coche.size} idée${R.coche.size>1?'s':''} choisie${R.coche.size>1?'s':''}</b>${R.tri&&R.tri.id==='*'?triHtml({id:'*'}):`<div class="act" style="align-items:center"><button type="button" class="disc" data-r="decocher">Tout enlever</button><button type="button" class="disc" data-r="garder" data-id="*">Plus tard</button><button type="button" class="disc" data-r="archiver" data-id="*">Archiver</button><button type="button" class="disc" data-r="supprimer" data-id="*">Supprimer</button><span class="ressort"></span><button type="button" class="ranger" data-r="tri" data-id="*">Ranger ensemble ›</button></div>`}</div>`:'';
     const mode=L.length>1?`<div style="display:flex;justify-content:flex-end"><button type="button" class="chip" data-r="plusieurs" aria-pressed="${!!R.plusieurs}">${R.plusieurs?'Fini de choisir':'Choisir plusieurs'}</button></div>`:'';
-    c=tete('Vider la tête','Pour chaque idée : une tâche, ou une app où la ranger. Touche son texte pour le modifier. « Plus tard » la garde pour la semaine prochaine, « Archiver » la classe sans suite, « Supprimer » l’efface.')+mode+grp
+    c=tete('Tri du vide-tête','Pour chaque idée : une tâche, ou une app où la ranger. Touche son texte pour le modifier. « Plus tard » la garde pour la semaine prochaine, « Archiver » la classe sans suite, « Supprimer » l’efface.')+mode+grp
      +(L.length?L.map(ligne).join(''):`<div class="boite"><b>${G.length?'Tout est trié.':'Le vide-tête est vide.'}</b><span class="note">Rien d’autre à trier cette semaine.</span></div>`)
      +(G.length?`<details class="boite"><summary class="note" style="cursor:pointer">Gardées pour la semaine prochaine (${G.length})</summary>${G.map(n=>`<div class="idee" style="background:var(--surface-2)"><span class="t">${esc(n.t||'…')}</span><div class="act"><button type="button" data-r="reprendre" data-id="${esc(n.id)}">Trier maintenant</button></div></div>`).join('')}</details>`:''); }
   if(k==='deuxmin'){ const M2=prof().m2!==false, D=M2?taches(true):[], A=taches(false);
@@ -519,11 +525,11 @@ function vRoutine(){
   if(k==='banque'){ const b=((B['s:routine']||{}).banque)||{}, ok=b.sem===N;
     c=tete('La Banque','Le point de la semaine : importer le relevé Yuh, classer les opérations, vérifier les saisies.')+(ok?`<div class="boite"><b>Point fait</b><span class="note">${esc(chf(b.depenses))} dépensés la semaine passée (privé).</span><button type="button" class="chip" data-r="banque" style="align-self:flex-start">Rouvrir la Banque</button></div>`:`<button type="button" class="btn-acc" data-r="banque" style="height:50px;justify-content:center;background:#D6B15E;color:#15302A">${P('banque')}Ouvrir le point de la Banque</button><p class="note">« Point terminé » dans la Banque te ramène ici. Tu peux aussi passer cette étape.</p>`); }
   if(k==='claude') c=tete('Pour Claude','Tout est prêt : copie le texte et colle-le dans la séance du lundi.')+`<pre class="claude" id="t-claude">${esc(texteClaude(N,Pr))}</pre><button class="btn-acc" type="button" data-r="copier" style="height:50px;justify-content:center">${P('copier')}Copier pour Claude</button>`;
-  const pied=`${e>1?'<button class="sec" type="button" data-r="prec">Retour</button>':''}<button class="pri" type="button" data-r="suiv">${e<EA.length?'Suivant':'Terminer'}</button>`;
+  const pied=`${e>1?'<button class="sec" type="button" data-r="prec">Retour</button>':''}<button class="pri" type="button" data-r="suiv">${e<EA.length?'Suivant':'Terminer'}</button><span class="etape-n">étape ${e}/${EA.length}</span>`;
   const y=document.getElementById('corps')?document.getElementById('corps').scrollTop:0, meme=$plein.dataset.e===String(e);
   /* 02.12 : noter une idée qui passe, à n'importe quelle étape (elle va dans le vide-tête) */
-  const idee=`<form class="ligne vide-r" id="f-vide-r" autocomplete="off"><input type="text" id="i-vide-r" placeholder="Vide-tête : une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="done"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
-  $plein.innerHTML=cadrePlein(esc(window.LocusProfil?LocusProfil.nom(prof(),'semaine'):'Démarrer la semaine'),e+'/'+EA.length,idee+c,pied); $plein.dataset.e=e;
+  const idee=`<form class="ligne vide-r" id="f-vide-r" autocomplete="off"><input type="text" id="i-vide-r" placeholder="Vide-tête" aria-label="Noter dans le vide-tête" enterkeyhint="done"><button class="rondb" type="submit" aria-label="Noter" title="Noter (Entrée)">${P('valider')}</button></form>`;
+  $plein.innerHTML=cadrePlein(esc(window.LocusProfil?LocusProfil.nom(prof(),'semaine'):'Ma semaine'),'',idee+c,pied); $plein.dataset.e=e;
   if(meme) document.getElementById('corps').scrollTop=y;
   calMonter(k);
 }
@@ -727,10 +733,11 @@ function texteClaude(N,Pr){
   /* le planning jour par jour : lu dans le Calendrier (Proton, projets, séances, tâches, rendez-vous de Locus, échéances) */
   const m=Projets.lundi(N), f=forge(), FS=(f&&f.semaines&&f.semaines[N])||[], E=CAL?CAL.elements(m,plusJ(m,6)):[];
   L.push('PLANNING S'+wkNum(N)+' :'); const ts=E.filter(x=>x.src==='p'&&x.sem===N); if(ts.length) L.push('- toute la semaine : '+ts.map(x=>x.titre.replace(/^\S+\s/,s=>/\p{Extended_Pictographic}/u.test(s)?'':s)).join(' ; '));
-  const K=window.Calendrier, dur=x=>' ('+K.fmtMin(x.min)+')';
-  const quand=x=>x.debut?x.debut+' ':x.moment?(x.moment==='matin'?'matin : ':'après-midi : '):'';
+  const K=window.Calendrier, dur=x=>'';
+  const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'), plage=x=>x.min?x.debut+'–'+hm(K.enMin(x.debut)+x.min):x.debut;
+  const quand=x=>x.debut?plage(x)+' ':x.moment?(x.moment==='matin'?'matin : ':'après-midi : '):'';
   const ligne=x=>{ const t=x.titre.replace(/^\p{Extended_Pictographic}️?\s*/u,'');
-    if(x.src==='x') return x.debut?x.debut+' '+t+' (Proton)':t+' (Proton, journée)';
+    if(x.src==='x') return x.debut?plage(x)+' '+t+' (Proton)':t+' (Proton, journée)';
     if(x.src==='d') return 'échéance : '+t+(x.de?' ('+x.de.replace(/^\p{Extended_Pictographic}️?\s*/u,'')+')':'');
     if(x.src==='e') return quand(x)+(K.TYPE_N[x.type]||'Rendez-vous')+' : '+t+(x.debut?dur(x):'')+(x.options&&x.options.declare?' · déclaré':'')+(x.lieu?' · '+x.lieu:'');
     if(x.src==='f') return quand(x)+'Forge : '+t+(x.debut?dur(x):'');
@@ -899,7 +906,7 @@ addEventListener('message',e=>{ const d=e.data; if(e.origin!==location.origin||!
   if(d.etat==='fermer') fermerDans(); });
 
 /* =============================== Connexion (une seule, pour toutes les apps) =============================== */
-function vLogin(msg,mail){ $main.innerHTML=`<form class="login" id="f-login"><h2>Bienvenue dans Locus</h2><p class="note">Connecte-toi une fois : toutes les apps s'ouvriront avec ce compte.</p><input type="email" id="l-mail" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required value="${esc(mail||'')}"><input type="password" id="l-pass" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required><button type="submit">Se connecter</button><button type="button" class="lien-oubli" id="l-oubli">Mot de passe oublié ?</button>${msg?`<p class="err">${esc(msg)}</p>`:''}</form>`;
+function vLogin(msg,mail){ $main.innerHTML=`<form class="login" id="f-login"><h2>Locus</h2><input type="email" id="l-mail" autocomplete="username" placeholder="Adresse e-mail" aria-label="Adresse e-mail" required value="${esc(mail||'')}"><input type="password" id="l-pass" autocomplete="current-password" placeholder="Mot de passe" aria-label="Mot de passe" required><button type="submit">Se connecter</button><button type="button" class="lien-oubli" id="l-oubli">Mot de passe oublié ?</button>${msg?`<p class="err">${esc(msg)}</p>`:''}</form>`;
   /* mot de passe oublié (29.11) : Supabase envoie un lien qui revient ici (« type=recovery ») ; on choisit alors un nouveau mot de passe */
   document.getElementById('l-oubli').addEventListener('click',async()=>{ const m=document.getElementById('l-mail').value.trim(); if(!m){ vLogin('Écris d’abord ton adresse e-mail, puis touche « Mot de passe oublié ? ».'); return; }
     try{ const {error}=await sb.auth.resetPasswordForEmail(m,{redirectTo:location.origin+location.pathname}); if(error) throw error; vLogin('Si ce compte existe, un e-mail vient de partir. Ouvre son lien, puis choisis ton nouveau mot de passe.',m); }
@@ -954,7 +961,12 @@ function carteAuj(){
   let h=tete(tot?`<span class="eyebrow">${fait} sur ${tot}</span>`:'');
   if(R_.retard.length) h+=`<span class="eyebrow">En retard</span>`+L.filter(o=>o.r).map(o=>ligne(o,L.indexOf(o))).join('');
   if(tot) h+=(R_.retard.length?`<span class="eyebrow">Du jour</span>`:'')+L.filter(o=>!o.r).map(o=>ligne(o,L.indexOf(o))).join('');
-  if(!L.length) h+=`<p class="auj-vide">Rien de prévu aujourd’hui. <button type="button" class="auj-lien" id="b-auj-plus2">Ajouter une tâche</button></p>`;
+  /* P-15 (inventaire du 08.12) : les rendez-vous du jour, avec leur heure (Locus et Proton) */
+  let RV=[]; try{ RV=CAL.elements(AUJ(),AUJ()).filter(x=>(x.src==='e'||x.src==='x')&&!x.suite).sort((a,b)=>(a.debut||'').localeCompare(b.debut||'')); }catch(e){}
+  AJ.rv=RV; const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+  const quandRv=x=>x.debut?(x.min?x.debut+'–'+hm(Calendrier.enMin(x.debut)+x.min):x.debut):x.moment==='matin'?'Matin':x.moment==='aprem'?'Après-midi':'Journée';
+  if(RV.length) h+=`<span class="eyebrow">Rendez-vous</span><div class="auj-rv">${RV.map((x,i)=>`<button type="button" data-auj-v="${i}"><span class="hr">${esc(quandRv(x))}</span><b>${esc((x.titre||'…').replace(/^\p{Extended_Pictographic}️?\s*/u,''))}</b></button>`).join('')}</div>`;
+  if(!L.length&&!RV.length) h+=`<p class="auj-vide">Rien de prévu aujourd’hui. <button type="button" class="auj-lien" id="b-auj-plus2">Ajouter une tâche</button></p>`;
   if(R_.echeances.length) h+=`<div class="auj-ech">${R_.echeances.map((x,i)=>`<button type="button" data-auj-e="${i}"${x.due<AUJ()?' class="passe"':''}><i aria-hidden="true">⚑</i> Échéance ${esc(quandAuj(x.due))} : <b>${esc(x.titre||'…')}</b>${x.de?` <small>${esc(x.de)}</small>`:''}</button>`).join('')}</div>`;
   return h+`</article>`;
 }
@@ -965,6 +977,7 @@ document.addEventListener('change',async e=>{
 document.addEventListener('click',e=>{
   if(!CAL) return; const b=e.target.closest('[data-auj-e]');
   if(b&&AJ&&AJ.r){ const x=AJ.r.echeances[Number(b.dataset.aujE)]; if(x) CAL.fiche(x); return; }
+  const v=e.target.closest('[data-auj-v]'); if(v&&AJ&&AJ.rv){ const x=AJ.rv[Number(v.dataset.aujV)]; if(x) CAL.fiche(x); return; }
   if(e.target.closest('#b-auj-plus,#b-auj-plus2')){ CAL.nouveau({tache:true,jour:AUJ()}); return; }
   if(e.target.closest('#b-auj-re')){ AJ=null; majAuj(false); } });
 /* la semaine en cours, pour le bouton Admin du jour (et le calendrier de la routine) */

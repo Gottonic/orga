@@ -375,7 +375,7 @@ def main():
         verifier('choix de la vue dans la routine, gardé', page.evaluate(f"localStorage.getItem('locus-cal-vuesem-{U}')") == 'heures')
         page.evaluate("(()=>{ R.etape=etapesActives().indexOf('claude')+1; $plein.dataset.e=''; vRoutine(); })()"); page.wait_for_timeout(500)
         t = page.inner_text('#t-claude')
-        verifier('texte pour Claude : planning lu dans le calendrier', all(x in t for x in ['PLANNING S48', 'lun 23 : 09:00 Dentiste (Proton)', '- toute la semaine : Site GDT', 'après-midi : Grenier', 'matin : Forge : Haut · technique', 'Rendez-vous : Coiffeur (1 h)', 'après-midi : Tâche : Trier les factures', 'échéance : Payer la facture']), t)
+        verifier('texte pour Claude : planning lu dans le calendrier', all(x in t for x in ['PLANNING S48', 'lun 23 : 09:00–10:00 Dentiste (Proton)', '- toute la semaine : Site GDT', 'après-midi : Grenier', 'matin : Forge : Haut · technique', '16:00–17:00 Rendez-vous : Coiffeur', 'après-midi : Tâche : Trier les factures', 'échéance : Payer la facture']), t)
         verifier('pas d’erreur JS (routine)', not err, err)
         ctx.close()
 
@@ -528,7 +528,7 @@ def main():
         page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 10, 0)); page.route(SB + '/**', fs10.handle)
         err = []; page.on('pageerror', lambda e: err.append(str(e)))
         page.goto(f'http://127.0.0.1:{PORT}/'); page.wait_for_selector('#b-semaine'); page.wait_for_timeout(1200)
-        verifier('accueil Village : le numéro de semaine reste', page.inner_text('#b-semaine').strip() == '48')
+        verifier('accueil Village : le numéro de semaine reste (avec « SEM » au-dessus)', page.inner_text('#b-semaine').split() == ['SEM', '48'])
         def etape2(k):
             page.evaluate(f"(()=>{{ if($plein.hidden) ouvrirRoutine(); R.etape=etapesActives().indexOf('{k}')+1; $plein.dataset.e=''; vRoutine(); }})()")
             page.wait_for_selector('#r-cal .cal-s', timeout=8000); page.wait_for_timeout(1000)

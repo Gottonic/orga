@@ -49,7 +49,10 @@
   async function trouver(brut, app) {
     /* « Mon Locus » (25.11) : sur l'accueil, pas de résultats d'une app coupée dans le profil */
     const prf = window.LocusProfil ? LocusProfil.lire() : null;
-    const q = plain(brut).trim(), R = [], dans = (a) => (!app || app === a) && (app || !prf || LocusProfil.actif(prf, a));
+    /* inventaire du 08.12 (P-21) : l'Établi est aussi cherché quand l'app Projets est coupée mais que ses domaines vivent sur
+       l'accueil (un domaine épinglé, ou Priorités actif) : chez Chloé, ses tâches de Pro / Perso doivent se trouver */
+    const etabliVu = () => !prf || LocusProfil.actif(prf, 'etabli') || LocusProfil.actif(prf, 'priorites') || (PB && PB.domaines().some((d) => d.pinned && !d.closed));
+    const q = plain(brut).trim(), R = [], dans = (a) => (!app || app === a) && (app || !prf || (a === 'etabli' ? etabliVu() : LocusProfil.actif(prf, a)));
     if (q.length < 2) return R;
     if (dans('etabli') && PB) {
       PB.liste().filter((p) => plain(p.name).includes(q)).slice(0, 8).forEach((p) => R.push({ app: 'etabli', type: 'projet', id: p.id, e: p.emoji, t: p.name, s: (window.Projets && Projets.ETATS[Projets.etat(p)]) || '' }));

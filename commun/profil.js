@@ -15,14 +15,14 @@
     ['marche', 'Le Marché', 'Courses', 'Liste de courses et envies'],
     ['forge', 'La Forge', 'Sport', 'Programme et séances d’entraînement'],
     ['mine', 'La Mine', 'Factures et heures', 'Travail indépendant : mandats, heures, factures'],
-    ['semaine', 'Démarrer la semaine', 'Ma semaine', 'Organiser la semaine (routine)'],
+    ['semaine', 'Ma semaine', 'Ma semaine', 'Organiser la semaine (routine)'],
     ['priorites', 'Priorités', 'Priorités', 'L’étape n°1 de chaque projet en cours, ou les échéances'],
     ['aujourdhui', 'Aujourd’hui', 'Aujourd’hui', 'Sur l’accueil : les tâches du jour et en retard, à cocher, et les échéances proches'],
   ];
   /* étapes de « Ma semaine » / de la routine du lundi, dans l'ordre (index.html : CLES) */
   const ETAPES = [
     ['humeur', 'Bilan : ta semaine passée'], ['journal', 'Bilan : le journal et les objectifs'], ['sport', 'Bilan : la Forge'], ['boites', 'Admin : vider les boîtes'],
-    ['banque', 'Admin : le point de la Banque'], ['report', 'Les tâches pas faites'], ['vide', 'Vider la tête'],
+    ['banque', 'Admin : le point de la Banque'], ['report', 'Les tâches pas faites'], ['vide', 'Tri du vide-tête'],
     ['deuxmin', 'Les tâches de 2 minutes'], ['agenda', 'L’agenda (Proton)'], ['projets', 'Placer les projets'],
     ['forge', 'Placer les entraînements'], ['taches', 'Placer les tâches'], ['claude', 'Le texte pour Claude'],
   ];
