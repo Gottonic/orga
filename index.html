@@ -518,7 +518,8 @@ function vRoutine(){
     const li=(n)=>`<div class="eval" style="display:flex;align-items:center;gap:8px"><label style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer"><input type="checkbox" data-tache="${esc(n.id)}" ${n.x?'checked':''} style="width:22px;height:22px;flex:none;accent-color:#C3B6DF"><span class="q" style="font-size:15px;${n.x?'text-decoration:line-through;opacity:.6':''}${n.imp?';color:#E8826F;font-weight:600':''}">${esc(n.t)}</span></label><button type="button" data-r="etoile" data-id="${esc(n.id)}" aria-pressed="${!!n.imp}" aria-label="${n.imp?'Plus importante':'Importante'}" title="Importante" style="flex:none;border:0;background:none;font-size:20px;line-height:1;padding:4px;cursor:pointer;color:${n.imp?'#E8826F':'var(--ink-3)'}">${n.imp?'★':'☆'}</button></div>`;
     c=(M2?tete('Les tâches de 2 minutes','Fais-les maintenant et coche-les. Les autres tâches vont sur ta feuille du lundi et dans le texte pour Claude. ☆ marque une tâche importante (en rouge dans le carnet).'):tete('Tes tâches','Coche celles qui sont faites. ☆ marque une tâche importante.'))
      +(!M2?'':D.length?`<div class="boite">${D.map(li).join('')}</div>`:`<div class="boite"><span class="note">Aucune tâche de 2 minutes. Range-en depuis le vide-tête (Tâche › 2 minutes).</span></div>`)
-     +(A.length?`<div class="boite"><span class="eyebrow">Tâches à faire · ${A.filter(n=>!n.x).length}</span>${A.map(li).join('')}</div>`:''); }
+     +(A.length?`<div class="boite"><span class="eyebrow">Tâches à faire · ${A.filter(n=>!n.x).length}</span>${A.map(li).join('')}</div>`:'')
+     +(CAL?`<div class="boite"><span class="eyebrow">Domaines et projets</span><div id="r-tq"></div></div>`:''); /* P-03 : les tâches de Pro, Perso et des projets (C.listeTaches, le calendrier) */ }
   if(k==='projets') c=tete('Placer les projets','Glisse tes projets et mandats sur une demi-journée, une heure, le jour lui-même (toute la journée) ou « Semaine » pour toute la semaine. 5 projets au plus, dont 3 sur la semaine entière.')+`<div id="r-cal"></div>`+`<p class="note">${compteProjets(N)}</p>`;
   if(k==='forge') c=tete('Placer les entraînements','Glisse chaque séance de la Forge sur son jour : une demi-journée ou une heure.')+`<div id="r-cal"></div>`;
   if(k==='taches') c=tete('Placer les tâches','Glisse une tâche sur son jour. Elle s’affichera ce jour-là sur l’accueil. Les autres restent sur ta liste.')+`<div id="r-cal"></div>`;
@@ -532,6 +533,7 @@ function vRoutine(){
   $plein.innerHTML=cadrePlein(esc(window.LocusProfil?LocusProfil.nom(prof(),'semaine'):'Ma semaine'),'',idee+c,pied); $plein.dataset.e=e;
   if(meme) document.getElementById('corps').scrollTop=y;
   calMonter(k);
+  if(k==='deuxmin'&&CAL) CAL.listeTaches(document.getElementById('r-tq'),{semaine:N});
 }
 /* les projets de la semaine (5 au plus, dont 3 sur la semaine entière) */
 function compteProjets(N){ const m=Projets.lundi(N), f=plusJ(m,6), P_=PB?PB.liste().filter(p=>!p.closed&&!p.later&&p.size!=='perm'):[];

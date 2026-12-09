@@ -33,6 +33,8 @@ main{max-width:860px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 .etat .err{color:var(--bad)}
 .etat button{border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;padding:0;font-size:12.5px}
 .aide{font-size:12.5px;color:var(--on-page);opacity:.75;margin:0}
+.outils{display:flex;flex-wrap:wrap;gap:8px}
+.outils button{border:0;background:var(--surface);color:var(--ink);border-radius:99px;padding:8px 14px;font-size:13.5px;font-weight:600;cursor:pointer}
 .fab{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));height:56px;padding:0 22px 0 16px;border-radius:28px;border:0;background:var(--accent);color:var(--on-acc);display:flex;align-items:center;gap:8px;font:700 17px var(--f-body);cursor:pointer;z-index:20;box-shadow:0 6px 18px color-mix(in srgb,var(--page) 60%,transparent)}
 .fab svg{width:24px;height:24px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}
 /* connexion */
@@ -57,6 +59,7 @@ main{max-width:860px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
   <p class="etat" id="etat"></p>
   <div id="cal"></div>
   <p class="aide" id="aide"></p>
+  <div class="outils"><button type="button" data-r="agendas">Agendas</button><button type="button" data-r="conges">Vacances et congés</button><button type="button" data-r="rappels">Rappels</button></div>
 </main>
 <button class="fab" id="fab" type="button" aria-label="Ajouter une tâche ou un événement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Ajouter</span></button>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -64,6 +67,7 @@ main{max-width:860px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 <script src="../commun/projets.js"></script>
 <script src="../commun/profil.js"></script>
 <script src="../commun/calendrier.js"></script>
+<script src="../commun/annuler.js"></script>
 <script src="../commun/notif.js"></script>
 <script>
 'use strict';
@@ -96,7 +100,7 @@ function garderVue(v){ try{ localStorage.setItem('locus-cal-vue-'+UID,v); }catch
 
 /* ---------- affichage ---------- */
 function plage(){ if(E.vue==='mois'){ const [y,m]=E.mois.split('-').map(Number), d1=K.iso(new Date(y,m-1,1)), dn=K.iso(new Date(y,m,0)); return [lundi(K.wkKey(K.parse(d1))),K.plusJ(lundi(K.wkKey(K.parse(dn))),6)]; }
-  const m=lundi(E.sem); return [m,K.plusJ(m,6)]; }
+  const m=lundi(E.sem); return [m,K.plusJ(m,13)]; } /* deux semaines : la vue simple d'un téléphone va d'aujourd'hui à dans 6 jours (P-11) */
 const JOURS_L=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 function entete(){
   document.querySelectorAll('[data-vue]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.vue===E.vue)));
@@ -114,9 +118,11 @@ function entete(){
     :'Glisse pour placer ou déplacer : sur une demi-journée, sur le jour lui-même (toute la journée)'+(E.vue==='heures'?', ou une heure':'')+' ; sors un projet, une séance ou une tâche du calendrier pour l’enlever de son jour. Les rendez-vous Proton restent fixes. « Ajouter » : une tâche (se coche) ou un événement (à une heure). Toucher une case vide fait de même.';
 }
 function etat(){ if(!C) return; const s=C.etat(), P=s.proton||{}, L=[];
-  if(s.protonEnCours) L.push('<span>Lecture de Proton…</span>');
+  /* rien sur Proton quand aucun calendrier Proton n'est relié (inventaire du 08.12) */
+  const px=(P.cals||[]).length;
+  if(s.protonEnCours&&px) L.push('<span>Lecture de Proton…</span>');
   else if(P.err) L.push(`<span class="err">Proton : ${esc(P.err)}</span>`);
-  else if(P.le) L.push(`<span>Proton lu à ${new Date(P.le).toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'})}</span>`);
+  else if(P.le&&px) L.push(`<span>Proton lu à ${new Date(P.le).toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'})}</span>`);
   (P.erreurs||[]).forEach(x=>L.push(`<span class="err">${esc(x.nom)} : ${esc(x.message)}</span>`));
   if((P.cals||[]).length||P.err) L.push('<button type="button" data-r="proton">Actualiser</button>');
   if(s.evAbsent) L.push('<span class="err">Tes propres événements : lance d’abord supabase/calendrier.sql dans Supabase.</span>');
@@ -142,6 +148,8 @@ document.querySelector('.nav').addEventListener('click',e=>{ const b=e.target.cl
   aller({sem:n?K.wkKey(K.parse(K.plusJ(lundi(E.sem),7*n))):K.wkKey(new Date())}); });
 $('etat').addEventListener('click',e=>{ if(e.target.closest('[data-r="proton"]')){ const [a,b]=plage(); C.chargerProton(a,b); } });
 $('fab').addEventListener('click',()=>formEv(null));
+/* Agendas et congés (inventaire du 08.12 : repris du Planning de l'Établi) */
+document.querySelector('.outils').addEventListener('click',e=>{ const b=e.target.closest('[data-r]'); if(!b||!C) return; if(b.dataset.r==='agendas') C.ficheAgendas(); else if(b.dataset.r==='rappels') C.ficheRappels(); else C.ficheConges(); });
 document.querySelector('.oh-orga').addEventListener('click',e=>{ if(DANS){ e.preventDefault(); dire({etat:'fermer'}); } });
 /* au premier plan, une autre app s'ouvre dans la page entière (pas dans le cadre de l'accueil) */
 document.addEventListener('click',e=>{ const a=e.target.closest('a[href^="../"]'); if(a&&DANS&&!a.classList.contains('oh-orga')) a.target='_top'; },true);
@@ -149,14 +157,14 @@ document.addEventListener('click',e=>{ const a=e.target.closest('a[href^="../"]'
 /* ---------- démarrage ---------- */
 async function entrer(user){
   UID=user.id; $('login').hidden=true; PB=Projets.base(sb,UID);
-  C=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../',lienCible:DANS?'_top':''});
+  C=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../',lienCible:DANS?'_top':'',annuler:true});
   if(window.LocusProfil) await LocusProfil.tirer(sb,UID).catch(()=>{});
   fixerVues();
   E.vue=vueOk(Q.get('vue'))||vueGardee();
   if(/^\d{4}-\d\d-\d\d$/.test(Q.get('jour')||'')){ E.jour=Q.get('jour'); E.sem=K.wkKey(K.parse(E.jour)); }
   if(/^\d{4}-W\d\d$/.test(Q.get('sem')||'')){ E.sem=Q.get('sem'); if(K.wkKey(K.parse(E.jour))!==E.sem){ const m=lundi(E.sem); E.jour=AUJ()>=m&&AUJ()<=K.plusJ(m,6)?AUJ():m; } }
   if(/^\d{4}-\d\d$/.test(Q.get('mois')||'')) E.mois=Q.get('mois'); else if(Q.get('sem')) E.mois=K.plusJ(lundi(E.sem),3).slice(0,7);
-  V=C.monter($('cal'),{vue:E.vue,semaine:E.sem,mois:E.mois,jour:E.jour,placer:'tout',trayReplie:true,regles:true,organiser:true,dates:LOGO(),ouvrir,
+  V=C.monter($('cal'),{vue:E.vue,semaine:E.sem,glissant:Q.get('lundi')!=='1',mois:E.mois,jour:E.jour,placer:'tout',trayReplie:true,regles:true,organiser:true,dates:LOGO(),ouvrir,
     surJour:j=>{ E.jour=j; aller({}); },
     /* vue simple : toucher le jour ouvre la journée (seulement avec le zoom « journée » ; sinon il ajoute un événement) */
     jourChoisi:ZOOM()==='journee'?(j=>{ E.jour=j; garderVue('journee'); try{ localStorage.setItem('locus-cal-vuesem-'+UID,'journee'); }catch(e){} aller({vue:'journee',sem:K.wkKey(K.parse(j))}); }):null,
@@ -172,7 +180,7 @@ function vueSemaine(){ try{ const v=vueOk(localStorage.getItem('locus-cal-vuesem
 document.querySelector('.seg').addEventListener('click',e=>{ const b=e.target.closest('[data-vue]'); if(b&&b.dataset.vue!=='mois') try{ localStorage.setItem('locus-cal-vuesem-'+UID,b.dataset.vue); }catch(x){} },true);
 (async function(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js'); }catch(e){} }
-  if(!window.supabase||!window.supabase.createClient){ $('cal').innerHTML='<p class="aide">Impossible de charger le calendrier. Recharge la page.</p>'; return; }
+  if(!window.supabase||!window.supabase.createClient){ $('cal').innerHTML='<p class="etat">Impossible de charger le calendrier. Recharge la page.</p>'; return; }
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'orga-auth'}});
   let s=null; try{ s=(await sb.auth.getSession()).data.session; }catch(e){}
   if(s&&s.user) await entrer(s.user); else { $('login').hidden=false; dire({etat:'pret'}); }

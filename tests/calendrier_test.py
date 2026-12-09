@@ -73,7 +73,7 @@ def comparer(v, op, arg):
 
 class FauxSupabase:
     def __init__(self, db):
-        self.db = db; self.log = []
+        self.db = db; self.log = []; self.proton = None
 
     def filtres(self, q):
         out = []
@@ -89,7 +89,7 @@ class FauxSupabase:
         if path.startswith('/auth/'):
             return route.fulfill(status=200, json={'id': U, 'aud': 'authenticated', 'role': 'authenticated', 'email': 'n@x.ch'})
         if path.startswith('/functions/v1/calendriers'):
-            return route.fulfill(status=200, json=PROTON)
+            return route.fulfill(status=200, json=self.proton if self.proton is not None else PROTON)
         if path.startswith('/functions/'):
             return route.fulfill(status=404, body='')
         m = re.match(r'/rest/v1/(rpc/)?([\w]+)', path)
@@ -112,6 +112,7 @@ class FauxSupabase:
                 if t == 'locus_evenements':
                     b.setdefault('options', {}); b.setdefault('deleted', False)
                     if b.get('debut') and len(b['debut']) == 5: b['debut'] += ':00'
+                if t == 'locus_calendriers' and not q.get('on_conflict'): b.setdefault('id', 'c' + str(len(rows) + 1)); keys = ['id']
                 ex = next((r for r in rows if all(r.get(k) == b.get(k) for k in keys)), None)
                 if ex: ex.update(b); out.append(ex)
                 else: rows.append(b); out.append(b)
@@ -121,6 +122,9 @@ class FauxSupabase:
             body = json.loads(req.post_data or '{}')
             for r in rows:
                 if all(comparer(val(r, c), op, a) for c, op, a in self.filtres(q)): r.update(body)
+            return route.fulfill(status=204, body='')
+        if meth == 'DELETE':
+            self.db[t] = [r for r in rows if not all(comparer(val(r, c), op, a) for c, op, a in self.filtres(q))]
             return route.fulfill(status=204, body='')
         return route.fulfill(status=405, body='')
 
@@ -148,7 +152,7 @@ def verifier(nom, cond, detail=''):
     (OK if cond else KO).append(nom); print(('  ✓ ' if cond else '  ✗ ') + nom + ('' if cond else '  → ' + str(detail)))
 
 
-def ouvrir(p, fs, url='calendrier/?sem=2026-W48', largeur=420):
+def ouvrir(p, fs, url='calendrier/?lundi=1&sem=2026-W48', largeur=420):
     ctx = p.new_context(viewport={'width': largeur, 'height': 3600}, service_workers='block', locale='fr-CH', timezone_id='Europe/Zurich')
     ctx.add_init_script(f"localStorage.setItem('orga-auth', {json.dumps(SESSION)});")
     page = ctx.new_page()
@@ -304,7 +308,7 @@ def main():
         ctx.close()
 
         print('Largeur ordinateur')
-        ctx, page, err = ouvrir(nav, fs, url='calendrier/?sem=2026-W48&vue=simple', largeur=1200)
+        ctx, page, err = ouvrir(nav, fs, url='calendrier/?lundi=1&sem=2026-W48&vue=simple', largeur=1200)
         page.wait_for_timeout(1500)
         verifier('autre appareil : la séance placée se lit dans le carnet (logs), même sans rouvrir la Forge', page.locator('[data-jour="2026-11-26"][data-moment="matin"] ' + puce('Haut · technique')).count() == 1)
         page.screenshot(path=os.path.join(CAPT, 'simple-ordi.png'), full_page=True)
@@ -443,7 +447,7 @@ def main():
         page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 10, 0)); page.route(SB + '/**', fs7.handle)
         err = []; page.on('pageerror', lambda e: err.append(str(e)))
         page.on('console', lambda m: err.append(m.text) if m.type == 'error' and 'Failed to load resource' not in m.text else None)
-        page.goto(f'http://127.0.0.1:{PORT}/calendrier/?sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s', timeout=8000); page.wait_for_timeout(1500)
+        page.goto(f'http://127.0.0.1:{PORT}/calendrier/?lundi=1&sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s', timeout=8000); page.wait_for_timeout(1500)
         verifier('plus de scores : pas de pastilles de règles', page.locator('.cal-regles').count() == 0)
         page.click('details[data-cal-det="tray"] summary'); page.wait_for_timeout(200)
         bul = lambda t: page.locator(f'.cal-boite .cal-el:has-text("{t}")').count()
@@ -500,7 +504,7 @@ def main():
         verifier('journée : › = le jour suivant', page.inner_text('#titre') == 'Vendredi 27 nov.')
         page.screenshot(path=os.path.join(CAPT, 'journee.png'), full_page=True)
         print('Organiser une semaine pas encore remplie')
-        page.goto(f'http://127.0.0.1:{PORT}/calendrier/?sem=2026-W49&vue=simple'); page.wait_for_selector('.cal-org', timeout=8000); page.wait_for_timeout(800)
+        page.goto(f'http://127.0.0.1:{PORT}/calendrier/?lundi=1&sem=2026-W49&vue=simple'); page.wait_for_selector('.cal-org', timeout=8000); page.wait_for_timeout(800)
         verifier('logo de calendrier : les dates plutôt que les numéros', page.inner_text('#titre') == '30 nov. – 6 déc.' and 'S' not in page.inner_text('#n-suiv'), (page.inner_text('#titre'), page.inner_text('#n-suiv')))
         verifier('bande : 1. les rendez-vous', page.locator('.cal-org[data-org="rdv"]').count() == 1 and 'Place tes rendez-vous' in page.inner_text('.cal-org'))
         page.screenshot(path=os.path.join(CAPT, 'organiser-1.png'), full_page=True)
@@ -652,6 +656,119 @@ def main():
         verifier('pas d’erreur JS (Admin 07.12)', not err, err)
         ctx.close()
 
+        print('Inventaire, lot 1 (08.12) : aides, corrections')
+        fs15 = FauxSupabase(donnees())
+        ctx, page, err = ouvrir(nav, fs15)
+        page.click('#fab')
+        verifier('aides : explications de « Ajouter » marquées aide', page.locator('.cal-sheet .grand-choix .aide').count() == 4)
+        page.click('.cal-sheet [data-r="fermer"]') if page.locator('.cal-sheet [data-r="fermer"]').count() else page.keyboard.press('Escape')
+        page.evaluate("C.creerTache({t:'Rappeler Paul', ou:'d:d1', jour:'2026-11-25', due:'2026-11-28'})"); page.wait_for_timeout(1200)
+        page.click(puce('Rappeler Paul')); page.wait_for_timeout(300)
+        w = page.locator('#q-due').bounding_box()
+        verifier('CAL-10 : champ échéance de taille normale', w and w['height'] < 70 and w['width'] < 260, w)
+        page.click('.cal-sheet [data-r="fermer"]')
+        verifier('« Proton lu » quand un calendrier est relié', 'Proton' in page.inner_text('#etat'))
+        ctx.close()
+        fs15b = FauxSupabase(donnees()); fs15b.db['locus_calendriers'] = []; fs15b.proton = {'ev': [], 'cals': [], 'erreurs': []}
+        ctx, page, err = ouvrir(nav, fs15b)
+        verifier('« Proton lu » caché sans calendrier Proton', 'Proton' not in page.inner_text('#etat'), page.inner_text('#etat'))
+        ctx.close()
+
+        print('P-11 : sur un téléphone, la semaine en cours commence aujourd’hui')
+        ctx, page, err = ouvrir(nav, FauxSupabase(donnees()), url='calendrier/?sem=2026-W48&vue=simple')
+        J = page.locator('.cal-s-j').evaluate_all("L=>L.map(x=>x.dataset.jourL)")
+        verifier('P-11 : du mercredi 25 au mardi 1er', J[0] == '2026-11-25' and J[-1] == '2026-12-01' and len(J) == 7, J)
+        ctx.close()
+
+        print('Agendas, congés, rappels par défaut, échéance sur place, répétitions, annuler')
+        fs16 = FauxSupabase(donnees())
+        fs16.db['rows'].append({'user_id': U, 'key': 'p:p4', 'deleted': False, 'updated_at': '2026-11-25T00:00:00Z', 'data': {'id': 'p4', 'name': 'Étapes', 'tasks': [{'t': 'Étape A'}, {'t': 'a1', 'n': 1}]}})
+        ctx, page, err = ouvrir(nav, fs16)
+        page.click('.outils [data-r="conges"]'); page.fill('#cg-s', '2026-11-27'); page.fill('#cg-l', 'Pont'); page.click('[data-cg-plus]'); page.wait_for_timeout(800)
+        O = [r for r in fs16.db['rows'] if r['key'].startswith('o:')]
+        verifier('Congés : ligne o: (comme l’Établi)', len(O) == 1 and O[0]['data']['s'] == '2026-11-27' and O[0]['data']['e'] == '2026-11-27' and O[0]['data']['l'] == 'Pont', O)
+        page.click('.cal-sheet [data-r="fermer"]'); page.wait_for_timeout(300)
+        verifier('Congés : jour hachuré', 'off' in (page.locator('[data-jour-l="2026-11-27"]').get_attribute('class') or ''))
+        page.click('.outils [data-r="agendas"]'); page.wait_for_timeout(200)
+        verifier('Agendas : le calendrier relié avec son nom', page.locator('[data-ag-nom="c1"]').input_value() == 'PERSO')
+        page.fill('#ag-nom', 'Travail'); page.fill('#ag-url', 'https://calendar.proton.me/api/calendar/v1/url/x/calendar.ics'); page.click('[data-ag-plus]'); page.wait_for_timeout(800)
+        verifier('Agendas : ajouter (locus_calendriers)', any(r.get('nom') == 'Travail' for r in fs16.db['locus_calendriers']), fs16.db['locus_calendriers'])
+        page.locator('[data-ag="c1"] [data-ag-coul]').nth(2).click(); page.wait_for_timeout(600)
+        verifier('Agendas : changer la couleur', fs16.db['locus_calendriers'][0].get('couleur') not in (None, '#8EC9EE'), fs16.db['locus_calendriers'][0])
+        page.click('.cal-sheet [data-r="fermer"]')
+        page.click('.outils [data-r="rappels"]'); page.wait_for_timeout(200)
+        page.locator('[data-rt="rdv"] [data-rt-n]').fill('30'); page.click('[data-rt-plus="rdv"]'); page.locator('#rt-on').check(); page.fill('#rt-h', '07:30'); page.click('[data-rt-ok]'); page.wait_for_timeout(800)
+        pr = page.evaluate(f"LocusProfil.lire('{U}')")
+        verifier('P-25 / P-01 : rappels par défaut et tâches du jour dans le profil', pr.get('rappelsType', {}).get('rdv') == [30] and pr.get('rappelTaches', {}).get('h') == '07:30', (pr.get('rappelsType'), pr.get('rappelTaches')))
+        page.click('#fab'); page.click('.cal-sheet [data-r="choixEv"]'); page.click('.cal-sheet [data-type="rdv"]'); page.wait_for_timeout(200)
+        verifier('P-25 : un nouveau rendez-vous reçoit son rappel par défaut', page.locator('.cal-sheet [data-rap]').count() == 1)
+        page.fill('#e-titre', 'Cours'); page.fill('#e-jour', '2026-11-23'); page.select_option('#e-rep', 'jour'); page.fill('#e-rep-f', '2026-11-25'); page.click('[data-r="evOk"]'); page.wait_for_timeout(1200)
+        verifier('P-09 : « chaque jour » jusqu’au 25 = 3 fois', page.locator(puce('Cours')).count() == 3, page.locator(puce('Cours')).count())
+        evc = next(r for r in fs16.db['locus_evenements'] if r['titre'] == 'Cours')
+        page.locator('[data-jour-l="2026-11-24"] ' + puce('Cours')).click(); page.wait_for_timeout(200)
+        page.click('[data-r="occSuppr"]'); page.wait_for_timeout(900)
+        verifier('P-09 : supprimer ce jour-là seulement', page.locator(puce('Cours')).count() == 2 and evc['options']['repete'].get('sauf') == ['2026-11-24'], evc['options'])
+        page.locator(puce('⚑ Payer la facture')).click(); page.wait_for_timeout(200)
+        page.click('.cal-sheet [data-ech="2026-11-26"]'); page.wait_for_timeout(900)
+        verifier('échéance changée sur place (Demain)', next(x for x in fs16.ligne('rows', 'd:d1')['tasks'] if x.get('t') == 'Payer la facture').get('due') == '2026-11-26')
+        page.locator(puce('⚑ Payer la facture')).click(); page.wait_for_timeout(200); page.locator('#d-fait').click(); page.wait_for_timeout(1200)
+        verifier('échéance : marquer la tâche faite', next(x for x in fs16.ligne('rows', 'd:d1')['tasks'] if x.get('t') == 'Payer la facture').get('d') is True)
+        page.evaluate("C.creerTache({t:'Poser à 14 h', ou:'p:p1'})"); page.wait_for_timeout(1000)
+        page.evaluate("C.poser(C.tachesLignes(x=>x.t==='Poser à 14 h')[0], {jour:'2026-11-26', debut:'14:00'})"); page.wait_for_timeout(1200)
+        T14 = next(x for x in fs16.ligne('rows', 'p:p1')['tasks'] if x.get('t') == 'Poser à 14 h')
+        verifier('P-02 : une tâche posée à une heure', T14.get('jour') == '2026-11-26' and T14.get('heure') == '14:00', T14)
+        page.mouse.click(5, 5)
+        page.evaluate("C.poser(C.elements('2026-11-23','2026-11-29').find(x=>x.src==='t'&&x.titre==='Appeler le garage'), {jour:'2026-11-28', moment:'matin'})"); page.wait_for_timeout(1200)
+        verifier('P-08 : avant annuler, tâche déplacée', fs16.ligne('biblio_rows', 'n:t1').get('jour') == '2026-11-28')
+        page.evaluate("document.dispatchEvent(new CustomEvent('locus:annuler',{detail:{}}))"); page.wait_for_timeout(1500)
+        verifier('P-08 : ↶ remet la tâche à son jour', fs16.ligne('biblio_rows', 'n:t1').get('jour') == '2026-11-26', fs16.ligne('biblio_rows', 'n:t1'))
+        page.evaluate("document.dispatchEvent(new CustomEvent('locus:annuler',{detail:{refaire:true}}))"); page.wait_for_timeout(1500)
+        verifier('P-08 : refaire', fs16.ligne('biblio_rows', 'n:t1').get('jour') == '2026-11-28', fs16.ligne('biblio_rows', 'n:t1'))
+        e0 = page.evaluate("C.cocherTacheProjet('p4', 0, true)"); page.evaluate("C.cocherTacheProjet('p4', 1, true)"); page.wait_for_timeout(1500)
+        P4 = fs16.ligne('rows', 'p:p4')['tasks']
+        verifier('ETA-08 : une étape ne se coche pas ; faite avec sa dernière tâche', e0 is False and P4[0].get('d') is True and P4[1].get('d') is True, P4)
+        verifier('pas d’erreur JS (inventaire, calendrier)', not err, err)
+        ctx.close()
+
+        print('P-03 : tâches de Pro, Perso et des projets dans la routine')
+        fs17 = FauxSupabase(donnees())
+        ctx = nav.new_context(viewport={'width': 420, 'height': 3600}, service_workers='block', locale='fr-CH', timezone_id='Europe/Zurich')
+        ctx.add_init_script(f"localStorage.setItem('orga-auth', {json.dumps(SESSION)}); localStorage.setItem('locus-cal-vuesem-{U}', 'simple');")
+        page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 10, 0)); page.route(SB + '/**', fs17.handle)
+        err = []; page.on('pageerror', lambda e: err.append(str(e)))
+        page.goto(f'http://127.0.0.1:{PORT}/'); page.wait_for_selector('#b-semaine'); page.wait_for_timeout(1500)
+        page.evaluate("(()=>{ if($plein.hidden) ouvrirRoutine(); R.etape=etapesActives().indexOf('deuxmin')+1; $plein.dataset.e=''; vRoutine(); })()"); page.wait_for_timeout(800)
+        t = page.inner_text('#r-tq')
+        verifier('« Tes tâches » : la tâche d’un domaine, et celles des projets (repliées)', 'Payer la facture' in t and 'Tâches des autres projets' in t and '🗂 admin' in t.lower(), t[:300])
+        page.locator('#r-tq label:has-text("Payer la facture") input').check(); page.wait_for_timeout(1300)
+        verifier('« Tes tâches » : cocher coche dans le domaine', next(x for x in fs17.ligne('rows', 'd:d1')['tasks'] if x.get('t') == 'Payer la facture').get('d') is True)
+        page.evaluate("(()=>{ R.etape=etapesActives().indexOf('taches')+1; $plein.dataset.e=''; vRoutine(); })()"); page.wait_for_selector('#r-cal .cal-s', timeout=8000); page.wait_for_timeout(1000)
+        page.click('#r-cal [data-cal-det="tq"] summary'); page.wait_for_timeout(300)
+        verifier('« Placer les tâches » : les tâches des projets à glisser', page.locator('#r-cal .cal-org ' + puce('Commander la ouate')).count() >= 1, page.inner_text('#r-cal')[:400])
+        glisser(page, '#r-cal .cal-org ' + puce('Commander la ouate'), '#r-cal [data-jour-l="2026-11-27"] .cal-s-l')
+        CO = next(x for x in fs17.ligne('rows', 'p:p1')['tasks'] if x.get('t') == 'Commander la ouate')
+        verifier('« Placer les tâches » : glissée, elle a son jour', CO.get('jour') == '2026-11-27', CO)
+        verifier('pas d’erreur JS (P-03)', not err, err)
+        ctx.close()
+
+        print('Admin : largeur sur téléphone, boîtes et Banque (P-07)')
+        fs18 = FauxSupabase(donnees())
+        ctx = nav.new_context(viewport={'width': 390, 'height': 2400}, service_workers='block', locale='fr-CH', timezone_id='Europe/Zurich')
+        profV = json.dumps({'style': 'village', 'etapes': ['humeur', 'boites', 'banque', 'vide'], 'le': '2026-11-26T00:00:00Z'})
+        ctx.add_init_script(f"localStorage.setItem('orga-auth', {json.dumps(SESSION)}); localStorage.setItem('locus-profil-{U}', {json.dumps(profV)});")
+        page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 13, 0)); page.route(SB + '/**', fs18.handle)
+        err = []; page.on('pageerror', lambda e: err.append(str(e)))
+        page.goto(f'http://127.0.0.1:{PORT}/admin/?jour=2026-11-25'); page.wait_for_selector('.fam'); page.wait_for_timeout(1800)
+        sw_ = page.evaluate("document.documentElement.scrollWidth")
+        verifier('Admin : pas plus large que l’écran (390)', sw_ <= 390, sw_)
+        verifier('P-07 : familles Boîtes et Banque', page.locator('[data-fam="_boites"] .chose').count() == 5 and 'Point de la semaine' in page.inner_text('[data-fam="_banque"]'))
+        page.click('[data-r="demarrer"]'); page.wait_for_timeout(600)
+        page.locator('#travail [data-x="rb|mails"]').check(); page.wait_for_timeout(1200)
+        rt = fs18.ligne('biblio_rows', 's:routine') or {}
+        verifier('P-07 : cocher Mails coche la boîte de la routine', 'mails' in ((rt.get('boites') or {}).get('2026-W48') or []), rt)
+        verifier('pas d’erreur JS (Admin P-07)', not err, err)
+        ctx.close()
+
         print('Rappels (02.12)')
         fs11 = FauxSupabase(donnees())
         ctx, page, err = ouvrir(nav, fs11)
@@ -679,7 +796,7 @@ def main():
         ctx.add_init_script(f"localStorage.setItem('orga-auth', {json.dumps(SESSION)}); localStorage.setItem('locus-profil-{U}', {json.dumps(profN)});")
         page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 10, 0)); page.route(SB + '/**', fs12.handle)
         err = []; page.on('pageerror', lambda e: err.append(str(e)))
-        page.goto(f'http://127.0.0.1:{PORT}/calendrier/?sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s'); page.wait_for_timeout(1000)
+        page.goto(f'http://127.0.0.1:{PORT}/calendrier/?lundi=1&sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s'); page.wait_for_timeout(1000)
         page.click('#fab'); page.click('.cal-sheet [data-r="choixEv"]'); page.click('.cal-sheet [data-r="modeles"]'); page.click('.cal-sheet [data-r="mdChoix"][data-i="0"]'); page.wait_for_timeout(200)
         page.locator('.cal-sheet [data-e="1"] [data-k="rapn"]').fill('0')
         page.locator('.cal-sheet [data-m] > .rang .rap-in [data-k="rapn"]').first.fill('1'); page.locator('.cal-sheet [data-m] > .rang .rap-in [data-k="rapu"]').first.select_option('1440')
@@ -699,7 +816,7 @@ def main():
             prof = json.dumps({'style': 'village', 'palette': pal, 'fond': 'clair', 'le': '2026-11-26T00:00:00Z'})
             ctx.add_init_script(f"localStorage.setItem('orga-auth', {json.dumps(SESSION)}); localStorage.setItem('locus-profil-{U}', {json.dumps(prof)});")
             page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 10, 0)); page.route(SB + '/**', fs3.handle)
-            page.goto(f'http://127.0.0.1:{PORT}/calendrier/?sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s'); page.wait_for_timeout(1300)
+            page.goto(f'http://127.0.0.1:{PORT}/calendrier/?lundi=1&sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s'); page.wait_for_timeout(1300)
             page.screenshot(path=os.path.join(CAPT, f'palette-{pal}.png'), full_page=True); ctx.close()
         verifier('captures des palettes', all(os.path.exists(os.path.join(CAPT, f'palette-{x}.png')) for x in ('doux', 'nuit', 'contraste')))
         nav.close()

@@ -45,8 +45,8 @@ main{max-width:640px;margin:0 auto;padding:12px max(12px,env(safe-area-inset-rig
 .fam.fini h2{text-decoration:line-through}
 .coche{display:flex;gap:10px;align-items:center;cursor:pointer}
 .coche input{width:22px;height:22px;accent-color:var(--accent);flex:none;margin:0}
-.chose{display:flex;align-items:center;gap:8px}
-.chose .t{flex:1}
+.chose{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
+.chose .t{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
 .chose.x .t{text-decoration:line-through;color:var(--ink-3)}
 .chose .ot{border:0;background:none;color:var(--ink-3);cursor:pointer;font-size:14px;padding:4px 6px}
 .in{height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink);padding:0 12px;font-size:15px;width:100%}
@@ -118,7 +118,7 @@ const CLE='ad:'+JOUR, LS=()=>'locus-admin-'+UID+'-'+JOUR, LSL=()=>'locus-admin-l
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function wk(s){ const d=new Date(s+'T12:00'), t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())), dn=(t.getUTCDay()+6)%7; t.setUTCDate(t.getUTCDate()-dn+3); const y=t.getUTCFullYear(), f=new Date(Date.UTC(y,0,4)); return y+'-W'+pad(1+Math.round(((t-f)/864e5-3+((f.getUTCDay()+6)%7))/7)); }
 const SEM=wk(JOUR), jours=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
-const fams=()=>PR.familles||[];
+const fams=()=>(PR.familles||[]).filter(f=>f&&String(f.nom||'').trim());
 /* toutes les choses proposées, dans l'ordre des familles */
 /* 07.12 : une chose peut revenir chaque mois (mois: true, « Candidatures · décembre ») : faite ce mois-ci, elle ne revient
    qu'au mois suivant. Les tâches marquées admin (admin: true) d'un projet ou d'un domaine viennent aussi (famille « d'ailleurs »,
@@ -127,7 +127,22 @@ const MOISJ=JOUR.slice(0,7);
 const faitCeMois=c=>c.mois&&hist(c.id).some(h=>String(h.j).slice(0,7)===MOISJ&&h.j!==JOUR);
 const qId=q=>'q|'+q.ou+'|'+(q.ti||q.t);
 function ailleurs(){ if(!C) return []; return C.tachesLignes(x=>x.admin&&(!x.d||x.fLe===JOUR)).map(q=>({id:qId(q),fam:'_ail',famN:q.de,t:q.t,q,retard:!!(q.jour&&q.jour<JOUR),fait:q.fait})); }
-function toutes(){ const out=[]; fams().forEach(f=>{ const C2=(L.choses||[]).filter(c=>c.fam===f.id); if(C2.length) C2.forEach(c=>out.push({id:c.id,fam:f.id,famN:f.nom,t:c.t+(c.mois?' · '+MOIS[+MOISJ.slice(5)-1]:''),cree:c.cree,mois:!!c.mois})); else out.push({id:'fam:'+f.id,fam:f.id,famN:f.nom,t:f.nom,seule:true}); }); return out.concat(ailleurs()); }
+/* P-07 (inventaire du 08.12) : les boîtes et le point de la Banque de la routine deviennent des familles de l'Admin (un seul moteur) :
+   seulement si ces étapes sont dans « Ma semaine » ; cocher ici coche la même case que la routine (biblio_rows s:routine, boites / banque). */
+const BOITES=[['mails','Mails'],['messageries','Messageries'],['sms','SMS'],['appels','Appels'],['courrier','Courrier (tiroir)']];
+let RT={};
+const SEMR=(()=>{ const d=new Date(JOUR+'T12:00'); return d.getDay()===0?wk(iso(new Date(d.getTime()+864e5))):SEM; })();
+const etapeOn=k=>{ const P=PR||{}, E=Array.isArray(P.etapes)?P.etapes:[]; return E.includes(k)&&!(k==='banque'&&window.LocusProfil&&!LocusProfil.actif(P,'banque')); };
+function routineL(){ const out=[], bx=((RT.boites||{})[SEMR])||[];
+  if(etapeOn('boites')) BOITES.forEach(([id,l])=>out.push({id:'rb|'+id,fam:'_boites',famN:'Boîtes',t:l,rb:id,fait:bx.includes(id)}));
+  if(etapeOn('banque')){ const b=RT.banque||{}; out.push({id:'rb|banque',fam:'_banque',famN:'Banque',t:'Point de la semaine',rb:'banque',fait:b.sem===SEMR}); }
+  return out; }
+async function cocherRoutine(c,v){ let r=Object.assign({},RT);
+  try{ const {data}=await sb.from('biblio_rows').select('data,deleted').eq('key','s:routine').maybeSingle(); if(data&&!data.deleted&&data.data) r=Object.assign({},data.data); }catch(e){}
+  if(c.rb==='banque'){ if(v) r.banque=Object.assign({},r.banque||{},{sem:SEMR,le:JOUR}); else if(r.banque&&r.banque.sem===SEMR) delete r.banque; }
+  else { const bx=Object.assign({},r.boites||{}), S2=new Set(bx[SEMR]||[]); if(v) S2.add(c.rb); else S2.delete(c.rb); bx[SEMR]=[...S2]; Object.keys(bx).sort().slice(0,-6).forEach(k=>delete bx[k]); r.boites=bx; }
+  RT=r; await ecrire('s:routine',r); }
+function toutes(){ const out=[]; fams().forEach(f=>{ const C2=(L.choses||[]).filter(c=>c.fam===f.id); if(C2.length) C2.forEach(c=>out.push({id:c.id,fam:f.id,famN:f.nom,t:c.t+(c.mois?' · '+MOIS[+MOISJ.slice(5)-1]:''),cree:c.cree,mois:!!c.mois})); else out.push({id:'fam:'+f.id,fam:f.id,famN:f.nom,t:f.nom,seule:true}); }); return out.concat(routineL(),ailleurs()); }
 const sauf=()=>(L.sauf||{})[SEM]||[];
 const hist=id=>(L.hist||{})[id]||[];
 /* pas faite depuis un mois (ou jamais, et proposée depuis plus d'un mois) */
@@ -148,9 +163,11 @@ function vLancement(){
     h+=`<section class="carte fam" data-fam="${esc(f.id)}"><div class="tete"><h2>${esc(f.nom)}</h2></div>
       ${C.map(c=>{ const v=!faitCeMois(c)&&vieille(c), fm=faitCeMois(c); return `<div class="chose${v?' vieille':''}${fm?' x':''}"><span class="t">${c.seule?'<span class="note">toute la famille</span>':esc(c.t)}${REP.has(c.id)&&!fm?' <span class="rep">reprise</span>':''}${fm?' <span class="note">✓ fait ce mois</span>':''}</span>${c.seule?'':`<button class="ot2" type="button" data-mois="${esc(c.id)}" title="Revient chaque mois">${c.mois?'chaque mois ✓':'chaque mois ?'}</button>`}${v?`<span class="vieux">pas fait depuis ${v>=60?Math.round(v/30)+' mois':Math.round(v/7)+' sem.'}</span>`:''}${moy(c.id)}<button class="ot2" type="button" data-sauf="${esc(c.id)}">pas cette semaine</button>${c.seule?'':`<button class="ot" type="button" data-suppr="${esc(c.id)}" aria-label="Ne plus proposer">✕</button>`}</div>`; }).join('')||'<p class="note">Enlevée cette semaine.</p>'}
       <input class="in" data-ajout="${esc(f.id)}" placeholder="+ Une chose (Entrée)" enterkeyhint="done" autocomplete="off" aria-label="Ajouter une chose à ${esc(f.nom)}"></section>`; });
-  if(!fams().length) h+='<p class="aide">Aucune famille réglée : « Régler les familles » pour en ajouter.</p>';
+  if(!fams().length) h+='<p class="enlevees">Aucune famille réglée : « Régler les familles » pour en ajouter.</p>';
+  [['_boites','Boîtes'],['_banque','Banque']].forEach(([fk,fn])=>{ const R=T.filter(c=>c.fam===fk&&!S.includes(c.id)); if(!R.length) return;
+    h+=`<section class="carte fam" data-fam="${fk}"><div class="tete"><h2>${fn}</h2></div>${R.map(c=>`<div class="chose${c.fait?' x':''}"><span class="t">${esc(c.t)}${c.fait?' <span class="note">✓ fait cette semaine</span>':''}${REP.has(c.id)&&!c.fait?' <span class="rep">reprise</span>':''}</span>${fk==='_banque'?'<a class="ot2" href="../banque/?act=point&plein=1">Ouvrir la Banque</a>':''}${moy(c.id)}<button class="ot2" type="button" data-sauf="${esc(c.id)}">pas cette semaine</button></div>`).join('')}</section>`; });
   const A=T.filter(c=>c.q&&!c.fait);
-  h+=`<section class="carte fam" data-fam="_ail"><div class="tete"><h2>Tâches marquées admin, d’ailleurs</h2></div>${A.length?A.map(c=>`<div class="chose${c.retard?' vieille':''}"><span class="t">${esc(c.t)}${REP.has(c.id)?' <span class="rep">reprise</span>':''}${c.retard?' <span class="vieux">en retard</span>':''}</span><span class="fam">${esc(c.famN)}</span>${moy(c.id)}</div>`).join(''):'<p class="note">Aucune. Une tâche d’un projet ou d’un domaine marquée « Admin » (dans sa fiche du calendrier) vient ici.</p>'}</section>`;
+  h+=`<section class="carte fam" data-fam="_ail"><div class="tete"><h2>Tâches marquées admin, d’ailleurs</h2></div>${A.length?A.map(c=>`<div class="chose${c.retard?' vieille':''}"><span class="t">${esc(c.t)}${REP.has(c.id)?' <span class="rep">reprise</span>':''}${c.retard?' <span class="vieux">en retard</span>':''}</span><span class="fam">${esc(c.famN)}</span>${moy(c.id)}</div>`).join(''):'<p class="note">Aucune.<span class="aide"> Une tâche d’un projet ou d’un domaine marquée « Admin » (dans sa fiche du calendrier) vient ici.</span></p>'}</section>`;
   const En=T.filter(c=>S.includes(c.id));
   if(En.length) h+=`<p class="enlevees">Pas cette semaine : ${En.map(c=>`${esc(c.seule?c.famN:c.t)}<button type="button" data-remettre="${esc(c.id)}">remettre</button>`).join(' · ')}</p>`;
   const n=T.filter(c=>!S.includes(c.id)&&!faitCeMois(c)&&!c.fait).length;
@@ -184,8 +201,8 @@ async function lire(){
   try{ const l=JSON.parse(localStorage.getItem(LSL())||'null'); if(l) L=l; }catch(e){}
   try{ const d=JSON.parse(localStorage.getItem(LS())||'null'); if(d&&!d.choses) D=d; }catch(e){}
   if(D.liste) VUE='t'; vue();
-  try{ const {data,error}=await sb.from('biblio_rows').select('key,data,deleted').in('key',['ad:liste',CLE]); if(error) throw error;
-    (data||[]).forEach(r=>{ if(r.deleted||!r.data) return; if(r.key==='ad:liste') L=r.data;
+  try{ const {data,error}=await sb.from('biblio_rows').select('key,data,deleted').in('key',['ad:liste',CLE,'s:routine']); if(error) throw error;
+    (data||[]).forEach(r=>{ if(r.deleted||!r.data) return; if(r.key==='s:routine'){ RT=r.data; return; } if(r.key==='ad:liste') L=r.data;
       /* l'ancienne forme (29.11 : {choses, fini}) : ses choses rejoignent la liste, la séance repart de zéro */
       else if(r.data.choses){ (r.data.choses||[]).forEach(c=>{ if(!(L.choses||[]).some(x=>x.t===c.t&&x.fam===c.fam)) (L.choses=L.choses||[]).push({id:c.id,fam:c.fam,t:c.t,cree:JOUR}); }); }
       else D=Object.assign({liste:null,x:{},t0:0},r.data); });
@@ -201,6 +218,7 @@ function cocher(id,v){
     D.x[id]={le:new Date().toISOString(),ms}; H.push({j:JOUR,min:ms==null?null:Math.round(ms/6e3)/10}); }
   else delete D.x[id];
   L.hist[id]=H.slice(-30); garderD(); garderL(); vTravail();
+  const rb=toutes().find(x=>x.id===id&&x.rb); if(rb) cocherRoutine(rb,v);
   const q=ailleursPar(id); if(q&&C) C.cocherEl(q,v).then(ok=>{ if(!ok) toast('Pas coché dans son projet : réessaie'); }); }
 const ailleursPar=id=>{ const c=toutes().find(x=>x.id===id)||ailleursCache[id]; return c&&c.q?c.q:null; };
 let ailleursCache={};
@@ -275,7 +293,7 @@ async function reprise(){ if(!sb||!navigator.onLine) return;
 /* régler les familles (07.12) : ajouter, renommer, retirer ; gardées dans le profil (Mon Locus) */
 let FAM=[];
 function vRegl(){ return `<section class="carte regl"><div class="tete"><h2>Familles</h2></div>${FAM.map((f,i)=>`<div class="chose"><input class="in" data-famnom="${i}" value="${esc(f.nom)}" placeholder="Site comedien.ch, mails…" aria-label="Nom de la famille"><button class="ot" type="button" data-famsuppr="${i}" aria-label="Retirer">✕</button></div>`).join('')}
-  <button class="lien" type="button" data-r="famPlus" style="color:var(--ink)">+ Une famille</button><p class="note">Retirer une famille ne supprime pas ses choses : elles reviennent si tu la recrées.</p>
+  <button class="lien" type="button" data-r="famPlus" style="color:var(--ink)">+ Une famille</button><p class="note aide">Retirer une famille ne supprime pas ses choses : elles reviennent si tu la recrées.</p>
   <div class="rang" style="justify-content:flex-end"><button class="btn" type="button" data-r="reglNon">Annuler</button><button class="btn pri" type="button" data-r="reglOk">Enregistrer</button></div></section>`; }
 function lireFam(){ document.querySelectorAll('[data-famnom]').forEach(i=>{ const f=FAM[+i.dataset.famnom]; if(f) f.nom=i.value; }); }
 async function reglOk(){ lireFam(); const F=FAM.map(f=>({id:f.id||'f'+nid(),nom:String(f.nom||'').trim()})).filter(f=>f.nom);
@@ -284,7 +302,7 @@ async function reglOk(){ lireFam(); const F=FAM.map(f=>({id:f.id||'f'+nid(),nom:
 document.querySelector('.oh-orga').addEventListener('click',e=>{ if(DANS){ e.preventDefault(); dire({etat:'fermer'}); } });
 (async function(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js'); }catch(e){} }
-  if(!window.supabase||!window.supabase.createClient){ $('main').innerHTML='<p class="aide">Impossible de charger l’Admin. Recharge la page.</p>'; return; }
+  if(!window.supabase||!window.supabase.createClient){ $('main').innerHTML='<p class="note">Impossible de charger l’Admin. Recharge la page.</p>'; return; }
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'orga-auth'}});
   let s=null; try{ s=(await sb.auth.getSession()).data.session; }catch(e){}
   if(s&&s.user) await entrer(s.user); else { $('login').hidden=false; dire({etat:'pret'}); }

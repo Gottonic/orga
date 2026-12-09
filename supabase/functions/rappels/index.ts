@@ -1,4 +1,4 @@
-// Locus : les rappels des événements du calendrier (02.12.2026).
+// Locus : les rappels des événements du calendrier (02.12.2026) et des tâches du jour (08.12).
 // Fonction Supabase « rappels », appelée chaque minute par pg_cron (supabase/rappels.sql).
 // À créer dans Supabase > Edge Functions > Deploy a new function > Via Editor, nom « rappels », coller ce fichier,
 // puis, dans les détails de la fonction, désactiver « Verify JWT » (pg_cron envoie sa propre clé, x-locus, que la base vérifie).
@@ -37,7 +37,9 @@ Deno.serve(async (req) => {
   const faits: { user_id: string; ev_id: string; quand: string }[] = [];
   let envoyes = 0;
   for (const d of L || []) {
-    const msg = JSON.stringify({ title: d.titre || 'Rappel', body: [dans(d.avant), quandL(d), d.lieu].filter(Boolean).join(' · '),
+    /* 08.12 (P-01) : les tâches du jour arrivent groupées (type « taches », la liste dans « lieu ») */
+    const corps = d.type === 'taches' ? (d.lieu || '') : [dans(d.avant), quandL(d), d.lieu].filter(Boolean).join(' · ');
+    const msg = JSON.stringify({ title: d.titre || 'Rappel', body: corps,
       url: `calendrier/?jour=${d.jour}&vue=journee`, tag: `rappel-${d.ev_id}-${d.avant}` });
     for (const a of d.abonnements || []) {
       try {

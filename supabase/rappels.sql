@@ -6,6 +6,10 @@
 -- Un rappel = la colonne « rappels » d'un événement : une liste de minutes avant le début ([0] = à l'heure, [30], [1440] = la veille…).
 -- Le début : l'heure de l'événement ; posé sur le matin 08:00, l'après-midi 13:30, toute la journée 08:00 (heure de Zurich).
 -- Rien par défaut (choix de Nicolas, 02.12) : un événement sans rappels ne sonne pas.
+-- 08.12 (inventaire, P-01) : aussi les tâches qui ont un jour (dans les tasks des projets et des domaines, table rows),
+-- en une seule notification le matin de ce jour, à l'heure choisie dans le calendrier (« Rappels » › « Tâches du jour » :
+-- profil rappelTaches = { h: '08:00' } dans biblio_rows s:profil). Coupé tant que ce réglage n'est pas posé.
+-- Relancer ce fichier en entier ne casse rien (tout est « if not exists » ou « or replace »).
 
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists pg_cron;
@@ -42,8 +46,31 @@ begin
       from public.locus_evenements e
       cross join lateral jsonb_array_elements(case when jsonb_typeof(e.rappels) = 'array' then e.rappels else '[]'::jsonb end) r
       where not e.deleted and e.jour >= current_date - 1 and (r.value #>> '{}') ~ '^[0-9]{1,6}$'
+    ), prof as (
+      select b.user_id, coalesce(nullif(b.data->'rappelTaches'->>'h', ''), '08:00')::time as h
+      from public.biblio_rows b
+      where b.key = 's:profil' and not b.deleted and jsonb_typeof(b.data->'rappelTaches') = 'object'
+        and coalesce(b.data->'rappelTaches'->>'h', '08:00') ~ '^[0-9]{2}:[0-9]{2}$'
+    ), taches as (
+      select r.user_id, (t.value->>'jour')::date as jour, t.value->>'t' as t
+      from public.rows r
+      join prof p on p.user_id = r.user_id
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(r.data->'tasks') = 'array' then r.data->'tasks' else '[]'::jsonb end) t
+      where not r.deleted and (r.key like 'p:%' or r.key like 'd:%') and coalesce(r.data->>'closed', '') = ''
+        and jsonb_typeof(t.value) = 'object' and coalesce(t.value->>'jour', '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        and coalesce(t.value->>'d', 'false') <> 'true'
+        and (t.value->>'jour')::date between (now() at time zone 'Europe/Zurich')::date - 1 and (now() at time zone 'Europe/Zurich')::date
+    ), tq as (
+      select t.user_id, 'taches:' || t.jour as id,
+             case when count(*) = 1 then 'Tâche du jour' else count(*) || ' tâches aujourd''hui' end as titre,
+             'taches'::text as type, string_agg(t.t, ' · ' order by t.t) as lieu, t.jour, p.h as debut, null::text as moment,
+             ((t.jour + p.h) at time zone 'Europe/Zurich') as t0, 0 as avant
+      from taches t join prof p on p.user_id = t.user_id
+      group by t.user_id, t.jour, p.h
     ), dus as (
       select ev.*, ev.t0 - make_interval(mins => ev.avant) as quand from ev
+      union all
+      select tq.user_id, tq.id, tq.titre, tq.type, tq.lieu, tq.jour, tq.debut, tq.moment, tq.t0, tq.avant, tq.t0 as quand from tq
     )
     select jsonb_agg(jsonb_build_object(
       'user_id', d.user_id, 'ev_id', d.id, 'quand', d.quand, 'avant', d.avant, 'titre', d.titre, 'type', d.type, 'lieu', d.lieu,
