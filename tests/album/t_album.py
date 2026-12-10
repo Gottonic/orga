@@ -219,6 +219,14 @@ def main():
         gets = [x for x in S3['log'] if x[0] == 'GET' and x[1] == vid['cle']]
         verif('1. vidéo lue en continu (requêtes Range → 206)', gets and all(x[2] == 206 and x[3] for x in gets), gets)
         verif('1. compteur « 2 / 2 »', pg.inner_text('#v-n') == '2 / 2', pg.inner_text('#v-n'))
+        for w, h in ((1400, 820), (400, 860)):
+            pg.set_viewport_size({'width': w, 'height': h}); pg.wait_for_timeout(300)
+            dans = pg.evaluate("""(()=>{ const p=document.getElementById('piste').getBoundingClientRect(); return [...document.querySelectorAll('.diapo img,.diapo video')].every(e=>{ const r=e.getBoundingClientRect(), d=e.closest('.diapo').getBoundingClientRect();
+              return r.height<=p.height+1 && r.width<=d.width+1 && r.top>=p.top-1 && r.bottom<=p.bottom+1; }); })()""")
+            verif('1. visionneuse %dx%d : la photo et la vidéo tiennent dans la fenêtre' % (w, h), dans)
+            if w > 1000:
+                pg.evaluate("document.getElementById('piste').scrollLeft=0"); pg.wait_for_timeout(300); pg.screenshot(path=os.path.join(CAPT, 'album-6b-visio-ordi.png'))
+                pg.evaluate("document.getElementById('piste').scrollLeft=document.getElementById('piste').clientWidth"); pg.wait_for_timeout(200)
         pg.screenshot(path=os.path.join(CAPT, 'album-6-visio-video.png'))
         # modifier
         pg.click('[data-act="modifier"]'); pg.wait_for_selector('#f-titre'); pg.fill('#f-titre', 'Lac de Joux, été'); pg.click('#f-ok')
