@@ -29,7 +29,7 @@ h2{font:700 20px/1.15 var(--f-display);letter-spacing:-.02em;margin:0}
 .bandeau b{font-weight:600}
 /* une seule grille, sans titres de mois (retour du 10.12) ; plus grande sur l'ordinateur */
 .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-@media (min-width:900px){main{padding-left:clamp(32px,5vw,96px);padding-right:clamp(32px,5vw,96px)}.grille{grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:24px 22px}}
+@media (min-width:900px){main{padding-left:clamp(48px,11vw,260px);padding-right:clamp(48px,11vw,260px)}.grille{grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:24px 22px}}
 @media (max-width:420px){.grille{grid-template-columns:repeat(2,1fr);gap:8px}}
 .vg .cadre.m2,.vg .cadre.m3{display:grid;grid-template-columns:1fr 1fr;gap:2px}
 .vg .cadre.m3{grid-template-rows:1fr 1fr}
@@ -53,8 +53,8 @@ h2{font:700 20px/1.15 var(--f-display);letter-spacing:-.02em;margin:0}
 .btn .ic{width:18px;height:18px}
 .fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:26;width:60px;height:60px;border:0;border-radius:var(--r);background:var(--accent);color:var(--on-acc);display:grid;place-items:center;box-shadow:0 0 0 4px var(--page)}
 .fab .ic{width:24px;height:24px}
-@media (min-width:900px){.fab{right:clamp(32px,5vw,96px)}}
-@media (min-width:1632px){.fab{right:calc(50% - 800px + clamp(32px,5vw,96px))}}
+@media (min-width:900px){.fab{right:clamp(48px,11vw,260px)}}
+@media (min-width:1632px){.fab{right:calc(50% - 800px + clamp(48px,11vw,260px))}}
 /* feuilles (ajout, réglages) */
 .voile{position:fixed;inset:0;z-index:40;background:color-mix(in srgb,var(--ink) 45%,transparent);display:flex;align-items:flex-end;justify-content:center}
 .feuille{background:var(--surface);color:var(--ink);width:100%;max-width:640px;max-height:94vh;overflow:auto;border-radius:var(--r) var(--r) 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
@@ -261,20 +261,32 @@ addEventListener('keydown',e=>{ if(!$couche.innerHTML) return; if(e.key==='Escap
 
 /* ---------- ajouter / modifier un souvenir ---------- */
 let FORM=null, ENVOI=false;
-function feuille(titre,corps){ $couche.innerHTML=`<div class="voile" data-act="voile"><div class="feuille" role="dialog" aria-modal="true" aria-label="${esc(titre)}"><div class="tete"><h2>${esc(titre)}</h2><button class="x" type="button" data-act="fermer" aria-label="Fermer">${IC.x}</button></div>${corps}</div></div>`; document.body.style.overflow='hidden'; pousser(); }
-function ouvrirForm(id){
-  const s=id?ROWS[id]:null;
-  FORM={id:id||null, sid:id||nouvelId(), anciens:s?(s.fichiers||[]).slice():[], nouveaux:[]};
+function feuille(titre,corps){ $couche.innerHTML=`<div class="voile" data-act="voile"><div class="feuille" role="dialog" aria-modal="true" aria-label="${esc(titre)}" data-sans-brouillon><div class="tete"><h2>${esc(titre)}</h2><button class="x" type="button" data-act="fermer" aria-label="Fermer">${IC.x}</button></div>${corps}</div></div>`; document.body.style.overflow='hidden'; pousser(); }
+/* brouillon (retour du 10.12) : tant que le souvenir n'est pas enregistré, le texte reste sur l'appareil (même après un
+   rechargement) et les fichiers choisis restent en mémoire tant que la page est ouverte. Un brouillon par souvenir. */
+const FORMS={};
+const BK=k=>'album-brouillon-'+UID+'-'+k;
+function lireBrouillon(k){ try{ return JSON.parse(localStorage.getItem(BK(k))||'null'); }catch(e){ return null; } }
+function garderBrouillon(){ if(!FORM) return; const k=FORM.id||'nouveau', v=x=>($(x)||{}).value||'';
+  const b={titre:v('f-titre'),jour:v('f-jour'),lieu:v('f-lieu'),mot:v('f-mot'),touche:!!($('f-jour')&&$('f-jour').dataset.touche)};
+  FORM.b=b; try{ localStorage.setItem(BK(k),JSON.stringify(b)); }catch(e){} }
+function oublierBrouillon(k){ delete FORMS[k]; try{ localStorage.removeItem(BK(k)); }catch(e){} }
+const aBrouillon=k=>{ const b=lireBrouillon(k), m=FORMS[k]; return !!(m&&m.nouveaux.length)||!!(b&&(b.titre||b.lieu||b.mot)); };
+function ouvrirForm(id,vide){
+  const s=id?ROWS[id]:null, k=id||'nouveau';
+  if(vide) oublierBrouillon(k);
+  FORM=FORMS[k]||(FORMS[k]={id:id||null, sid:id||nouvelId(), anciens:s?(s.fichiers||[]).slice():[], nouveaux:[]});
+  const b=FORM.b||lireBrouillon(k), val=(c,d)=>b&&typeof b[c]==='string'?b[c]:d;
   fermer(true);
   feuille(s?'Modifier le souvenir':'Nouveau souvenir',`
     <div class="prevs" id="f-prevs"></div>
-    <label class="ch">Titre<input id="f-titre" value="${esc(s?s.titre:'')}" autocomplete="off" enterkeyhint="next"></label>
-    <div class="deux"><label class="ch">Date<input type="date" id="f-jour" value="${esc(s?(s.jour||''):auj())}"></label><label class="ch">Lieu<input id="f-lieu" value="${esc(s?s.lieu:'')}" autocomplete="off"></label></div>
-    <label class="ch">Un mot<textarea id="f-mot">${esc(s?s.mot:'')}</textarea></label>
+    <label class="ch">Titre<input id="f-titre" value="${esc(val('titre',s?s.titre:''))}" autocomplete="off" enterkeyhint="next"></label>
+    <div class="deux"><label class="ch">Date<input type="date" id="f-jour" value="${esc(val('jour',s?(s.jour||''):auj()))}" ${b&&b.touche?'data-touche="1"':''}></label><label class="ch">Lieu<input id="f-lieu" value="${esc(val('lieu',s?s.lieu:''))}" autocomplete="off"></label></div>
+    <label class="ch">Un mot<textarea id="f-mot">${esc(val('mot',s?s.mot:''))}</textarea></label>
     <div id="f-etat" hidden><div class="barre"><i id="f-barre"></i></div><p class="note" id="f-txt"></p></div>
     <p class="err" id="f-err"></p>
-    <div class="actions">${s?`<button class="btn lien" type="button" data-act="supprimer">Supprimer</button>`:''}<span class="sp"></span><button class="btn" type="button" data-act="fermer">Annuler</button><button class="btn acc" type="button" data-act="enregistrer" id="f-ok">Enregistrer</button></div>`);
-  rendrePrevs(); if(!s) setTimeout(()=>$('i-fichiers').click(),0);
+    <div class="actions">${s?`<button class="btn lien" type="button" data-act="supprimer">Supprimer</button>`:''}${aBrouillon(k)?`<button class="btn lien" type="button" data-act="vider">Vider le brouillon</button>`:''}<span class="sp"></span><button class="btn" type="button" data-act="fermer">Fermer</button><button class="btn acc" type="button" data-act="enregistrer" id="f-ok">Enregistrer</button></div>`);
+  rendrePrevs(); if(!s&&!FORM.nouveaux.length&&!b) setTimeout(()=>$('i-fichiers').click(),0);
 }
 function rendrePrevs(){
   const el=$('f-prevs'); if(!el) return;
@@ -314,7 +326,7 @@ async function ajouterFichiers(files){
     const n={type,file:f,pret:false,nom:f.name,taille:f.size}; FORM.nouveaux.push(n); if(!premier) premier=f; }
   rendrePrevs();
   /* la date du souvenir : celle du premier fichier, si le champ n'a pas été touché */
-  const j=$('f-jour'); if(premier&&j&&!FORM.id&&!j.dataset.touche&&premier.lastModified){ const d=new Date(premier.lastModified); if(d.getFullYear()>2000) j.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  const j=$('f-jour'); if(premier&&j&&!FORM.id&&!j.dataset.touche&&premier.lastModified){ const d=new Date(premier.lastModified); if(d.getFullYear()>2000){ j.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); garderBrouillon(); } }
   for(const n of FORM.nouveaux.filter(x=>x.pret===false)){
     try{ Object.assign(n,n.type==='video'?await preparerVideo(n.file):await preparerPhoto(n.file)); }catch(e){ Object.assign(n,{blob:n.file,mime:n.file.type,ext:extDe(n.file)}); }
     n.pret=true; if(n.vignette) n.apercu=URL.createObjectURL(n.vignette); rendrePrevs();
@@ -352,7 +364,7 @@ async function enregistrer(){
     $('f-txt').textContent='Enregistrement…';
     const {data,error}=await sb.from('album_rows').upsert(Object.assign({deleted:false},fiche),{onConflict:'id'}).select().single();
     if(error) throw new Error(error.message);
-    ROWS[data.id]=data; garderCache(); ENVOI=false; if(wl) wl.release().catch(()=>{});
+    ROWS[data.id]=data; garderCache(); ENVOI=false; oublierBrouillon(FORM.id||'nouveau'); if(wl) wl.release().catch(()=>{});
     fermer(); rendre(); toast(s?'Souvenir modifié':'Souvenir ajouté'); if(window.Album) Album.copieAuto(sb,UID,nomApp());
   }catch(e){ ENVOI=false; if(wl) wl.release().catch(()=>{}); $('f-ok').disabled=false; err.textContent=(e&&e.message)||String(e); $('f-txt').textContent='Rien n’est perdu : réessaie « Enregistrer ».'; }
 }
@@ -360,7 +372,7 @@ async function supprimer(btn){
   if(!btn.dataset.sur){ btn.dataset.sur='1'; btn.textContent='Toucher encore pour supprimer'; return; }
   const {error}=await sb.from('album_rows').update({deleted:true}).eq('id',FORM.id);
   if(error){ $('f-err').textContent=error.message; return; }
-  delete ROWS[FORM.id]; garderCache(); fermer(); rendre(); toast('Souvenir supprimé');
+  oublierBrouillon(FORM.id); delete ROWS[FORM.id]; garderCache(); fermer(); rendre(); toast('Souvenir supprimé');
 }
 addEventListener('beforeunload',e=>{ if(ENVOI){ e.preventDefault(); e.returnValue=''; } });
 
@@ -416,7 +428,8 @@ document.addEventListener('click',async e=>{
   const ra=e.target.closest('[data-ret-a]'); if(ra){ FORM.anciens.splice(+ra.dataset.retA,1); rendrePrevs(); return; }
   const rn=e.target.closest('[data-ret-n]'); if(rn){ FORM.nouveaux.splice(+rn.dataset.retN,1); rendrePrevs(); return; }
   const b=e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act;
-  if(a==='voile'&&e.target===b&&!ENVOI){ fermer(); return; }
+  if(a==='voile'){ if(e.target===b&&DOWN===b&&!ENVOI) fermer(); return; }
+  if(a==='vider'){ if(!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Toucher encore pour vider'; return; } return ouvrirForm(FORM&&FORM.id,true); }
   if(a==='fermer'){ if(!ENVOI) fermer(); return; }
   if(a==='ajouter') return ouvrirForm(null);
   if(a==='modifier'&&VIS) return ouvrirForm(VIS.id);
@@ -440,9 +453,10 @@ document.addEventListener('click',async e=>{
   if(a==='r-copier'){ b.disabled=true; b.textContent='Copie…'; const B=await Album.copier(sb,UID,{nom:nomApp(),surProgres:p=>{ b.textContent='Copie '+(p.fait+1)+' / '+p.total; }});
     majCopie(B.etat?`<p class="err">${esc(B.etat)}</p>`:`<p class="${B.erreurs.length?'err':'ok'}">${B.fichiers} fichier(s) copié(s), ${B.souvenirs} fiche(s) écrite(s)${B.erreurs.length?' · '+esc(B.erreurs.join(' · ')):''}.</p>`); return; }
 });
+let DOWN=null; document.addEventListener('pointerdown',e=>{ DOWN=e.target; },true);
 $('i-fichiers').addEventListener('change',e=>{ const f=e.target.files; if(f&&f.length) ajouterFichiers(f); e.target.value=''; });
 $('i-essai').addEventListener('change',e=>{ const f=e.target.files&&e.target.files[0]; if(f) essaiVideo(f); e.target.value=''; });
-document.addEventListener('input',e=>{ if(e.target.id==='f-jour') e.target.dataset.touche='1'; });
+document.addEventListener('input',e=>{ if(e.target.id==='f-jour') e.target.dataset.touche='1'; if(/^f-(titre|jour|lieu|mot)$/.test(e.target.id)) garderBrouillon(); });
 
 /* ---------- démarrage ---------- */
 async function entrer(user){
