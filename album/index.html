@@ -260,9 +260,9 @@ function ouvrirForm(id){
   fermer(true);
   feuille(s?'Modifier le souvenir':'Nouveau souvenir',`
     <div class="prevs" id="f-prevs"></div>
-    <label class="ch">Titre<input id="f-titre" value="${esc(s?s.titre:'')}" placeholder="Un titre" autocomplete="off" enterkeyhint="next"></label>
-    <div class="deux"><label class="ch">Date<input type="date" id="f-jour" value="${esc(s?(s.jour||''):auj())}"></label><label class="ch">Lieu<input id="f-lieu" value="${esc(s?s.lieu:'')}" placeholder="Où" autocomplete="off"></label></div>
-    <label class="ch">Un mot<textarea id="f-mot" placeholder="Ce qu’on veut garder de ce moment">${esc(s?s.mot:'')}</textarea></label>
+    <label class="ch">Titre<input id="f-titre" value="${esc(s?s.titre:'')}" autocomplete="off" enterkeyhint="next"></label>
+    <div class="deux"><label class="ch">Date<input type="date" id="f-jour" value="${esc(s?(s.jour||''):auj())}"></label><label class="ch">Lieu<input id="f-lieu" value="${esc(s?s.lieu:'')}" autocomplete="off"></label></div>
+    <label class="ch">Un mot<textarea id="f-mot">${esc(s?s.mot:'')}</textarea></label>
     <div id="f-etat" hidden><div class="barre"><i id="f-barre"></i></div><p class="note" id="f-txt"></p></div>
     <p class="err" id="f-err"></p>
     <div class="actions">${s?`<button class="btn lien" type="button" data-act="supprimer">Supprimer</button>`:''}<span class="sp"></span><button class="btn" type="button" data-act="fermer">Annuler</button><button class="btn acc" type="button" data-act="enregistrer" id="f-ok">Enregistrer</button></div>`);
