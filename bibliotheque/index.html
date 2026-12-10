@@ -251,7 +251,7 @@ function toast(m,ms){ $toast.textContent=m; $toast.hidden=false; clearTimeout(to
 /* =============================== Données et synchro =============================== */
 function canon(v){ if(Array.isArray(v)) return '['+v.map(x=>canon(x===undefined?null:x)).join(',')+']'; if(v&&typeof v==='object') return '{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}'; return JSON.stringify(v===undefined?null:v); }
 function charger(){ N={}; W={}; REG={}; CH.verrou=0; for(const k in prev){ let d; try{ d=JSON.parse(prev[k]); }catch(e){ continue; } if(!d) continue; if(k.startsWith('n:')){ if(d.z){ CH.verrou++; continue; } N[d.id]=d; } else if(k.startsWith('w:')) W[k.slice(2)]=d; else if(k.startsWith('s:')) REG[k.slice(2)]=d; } }
-function persist(){ if(!UID) return; try{ localStorage.setItem(CK(),JSON.stringify({prev,dirty:[...dirty],lastPull,chz:[...CHZ]})); }catch(e){} }
+function persist(){ if(!UID) return; try{ localStorage.setItem(CK(),JSON.stringify({prev,dirty:[...dirty],lastPull,chz:[...CHZ],part:PART,own:OWN,com:[...COM]})); }catch(e){} }
 /* Annuler / refaire (16.11) : chaque changement d'une ligne (n:) ou d'un bilan (w:) garde l'état d'avant. Les changements rapprochés
    (moins d'une seconde, sur la même ligne) forment un seul pas ; une touche spéciale, un clic ou une autre ligne en commencent un nouveau.
    Ctrl+Z (ou ↶ dans l'en-tête) annule un pas, Ctrl+Maj+Z ou Ctrl+Y le refait. */
@@ -273,34 +273,43 @@ function ecrire(key,data){ const v=data==null?null:canon(data); if(v==null){ if(
 /* 26.11 : chaque ligne garde la date de sa dernière modification (m, en ms) ; les vues Post-its et Liste trient les notes par là.
    Rien n'est écrit si seul m changerait ; les reprises silencieuses (HIST.rejeu) ne touchent pas m. */
 const ecrireN=n=>{ const k='n:'+n.id, old=prev[k];
+  if(PART&&!HIST.rejeu&&old&&gardeCommun(k,n,old)) return;
   if(old){ let o=null; try{ o=JSON.parse(old); }catch(e){} if(o&&canon(Object.assign({},n,{m:o.m}))===old) return; }
   if(!HIST.rejeu) n.m=Date.now(); ecrire(k,n); };
-function effacerN(id){ delete N[id]; ecrire('n:'+id,null); }
+function effacerN(id){ if(id===TMN&&PART){ toast('Le dossier TMNOÜS reste en place'); return; } delete N[id]; ecrire('n:'+id,null); }
 /* une ligne des notes retenue sur l'appareil : masquage actif et pas encore de clé (première ouverture hors ligne) */
-const bloque=k=>chOn()&&!CH.cle&&k.startsWith('n:')&&(k in prev)&&(()=>{ let d=null; try{ d=JSON.parse(prev[k]); }catch(e){} return !!(d&&!d.z&&racineData(d)); })();
+const bloque=k=>{ if(!k.startsWith('n:')||!(k in prev)) return false; let d=null; try{ d=JSON.parse(prev[k]); }catch(e){} if(!d||d.z) return false;
+  if(PART&&estCommunK(k,d)) return !CHC.cle; /* une ligne commune ne part que masquée avec la clé commune */
+  return chOn()&&!CH.cle&&racineData(d); };
 async function push(){
   if(!sb||!UID||pushing||!dirty.size||!navigator.onLine){ setSync(); return; }
   /* chiffrement (26.11) : une ligne des notes ne part jamais en clair quand le chiffrement est activé ; sans la clé sur cet appareil, elle attend */
   if(chOn()&&!CH.cle&&!chV1()){ try{ await cleCompte(); }catch(e){} }
   const keys=[...dirty].filter(k=>!bloque(k)).slice(0,300), sent={}, zz={}; if(!keys.length){ setSync(); return; }
   pushing=true; setSync();
-  let rows; try{ rows=await Promise.all(keys.map(async k=>{ sent[k]=prev[k]; if(!(k in prev)) return {user_id:UID,key:k,data:null,deleted:true};
-    let d=JSON.parse(prev[k]); if(k.startsWith('n:')&&chOn()&&CH.cle&&!d.z&&racineData(d)){ d=await chiffrer(d); zz[k]=1; } else if(k.startsWith('n:')) zz[k]=d.z?1:0;
-    return {user_id:UID,key:k,data:d,deleted:false}; })); }catch(e){ pushing=false; syncErr='chiffrement : '+((e&&e.message)||e); setSync(); return; }
+  const cm={}; /* partage : chaque ligne part avec son propriétaire (user_id) et, une fois le partage connu, son champ commun */
+  const L=(k,o)=>{ o.user_id=OWN[k]||UID; if(PART) o.commun=!!cm[k]; return o; };
+  let rows; try{ rows=await Promise.all(keys.map(async k=>{ sent[k]=prev[k]; if(!(k in prev)){ cm[k]=COM.has(k); return L(k,{key:k,data:null,deleted:true}); }
+    let d=JSON.parse(prev[k]); cm[k]=k==='s:chiffre-commun'||(k.startsWith('n:')&&!!PART&&estCommunK(k,d));
+    if(cm[k]&&k.startsWith('n:')){ if(!d.z){ d=await chiffrer(d,CHC.cle); d.zk='c'; } zz[k]=1; }
+    else if(k.startsWith('n:')&&chOn()&&CH.cle&&!d.z&&racineData(d)){ d=await chiffrer(d); zz[k]=1; } else if(k.startsWith('n:')) zz[k]=d.z?1:0;
+    return L(k,{key:k,data:d,deleted:false}); })); }catch(e){ pushing=false; syncErr='chiffrement : '+((e&&e.message)||e); setSync(); return; }
   try{ const {error}=await sb.from(TABLE).upsert(rows,{onConflict:'user_id,key'}); if(error) throw error;
-    keys.forEach(k=>{ if(k in zz){ if(zz[k]) CHZ.add(k); else CHZ.delete(k); } if(prev[k]===sent[k]) dirty.delete(k); }); syncErr=''; persist(); pushing=false; setSync(); if(dirty.size){ clearTimeout(pushTimer); pushTimer=setTimeout(push,300); }
+    keys.forEach(k=>{ if(k in zz){ if(zz[k]) CHZ.add(k); else CHZ.delete(k); } if(PART){ if(cm[k]) COM.add(k); else COM.delete(k); } if(prev[k]===sent[k]) dirty.delete(k); }); syncErr=''; persist(); pushing=false; setSync(); if(dirty.size){ clearTimeout(pushTimer); pushTimer=setTimeout(push,300); }
   }catch(e){ pushing=false; syncErr=(e&&e.message)||String(e); setSync(); clearTimeout(pushTimer); pushTimer=setTimeout(push,15000); } }
 async function pull(full){
   if(!sb||!UID||!navigator.onLine){ setSync(); return false; }
   try{ const since=full||!lastPull?null:new Date(Date.parse(lastPull)-120000).toISOString(); let ch=false, max=lastPull, de=0;
-    for(;;){ let q=sb.from(TABLE).select('key,data,deleted,updated_at').order('updated_at',{ascending:true}).range(de,de+999); if(since) q=q.gte('updated_at',since);
+    for(;;){ let q=sb.from(TABLE).select(PART?'key,data,deleted,updated_at,user_id,commun':'key,data,deleted,updated_at').order('updated_at',{ascending:true}).range(de,de+999); if(since) q=q.gte('updated_at',since);
       const {data,error}=await q; if(error) throw error;
-      for(const r of (data||[])){ if(!max||r.updated_at>max) max=r.updated_at; if(dirty.has(r.key)) continue;
+      for(const r of (data||[])){ if(!max||r.updated_at>max) max=r.updated_at;
+        if(PART){ if(r.user_id&&r.user_id!==UID){ if(!r.key.startsWith('n:')&&r.key!=='s:chiffre-commun') continue; OWN[r.key]=r.user_id; } else delete OWN[r.key]; if(r.commun) COM.add(r.key); else COM.delete(r.key); }
+        if(dirty.has(r.key)) continue;
         if(r.deleted||r.data==null){ CHZ.delete(r.key); if(r.key in prev){ delete prev[r.key]; ch=true; } continue; }
-        let d=r.data; if(r.key.startsWith('n:')){ if(d.z){ CHZ.add(r.key); if(CH.cle){ try{ d=await dechiffrer(d); }catch(e){} } } else CHZ.delete(r.key); }
+        let d=r.data; if(r.key.startsWith('n:')){ if(d.z){ CHZ.add(r.key); if(cleDe(d)){ try{ d=await dechiffrer(d); }catch(e){} } } else CHZ.delete(r.key); }
         const v=canon(d); if(prev[r.key]!==v){ prev[r.key]=v; ch=true; } }
       if(!data||data.length<1000) break; de+=1000; }
-    lastPull=max; syncErr=''; persist(); if(ch){ charger(); if(chOn()&&!CH.cle&&REG.chiffre&&REG.chiffre.k){ try{ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); }catch(e){} } aRechiffrer(); if(!editing()) render(); } setSync(); return true;
+    lastPull=max; syncErr=''; persist(); if(ch){ charger(); if(chOn()&&!CH.cle&&REG.chiffre&&REG.chiffre.k){ try{ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); }catch(e){} } if(PART&&!CHC.cle&&REG['chiffre-commun']){ try{ await cleCommune(); }catch(e){} } aRechiffrer(); aCommun(); if(!editing()) render(); } setSync(); return true;
   }catch(e){ syncErr=(e&&e.message)||String(e); setSync(); return false; } }
 function setSync(){ setTimeout(annoncerAttente,0); const el=document.getElementById('sync'); if(!el) return; let t='✓', tip='Tout est enregistré';
   if(!navigator.onLine){ t='hors ligne'+(dirty.size?' · '+dirty.size:''); tip='Hors ligne : les changements partiront au retour du réseau'; }
@@ -317,6 +326,52 @@ function attenteTexte(){ const n=dirty.size; if(!n) return ''; const b=[...dirty
 function annoncerAttente(){ const el=document.getElementById('syncd'); if(el){ const t=attenteTexte(); el.textContent=t; el.hidden=!t; }
   if(window.parent!==window){ try{ parent.postMessage({biblioAttente:dirty.size,biblioBloque:[...dirty].filter(bloque).length,biblioEnvoi:pushing},location.origin); }catch(e){} }
   if(ENVOI&&booted&&!pushing&&!ENVOI.fait&&(!dirty.size||[...dirty].every(bloque)||!navigator.onLine)){ ENVOI.fait=true; try{ parent.postMessage({biblioEnvoye:true,reste:dirty.size},location.origin); }catch(e){} } }
+
+/* =============================== Partage TMNOÜS (10.12, claude/partage-plan.md, partie 4) ===============================
+   Le dossier racine « tmnous » (ligne n:tmnous de Nicolas, dossier en haut de Notes) : tout ce qu'il contient est commun aux deux
+   membres une fois le partage ouvert (supabase/partage.sql : colonne commun, partage_droit()). Rien de tout ça n'existe pour qui
+   n'a pas droit : PART = partage_droit() = null (Chloé avant l'ouverture) → la Bibliothèque marche exactement comme avant
+   (même requête, même envoi, pas de dossier, pas de clé commune).
+   - Chaque ligne garde son propriétaire (OWN[key], seulement quand ce n'est pas moi) et son champ commun (COM) ; l'envoi écrit
+     chaque ligne avec son propriétaire et son champ commun.
+   - Dossier et clé commune créés par Nicolas seul (PART.proprio), avec des clés fixes : n:tmnous et s:chiffre-commun (commun).
+   - Les lignes communes sont masquées avec la clé commune (zk:'c'), jamais avec la clé personnelle de quelqu'un ; sans elle, elles attendent.
+   - Sortir une ligne de TMNOÜS la rend privée : seulement par son propriétaire (le serveur le refuse aussi, partage_garde).
+   - Les notes privées de chacun et sa clé personnelle (s:chiffre) restent illisibles pour l'autre. */
+const TMN='tmnous', TMN_COL='#E59A6C'; let PART=null, OWN={}, COM=new Set(); const CHC={cle:null,cree:false};
+const partCle=p=>p?(p.proprio?'p':'m')+(p.ouvert?'1':'0'):'0';
+async function lirePartage(){ if(!sb||!navigator.onLine) return undefined; try{ const {data,error}=await sb.rpc('partage_droit'); if(error) throw error; return data||null; }catch(e){ return undefined; } }
+/* une ligne est commune si elle est le dossier TMNOÜS ou dedans ; chemin inconnu (parent encore masqué) : ce que dit le serveur */
+function estCommunK(k,d){ if(!PART||!d) return false; if(d.id===TMN) return true; let p=d.p, i=0;
+  while(i++<80){ if(p===TMN) return true; if(!N[p]) break; p=N[p].p; }
+  p=String(p||''); if(p==='arbre'||p==='vide'||p==='taches'||/^[jdp]:/.test(p)) return false; return COM.has(k); }
+function gardeCommun(k,n,old){ let o=null; try{ o=JSON.parse(old); }catch(e){ return false; }
+  const revenir=m=>{ N[n.id]=o; toast(m); setTimeout(()=>{ if(!editing()) render(); },0); return true; };
+  if(n.id===TMN&&(n.p!=='arbre'||!n.dos||n.a)) return revenir('Le dossier TMNOÜS reste en place');
+  if(OWN[k]&&OWN[k]!==UID&&!estCommunK(k,n)) return revenir('Seul·e '+nomDe(OWN[k])+' peut sortir cette note de TMNOÜS');
+  return false; }
+const nomDe=u=>{ const no=PART&&PART.noms; return (no&&(no[u]||(PART.proprio?no.membre:no.proprio)))||'l’autre'; };
+/* lignes dont le statut commun a changé (une note entrée dans TMNOÜS ou sortie, avec tout ce qu'elle contient) : à renvoyer */
+function aCommun(){ if(!PART) return 0; let n=0;
+  for(const k of Object.keys(prev)){ if(!k.startsWith('n:')||dirty.has(k)) continue; let d; try{ d=JSON.parse(prev[k]); }catch(e){ continue; } if(!d||d.z) continue;
+    const cm=estCommunK(k,d); if(cm===COM.has(k)&&(!cm||CHZ.has(k))) continue; if(!cm&&OWN[k]&&OWN[k]!==UID) continue; dirty.add(k); n++; }
+  if(n){ persist(); clearTimeout(pushTimer); pushTimer=setTimeout(push,400); } return n; }
+async function cleCommune(){ if(CHC.cle) return CHC.cle; const c=REG['chiffre-commun']; if(c&&c.k){ CHC.cle=await importer(c.k); } return CHC.cle; }
+/* Nicolas seul : la clé commune puis le dossier, créés une fois (insérer si absent, clés fixes) */
+async function preparerTmnous(){ if(!PART||!PART.proprio||!sb||!navigator.onLine) return;
+  if(!REG['chiffre-commun']&&!CHC.cree){ CHC.cree=true;
+    try{ const k=b64e(await crypto.subtle.exportKey('raw',await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt'])));
+      await sb.from(TABLE).upsert({user_id:UID,key:'s:chiffre-commun',data:{v:2,k,le:today()},deleted:false,commun:true},{onConflict:'user_id,key',ignoreDuplicates:true});
+      const {data,error}=await sb.from(TABLE).select('data,deleted').eq('user_id',UID).eq('key','s:chiffre-commun').maybeSingle(); if(error) throw error;
+      if(data&&!data.deleted&&data.data){ prev['s:chiffre-commun']=canon(data.data); REG['chiffre-commun']=data.data; COM.add('s:chiffre-commun'); persist(); }
+    }catch(e){ CHC.cree=false; } }
+  await cleCommune();
+  if(CHC.cle&&!('n:'+TMN in prev)){ HIST.rejeu=true; const n={id:TMN,p:'arbre',o:ordreFin('arbre'),t:'TMNOÜS',dos:1,col:TMN_COL,cree:today()}; N[TMN]=n; ecrireN(n); HIST.rejeu=false; } }
+/* au démarrage : le droit au partage ; s'il a changé (ouverture, fermeture), on oublie les lignes de l'autre et on relit tout */
+async function majPartage(){ const np=await lirePartage(); if(np===undefined) return false; const change=partCle(np)!==partCle(PART); PART=np;
+  if(!change) return false;
+  for(const k of Object.keys(OWN)){ if(OWN[k]!==UID){ delete prev[k]; dirty.delete(k); CHZ.delete(k); } } OWN={}; if(!PART){ COM=new Set(); CHC.cle=null; }
+  lastPull=null; persist(); charger(); return true; }
 
 /* =============================== Notes chiffrées : le « rideau » (26.11, option A choisie par Nicolas) ===============================
    But : que le texte des notes ne soit pas lisible en ouvrant la base (Supabase, administrateur), sans rien à retenir pour la personne :
@@ -339,10 +394,12 @@ function racineData(d){ let p=d.p, k=0; while(N[p]&&k++<80) p=N[p].p; p=String(p
 const TE=new TextEncoder(), TD=new TextDecoder();
 const b64e=u=>{ const a=new Uint8Array(u); let s=''; for(let i=0;i<a.length;i+=0x8000) s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000)); return btoa(s); };
 const b64d=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
-async function chiffrer(d){ const iv=crypto.getRandomValues(new Uint8Array(12)), ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},CH.cle,TE.encode(JSON.stringify({t:d.t||'',d:d.d})));
-  const o=Object.assign({},d); delete o.t; delete o.d; const u=new Uint8Array(12+ct.byteLength); u.set(iv); u.set(new Uint8Array(ct),12); o.z=b64e(u); return o; }
-async function dechiffrer(d){ const u=b64d(d.z), x=JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},CH.cle,u.slice(12))));
-  const o=Object.assign({},d); delete o.z; o.t=x.t||''; if(x.d!=null) o.d=x.d; return o; }
+async function chiffrer(d,cle){ const iv=crypto.getRandomValues(new Uint8Array(12)), ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},cle||CH.cle,TE.encode(JSON.stringify({t:d.t||'',d:d.d})));
+  const o=Object.assign({},d); delete o.t; delete o.d; delete o.zk; const u=new Uint8Array(12+ct.byteLength); u.set(iv); u.set(new Uint8Array(ct),12); o.z=b64e(u); return o; }
+/* zk:'c' = masquée avec la clé commune de TMNOÜS (jamais avec la clé personnelle de quelqu'un) */
+const cleDe=d=>d&&d.zk==='c'?CHC.cle:CH.cle;
+async function dechiffrer(d){ const k=cleDe(d); if(!k) throw new Error('pas de clé'); const u=b64d(d.z), x=JSON.parse(TD.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},k,u.slice(12))));
+  const o=Object.assign({},d); delete o.z; delete o.zk; o.t=x.t||''; if(x.d!=null) o.d=x.d; return o; }
 const importer=k=>crypto.subtle.importKey('raw',b64d(k),{name:'AES-GCM'},false,['encrypt','decrypt']);
 /* la clé du compte : celle de s:chiffre, sinon on la crée (en ligne seulement) */
 async function cleCompte(){ if(CH.cle||chV1()) return CH.cle;
@@ -354,15 +411,15 @@ async function cleCompte(){ if(CH.cle||chV1()) return CH.cle;
     if(data&&!data.deleted&&data.data){ prev['s:chiffre']=canon(data.data); REG.chiffre=data.data; persist(); if(data.data.k) CH.cle=await importer(data.data.k); }
   }catch(e){ CH.cree=false; }
   return CH.cle; }
-async function toutDechiffrer(){ if(!CH.cle) return 0; let n=0;
-  for(const k of Object.keys(prev)){ if(!k.startsWith('n:')) continue; let d; try{ d=JSON.parse(prev[k]); }catch(e){ continue; } if(!d||!d.z) continue;
+async function toutDechiffrer(){ if(!CH.cle&&!CHC.cle) return 0; let n=0;
+  for(const k of Object.keys(prev)){ if(!k.startsWith('n:')) continue; let d; try{ d=JSON.parse(prev[k]); }catch(e){ continue; } if(!d||!d.z||!cleDe(d)) continue;
     try{ prev[k]=canon(await dechiffrer(d)); CHZ.add(k); n++; }catch(e){} }
   if(n){ persist(); charger(); } return n; }
 function aRechiffrer(){ if(!chOn()||!CH.cle) return 0; let n=0;
-  for(const k of Object.keys(prev)){ if(!k.startsWith('n:')||CHZ.has(k)||dirty.has(k)) continue; let d; try{ d=JSON.parse(prev[k]); }catch(e){ continue; } if(d&&!d.z&&racineData(d)){ dirty.add(k); n++; } }
+  for(const k of Object.keys(prev)){ if(!k.startsWith('n:')||CHZ.has(k)||dirty.has(k)) continue; let d; try{ d=JSON.parse(prev[k]); }catch(e){ continue; } if(d&&!d.z&&racineData(d)&&!(PART&&estCommunK(k,d))){ dirty.add(k); n++; } }
   if(n){ persist(); clearTimeout(pushTimer); pushTimer=setTimeout(push,400); } return n; }
 /* tout remettre en place après un changement de clé ou de réglage */
-async function chPreparer(){ if(chOn()) await cleCompte(); if(CH.cle){ await toutDechiffrer(); aRechiffrer(); } }
+async function chPreparer(){ if(chOn()) await cleCompte(); if(PART){ await preparerTmnous(); await cleCommune(); } if(CH.cle||CHC.cle){ await toutDechiffrer(); aRechiffrer(); } aCommun(); }
 /* les bandeaux : passage de la version 1 (phrase), ou notes pas encore ouvertes (hors ligne) */
 function verrouHtml(){
   if(chV1()) return `<form class="alerte" id="f-v1" autocomplete="off"><b>Une dernière fois : ta phrase secrète</b><span class="note">Tes notes s’ouvriront ensuite toutes seules dès que tu es connecté, sans rien à retenir.</span>
@@ -479,7 +536,7 @@ const vuesHtml=()=>{ const v=vueNotes(); return `<span class="vues" role="group"
 const PASTELS=['#F2C94C','#F4A261','#E5989B','#8ECAE6','#90BE6D','#B392AC','#F28482','#84A59D','#E9C46A','#A0C4FF'];
 const pastel=id=>{ let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))|0; return PASTELS[Math.abs(h)%PASTELS.length]; };
 const DOS_NOTES={k:'notes',nom:'Notes',col:'#F2C94C',racine:'arbre'};
-function dossiers(){ const L=Object.values(N).filter(n=>n.p==='arbre'&&n.dos&&!n.a).sort((a,b)=>a.o-b.o).map(n=>({k:'l:'+n.id,nom:n.t||'Dossier',col:n.col||pastel(n.id),racine:n.id}));
+function dossiers(){ const L=Object.values(N).filter(n=>n.p==='arbre'&&n.dos&&!n.a&&(n.id!==TMN||PART)).sort((a,b)=>(b.id===TMN)-(a.id===TMN)||a.o-b.o).map(n=>({k:'l:'+n.id,nom:(n.id===TMN?'♥ ':'')+(n.t||'Dossier'),col:n.id===TMN?TMN_COL:(n.col||pastel(n.id)),racine:n.id}));
   const D=PB&&!notesAutres()?PB.domaines().filter(d=>!d.auto&&!d.closed).sort((a,b)=>a.name.localeCompare(b.name,'fr')):[];
   D.forEach(d=>L.push({k:'d:'+d.id,nom:(d.emoji?d.emoji+' ':'')+d.name,col:d.color||pastel(d.id),racine:'d:'+d.id}));
   return [DOS_NOTES].concat(L); }
@@ -839,13 +896,14 @@ const versLocus=app=>{ try{ if(DANS_ACC) return Object.fromEntries(new URLSearch
 async function enter(user){
   UID=user.id; document.getElementById('login').hidden=true;
   let c=null; try{ c=JSON.parse(localStorage.getItem(CK())||'null'); }catch(e){}
-  if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; CHZ=new Set(c.chz||[]); }
+  if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; CHZ=new Set(c.chz||[]); PART=c.part||null; OWN=c.own||{}; COM=new Set(c.com||[]); }
   charger(); try{ if(REG.chiffre&&REG.chiffre.k&&chOn()){ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); } }catch(e){} lireHash(); booted=true;
   try{ const q=new URLSearchParams(location.search), v=(q.get('note')||'').trim(); if(v){ nouvelle('vide',ordreDebut('vide'),v); ui.tab='vide'; ui.page=null; history.replaceState(null,'',location.pathname+'#vide'); setTimeout(()=>toast('Noté dans le vide-tête'),300); }
     if(q.get('bilan')){ ui.tab='journal'; ui.page=null; ui.wk=wkKey(new Date()); setTimeout(bilanSheet,60); } }catch(e){}
   PB=Projets.base(sb,UID); PB.surChangement(()=>{ if(booted&&!editing()) render(); });
   render(); setSync();
-  await Promise.all([pull(!c),PB.tirer()]); sansEmojisJournal();
+  const relire=await majPartage();
+  await Promise.all([pull(!c||relire),PB.tirer()]); sansEmojisJournal();
   try{ await chPreparer(); }catch(e){} if(!editing()) render(); push();
   { const v=versLocus('bibliotheque'); if(v&&v.id&&N[v.id]){ const b=document.createElement('button'); b.hidden=true; b.dataset.act='aller'; b.dataset.id=v.id; document.body.appendChild(b); b.click(); b.remove(); } }
 }
