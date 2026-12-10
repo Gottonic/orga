@@ -73,7 +73,7 @@ def comparer(v, op, arg):
 
 class FauxSupabase:
     def __init__(self, db):
-        self.db = db; self.log = []; self.proton = None; self.rpc = {}
+        self.db = db; self.log = []; self.proton = None; self.rpc = {}; self.envois = []
 
     def filtres(self, q):
         out = []
@@ -105,6 +105,7 @@ class FauxSupabase:
             res = [r for r in rows if all(comparer(val(r, c), op, a) for c, op, a in self.filtres(q))]
             return route.fulfill(status=200, json=res)
         if meth == 'POST':
+            self.envois.append(req.post_data)
             body = json.loads(req.post_data or '[]'); body = body if isinstance(body, list) else [body]
             keys = (q.get('on_conflict') or ['user_id,key'])[0].split(','); out = []
             for b in body:
@@ -789,6 +790,11 @@ def main():
         page.fill('#e-titre', 'Dentiste'); page.click('[data-r="evOk"]'); page.wait_for_timeout(900)
         ev = next(r for r in fs19.db['locus_evenements'] if r['titre'] == 'Dentiste')
         verifier('avant : un événement écrit comme avant (sans champ commun)', 'commun' not in ev and ev['user_id'] == U, ev)
+        fs19.db['locus_evenements'] = [dict(r, commun=False) for r in fs19.db['locus_evenements']]  # partage.sql lancé : la colonne existe
+        page.evaluate("C.charger('2026-11-23','2026-11-29')"); page.wait_for_timeout(800)
+        page.evaluate("C.enregistrerEv(Object.assign({}, C.elements('2026-11-23','2026-11-29').find(x=>x.titre==='Dentiste').row, {titre:'Dentiste 2'}))"); page.wait_for_timeout(900)
+        verifier('avant, colonne présente : l’événement relu porte commun=false', any(r['titre'] == 'Dentiste 2' for r in fs19.db['locus_evenements']))
+        verifier('avant, colonne présente : pas de champ commun envoyé', not any('"commun"' in (x or '') for x in fs19.envois), fs19.envois[-2:])
         page.click('#fab'); page.click('.cal-sheet [data-r="choixTache"]'); page.wait_for_timeout(200)
         verifier('avant : formulaire de tâche sans « Pour qui » ni TMNOÜS', page.locator('#tq-qui-c:not([hidden])').count() == 0 and 'TMNO' not in page.inner_text('.cal-sheet'))
         verifier('pas d’erreur JS (avant)', not err, err)

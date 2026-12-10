@@ -504,8 +504,8 @@
       const row = { id: r.id || nouvelId(), jour: r.jour, jusqu_au: r.jusqu_au && r.jusqu_au > r.jour ? r.jusqu_au : null, moment: r.debut ? null : r.moment || null, debut: r.debut || null,
         duree_min: r.duree_min || null, type: r.type || 'rdv', titre: r.titre || '', lieu: r.lieu || null, note: r.note || null, couleur: r.couleur || null,
         options: r.options || {}, lien: r.lien || null, rappels: Array.isArray(r.rappels) && r.rappels.length ? r.rappels.slice() : null, deleted: !!r.deleted, user_id: r.user_id || uid };
-      /* « commun » n'est envoyé que s'il est connu (colonne présente, ou choisi) : sans supabase/partage.sql, rien ne change */
-      if ('commun' in r && r.commun != null) row.commun = !!r.commun;
+      /* « commun » n'est envoyé que si partage_droit() répond (règle commune du 10.12) : avant, les requêtes restent celles d'avant */
+      if (PD && 'commun' in r && r.commun != null) row.commun = !!r.commun;
       if (r.modele) Object.assign(row, { modele: r.modele, modele_role: r.modele_role || null, decalage_min: r.decalage_min == null ? null : r.decalage_min });
       noterU('ev|' + row.id);
       if (row.deleted) delete S.EV[row.id]; else S.EV[row.id] = norm(row); garder(); prevenir();
@@ -569,7 +569,7 @@
        que ses projets dans son adaptateur) puis on relit */
     async function ecrireLigne(ou, ligne) {
       if (String(ou).startsWith('p:') || (PB && PB.domaine)) { pbEcrire(ligne, ou); return; }
-      const { user_id: pr0, commun: cm0, ...d } = ligne || {}, pr = pr0 || (PB && PB.proprio ? PB.proprio(ou) : null), cm = cm0 || (pr && pr !== uid) || false;
+      const { user_id: pr0, commun: cm0, ...d } = ligne || {}, pr = PD ? pr0 || (PB && PB.proprio ? PB.proprio(ou) : null) : null, cm = PD ? cm0 || (pr && pr !== uid) || false : false;
       await modifLigne('rows', ou, (y) => { Object.keys(y).forEach((k) => delete y[k]); Object.assign(y, d); }, { proprio: pr, commun: cm });
       if (PB && PB.tirer) await PB.tirer();
     }
