@@ -846,6 +846,13 @@ span.ech{cursor:default}
 .tbloc .tt{flex:none}
 .tmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .tmeta .ech,.tmeta .tjour,.tmeta .tadmin{align-self:auto}
+/* commun (TMNOÜS, plan du 10.12) : petit cœur ; « pour qui » d'une tâche d'un projet commun */
+.coeur{display:inline-flex;vertical-align:-1px;margin-left:5px;color:currentColor;opacity:.75}
+.coeur .ic{width:.85em;height:.85em;fill:currentColor;stroke:none}
+.tqui{flex:none;align-self:center;font-family:var(--mono);font-size:.68rem;font-weight:700;min-width:18px;height:18px;display:inline-grid;place-items:center;border:1px solid var(--line);border-radius:999px;color:var(--muted);padding:0 4px}
+.echm-qui{display:flex;gap:4px;padding:4px 10px 8px}
+.echm .echm-qui button{flex:1;justify-content:center;border:1px solid var(--line);padding:6px 4px;font-size:.85rem}
+.echm .echm-qui button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
 .echm{position:fixed;z-index:90;min-width:210px;background:var(--surface);color:var(--ink);border:1px solid var(--bd);box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 22%,transparent);display:flex;flex-direction:column;padding:4px 0}
 .echm-t{padding:6px 14px 4px;font-family:var(--mono);font-size:.7rem;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
 .echm button,.echm-d{all:unset;box-sizing:border-box;display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:9px 14px;cursor:pointer;font-size:.95rem}
@@ -1128,15 +1135,20 @@ const neutre=()=>{ try{ return !!(window.LocusProfil&&UID&&LocusProfil.lire(UID)
    un toucher ouvre le menu de la tâche sur place (Demain, Vendredi, +1 semaine, Date…, Retirer ; Admin). */
 const MOIS_C=['janv','févr','mars','avr','mai','juin','juil','août','sept','oct','nov','déc'], JOURS_L=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
 const dateCourte=d=>{ const x=parse(d); return x.getDate()+' '+MOIS_C[x.getMonth()]+(x.getFullYear()!==new Date().getFullYear()?' '+x.getFullYear():''); };
+/* « Pour qui » (plan du 10.12) : sur les tâches des projets et domaines communs, seulement si le partage est accessible (DROIT) ;
+   champ qui = uuid de la personne, absent = les deux. Initiale discrète ; se règle dans le menu de la tâche. */
+const quiPossible=h=>!!DROIT&&estCommun(h);
+const nomDe=u=>(DROIT&&DROIT.noms&&DROIT.noms[u])||(u===UID?'Moi':'L’autre');
+const quiHtml=(h,x)=>x&&x.qui&&quiPossible(h)?`<span class="tqui" title="Pour ${esc(nomDe(x.qui))}">${esc(nomDe(x.qui).slice(0,1).toUpperCase())}</span>`:'';
 function echHtml(h,i,x,lecture){ if(!x||x.d) return ''; const j=x.due?Projets.jx(x.due,todayS):null;
-  const adm=x.admin?'<span class="tadmin" title="Tâche marquée admin">admin</span>':'';
+  const adm=quiHtml(h,x)+(x.admin?'<span class="tadmin" title="Tâche marquée admin">admin</span>':'');
   const jr=x.jour?`<span class="tjour" title="Jour où la faire : ${fmt(x.jour)}">${pic('calendrier')}${jourCourt(x.jour)}</span>`:'';
-  if(!x.due) return jr+adm+(lecture||x.jour||x.admin?'':`<button class="ech0" data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Poser une échéance" title="Poser une échéance">${pic('drapeau')}</button>`);
+  if(!x.due) return jr+adm+(lecture||x.jour||x.admin||(x.qui&&quiPossible(h))?'':`<button class="ech0" data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Poser une échéance" title="Poser une échéance">${pic('drapeau')}</button>`);
   const tag=lecture?'span':'button', at=lecture?'':` data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Échéance le ${fmt(x.due)}, modifier"`;
   return `${jr}${adm}<${tag} class="ech${j&&j.passe?' passe':''}"${at} title="Échéance : ${fmt(x.due)}${j?' ('+j.txt+')':''}">${pic('drapeau')}<span>échéance ${dateCourte(x.due)}</span></${tag}>`; }
 /* texte d'une tâche de fiche : avec échéance, jour ou admin, une petite ligne de détails sous le texte ; sinon le drapeau discret à droite */
 function tacheTexte(h,i,x,lecture){ const tt=`<span class="t tt" data-act="tedit" data-i="${i}">${taskText(x.t)}</span>`;
-  if(x.d||!(x.due||x.jour||x.admin)) return tt+(x.d?'':echHtml(h,i,x,lecture));
+  if(x.d||!(x.due||x.jour||x.admin||(x.qui&&quiPossible(h)))) return tt+(x.d?'':echHtml(h,i,x,lecture));
   return `<span class="tbloc">${tt}<span class="tmeta">${echHtml(h,i,x,lecture)}${!x.due&&!lecture?'':''}</span></span>${x.due||lecture?'':`<button class="ech0" data-act="echMenu" data-h="${h.id}" data-i="${i}" aria-label="Poser une échéance" title="Poser une échéance">${pic('drapeau')}</button>`}`; }
 function jourCourt(d){ const n=Projets.jx(d,todayS).n; if(n===0) return 'aujourd’hui'; if(n===1) return 'demain'; if(n===-1) return 'hier'; if(n>1&&n<7) return JOURS_L[parse(d).getDay()]; return JOURS_L[parse(d).getDay()].slice(0,3)+' '+dateCourte(d); }
 /* le menu sur place : une seule instance, accrochée au bouton touché */
@@ -1152,7 +1164,8 @@ function echOuvrir(btn){ const h=H(btn.dataset.h), i=Number(btn.dataset.i); if(!
    <label class="echm-d">Date…<input type="date" data-act="echDate" value="${x.due||''}" data-sans-brouillon aria-label="Choisir une date d'échéance"></label>
    ${x.due?'<button role="menuitem" data-act="echSet" data-v="">Retirer l’échéance</button>':''}
    <div class="echm-s"></div>
-   <button role="menuitemcheckbox" aria-checked="${!!x.admin}" data-act="echAdmin">${x.admin?'✓ ':''}Admin <small>dans la page Admin</small></button>`;
+   <button role="menuitemcheckbox" aria-checked="${!!x.admin}" data-act="echAdmin">${x.admin?'✓ ':''}Admin <small>dans la page Admin</small></button>
+   ${quiPossible(h)?`<div class="echm-s"></div><div class="echm-t">Pour qui</div><div class="echm-qui" role="group">${[['','Les deux'],[DROIT.moi,nomDe(DROIT.moi)],[DROIT.autre,nomDe(DROIT.autre)]].map(([u,n])=>`<button data-act="echQui" data-v="${esc(u||'')}" aria-pressed="${(x.qui||'')===(u||'')}">${esc(n)}</button>`).join('')}</div>`:''}`;
   document.body.appendChild(m); echCible.btn=btn; echPlacer(); const b=m.querySelector('button'); try{ b.focus({preventScroll:true}); }catch(e){} }
 /* le menu suit son bouton quand la liste défile ; il se ferme si le bouton disparaît */
 function echPlacer(){ const m=document.getElementById('echm'), btn=echCible&&echCible.btn; if(!m) return; if(!btn||!btn.isConnected) return echFermer();
@@ -1258,8 +1271,8 @@ function render(){ recolor(); if(ui.view!=='planning'&&PLV){ PLV.detruire(); PLV
 function vDomaines(){
   const ds=S.domains.filter(d=>!d.auto&&!d.closed).sort((a,b)=>a.name.localeCompare(b.name,'fr')), arch=S.domains.filter(d=>!d.auto&&d.closed);
   const card=d=>{ const ps=domProjects(d.id).filter(p=>!p.closed).sort((x,y)=>(Projets.etat(x,todayS)==='idee')-(Projets.etat(y,todayS)==='idee')||prioSort(x,y)), nt=openTasks(d).length;
-    return `<div class="dcard" style="${pv(d)}"><button class="dhead" data-act="dom" data-id="${d.id}"><span class="emo">${d.emoji||'📁'}</span><b>${esc(d.name)}</b><span class="dn">${ps.length} projet${ps.length>1?'s':''}${nt?' · '+nt+' tâche'+(nt>1?'s':''):''}</span><span class="vgo">›</span></button>
-    ${ps.length?`<div class="dps">${ps.map(p=>`<button class="dp${p.later?' idee':''}" style="${pv(p)}" data-act="open" data-id="${p.id}">${p.emoji} ${esc(p.name)}${isPerm(p)?' ∞':''}</button>`).join('')}</div>`:''}</div>`; };
+    return `<div class="dcard" style="${pv(d)}"><button class="dhead" data-act="dom" data-id="${d.id}"><span class="emo">${d.emoji||'📁'}</span><b>${esc(d.name)}${coeur(d)}</b><span class="dn">${ps.length} projet${ps.length>1?'s':''}${nt?' · '+nt+' tâche'+(nt>1?'s':''):''}</span><span class="vgo">›</span></button>
+    ${ps.length?`<div class="dps">${ps.map(p=>`<button class="dp${p.later?' idee':''}" style="${pv(p)}" data-act="open" data-id="${p.id}">${p.emoji} ${esc(p.name)}${isPerm(p)?' ∞':''}${coeur(p)}</button>`).join('')}</div>`:''}</div>`; };
   const ep=epingles(), epl=ep.length?`<div class="field epl" style="margin-top:14px"><span class="lbl">Sur l’accueil · ${ep.length}</span><ul class="mlist">${ep.map((d,i)=>`<li style="${pv(d)}"><button class="mt" data-act="dom" data-id="${d.id}"><b>${d.emoji||'📁'} ${esc(d.name)}</b></button><button class="epm" data-act="epHaut" data-id="${d.id}" ${i?'':'disabled'} aria-label="Monter ${esc(d.name)}">↑</button><button class="epm" data-act="epBas" data-id="${d.id}" ${i<ep.length-1?'':'disabled'} aria-label="Descendre ${esc(d.name)}">↓</button></li>`).join('')}</ul><p class="note aide" style="margin:0">L’ordre des tuiles sur l’accueil. Pour en ajouter : « Épingler sur l’accueil » en bas d’un domaine.</p></div>`:'';
   $view.innerHTML=`${epl}${S.inbox.length?`<div class="alert" style="margin-top:14px"><div><b>Ancien vrac · ${S.inbox.length}</b> : la Bibliothèque les reprend (Vide-tête › Reprendre).</div><a class="btn" style="text-decoration:none" href="../bibliotheque/#vide">Ouvrir</a></div>`:''}<div class="dcards">${ds.map(card).join('')}${card(autresD())}</div>
   <div class="dacts"><button class="btn ghost" data-act="newDom">+ Domaine</button><button class="btn ghost" data-act="prio">${pic('priorites')} Priorités</button>${FB?`<button class="btn ghost" data-act="atrier">${pic('entree')} À trier · ${fichiersDe(Dossier.A_TRIER).length}</button>`:''}</div>
@@ -1273,7 +1286,7 @@ function vTaches(){
   const li=(o,done)=>`<li${done?' class="done"':''}><input type="checkbox" class="vchk" data-act="ptask" data-d="${o.h.id}" data-i="${o.i}" ${done?'checked':''} aria-label="Fait : ${esc(o.x.t)}"><button class="mt" data-act="dom" data-id="${o.h.id}"><b>${taskText(o.x.t)}</b>${o.sec?`<span class="ptsec">${esc(o.sec)}</span>`:''}</button>${done?'':echHtml(o.h,o.i,o.x)}</li>`;
   $view.innerHTML=`<div class="tform"><form class="inline vadd" style="margin:0" data-act="addPetite"><input class="input" id="f-petite" placeholder="Nouvelle tâche…" autocomplete="off" aria-label="Nouvelle tâche"><button class="btn" type="submit" aria-label="Ajouter" title="Ajouter (Entrée)">↵</button></form>
   <label class="tdom"><span>dans</span><select class="input" id="f-pdom">${[...domsOpen(),autresD()].map(d=>`<option value="${d.id}"${d.id===cur?' selected':''}>${esc(domName(d))}</option>`).join('')}</select></label></div>
-  ${[...groups.values()].map(G=>{ const h=G[0].h; return `<div class="domhead" style="${pv(h)}"><button data-act="dom" data-id="${h.id}"><i class="tdot"></i>${esc(domName(h))} ›</button><span>${G.length}</span></div><ul class="mlist">${G.map(o=>li(o,false)).join('')}</ul>`; }).join('')||'<p class="empty">Aucune tâche. Note ici ce qui prend une demi-journée au plus et n\'appartient à aucun projet.</p>'}
+  ${[...groups.values()].map(G=>{ const h=G[0].h; return `<div class="domhead" style="${pv(h)}"><button data-act="dom" data-id="${h.id}"><i class="tdot"></i>${esc(domName(h))}${coeur(h)} ›</button><span>${G.length}</span></div><ul class="mlist">${G.map(o=>li(o,false)).join('')}</ul>`; }).join('')||'<p class="empty">Aucune tâche. Note ici ce qui prend une demi-journée au plus et n\'appartient à aucun projet.</p>'}
   ${faites.length?`<button class="linkbtn" style="margin-top:12px" data-act="tFaites">${ui.tFaites?'Masquer les tâches faites':'Afficher les tâches faites ('+faites.length+')'}</button>${ui.tFaites?`<ul class="mlist" style="margin-top:6px">${faites.map(o=>li(o,true)).join('')}</ul>`:''}`:''}
   <p class="note aide">Les tâches d'un projet restent dans sa fiche. Ici : ce qui ne relève d'aucun projet.</p>`;
 }
@@ -1521,7 +1534,7 @@ function vProjets(){
   const sort=ui.sort==='parent'?'parent':'prio', prio=sort==='prio'; /* « Par état » retiré le 08.12 (inventaire ETA-01 : les filtres le font) */
   const inf=S.projects.filter(p=>isPerm(p)&&!p.closed&&!p.later).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
   const F=[['ouverts','En cours'],['attente','Non planifiés'],['prevu','Prévus'],['later','Idées'],['fini','Archivés']];
-  const row=p=>{ const par=parentOf(p)||(S.domaines?autresD():null); return `<tr data-act="open" data-id="${p.id}" style="${pv(p)}"><td class="pcell"><div class="in"><span class="sw">${p.emoji}</span><span class="nm"><span>${esc(p.name)}${proHtml(p)}</span></span></div></td><td class="st st-${state(p)}">${stName(p)}</td><td>${starsHtml(p.imp)}</td><td>${p.due?fmt(p.due)+' '+parse(p.due).getFullYear():''} ${urgHtml(p)}</td><td style="font-family:var(--mono)">${f==='prevu'&&p.prevu?'dès '+fmt(p.prevu):durLbl(p)}</td><td class="parcell">${par?esc((par.emoji?par.emoji+' ':'')+par.name):''}</td></tr>`; };
+  const row=p=>{ const par=parentOf(p)||(S.domaines?autresD():null); return `<tr data-act="open" data-id="${p.id}" style="${pv(p)}"><td class="pcell"><div class="in"><span class="sw">${p.emoji}</span><span class="nm"><span>${esc(p.name)}${coeur(p)}${proHtml(p)}</span></span></div></td><td class="st st-${state(p)}">${stName(p)}</td><td>${starsHtml(p.imp)}</td><td>${p.due?fmt(p.due)+' '+parse(p.due).getFullYear():''} ${urgHtml(p)}</td><td style="font-family:var(--mono)">${f==='prevu'&&p.prevu?'dès '+fmt(p.prevu):durLbl(p)}</td><td class="parcell">${par?esc((par.emoji?par.emoji+' ':'')+par.name):''}</td></tr>`; };
   let body='';
   if(sort==='parent'){
     const G=k=>k?(S.domains.find(d=>d.id===k)||P(k)):null;
@@ -1927,7 +1940,7 @@ function emojiDone(e){ if(emojiFor==='new'){ if(e){draft.emoji=e; draft.picked=t
    « Épingler sur l'accueil » (d.epingle) en fait une tuile de l'accueil. Adresse directe : etabli/#d:<id>. */
 function pcard(p){ const st=Projets.etat(p,todayS), u=st==='encours'?Projets.etapeUne(p):null;
   const e=st==='idee'?'<span class="pc-e off">Idée</span>':st==='prevu'?`<span class="pc-e off">Prévu dès le ${fmt(p.prevu)}</span>`:u?`<span class="pc-e">${u.chemin.length?`<small>${esc(u.chemin.join(' › '))}</small>`:''}<span>${taskText(u.t)}</span></span>`:`<span class="pc-e off">${p.tasks.length?'Toutes les tâches sont faites':'Pas encore de tâche'}</span>`;
-  return `<button class="pcard${st==='idee'?' idee':''}" style="${pv(p)}" data-act="open" data-id="${p.id}"><span class="pc-h"><span class="em">${p.emoji||'·'}</span><b>${esc(p.name)}</b>${p.due&&!p.closed?jxHtml(p.due):''}</span>${e}</button>`; }
+  return `<button class="pcard${st==='idee'?' idee':''}" style="${pv(p)}" data-act="open" data-id="${p.id}"><span class="pc-h"><span class="em">${p.emoji||'·'}</span><b>${esc(p.name)}${coeur(p)}</b>${p.due&&!p.closed?jxHtml(p.due):''}</span>${e}</button>`; }
 function domainSheet(id,msg){
   const d=D(id); if(!d) return; if(lastDetail!==id){ ui.taskAdmin=false; ui.showDone=false; ui.domEdit=false; lastDetail=id; } sheetId=id; ctx=null; draft=null; placeMode=null;
   if(msg==='arch'||msg==='del') ui.domEdit=true;
@@ -1939,12 +1952,12 @@ function domainSheet(id,msg){
     openSheet(`<div class="shead" style="${pv(d)}"><span class="emo">${d.emoji||'📁'}</span><h2>Modifier<small id="dnom-s">${esc(d.name)}</small></h2><button class="xbtn okbtn" data-act="domEditOk">OK</button></div><div class="sbody">
     <div class="field"><label for="f-dname">Émoji, nom et couleur</label><div class="namerow" style="--pc:${d.color||'var(--cell)'}"><button class="emobtn" data-act="emojiPick" data-for="${d.id}" aria-label="Changer l'émoji">${d.emoji||'📁'}</button><input class="input" id="f-dname" autocomplete="off" autocorrect="off" enterkeyhint="done" value="${esc(d.name)}" aria-label="Nom du domaine"></div>${domPalette(d.color,'domColor')}<p class="note aide" style="margin:0">Ses projets prennent cette couleur${nPropre?`, sauf ${nPropre} qui ${nPropre>1?'ont':'a'} la sienne`:''}.</p></div>
     <div class="field"><span class="lbl">Notes</span><a class="btn ghost" style="text-align:center;text-decoration:none" href="../bibliotheque/#d:${d.id}">${pic('bibliotheque')} Notes dans la Bibliothèque</a></div>
-    ${msg==='arch'?`<div class="danger"><div>Archiver <b>${esc(domName(d))}</b> ? ${openP.length?`Ses ${openP.length} projet${openP.length>1?'s':''} ouvert${openP.length>1?'s':''} ${openP.length>1?'seront archivés':'sera archivé'} comme terminé${openP.length>1?'s':''}.`:''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn" data-act="domArchOk">Archiver</button></div></div>`:`<button class="btn ghost" data-act="domArch">Archiver le domaine…</button>`}
-    ${msg==='del'?`<div class="danger"><div>Supprimer le domaine <b>${esc(domName(d))}</b> ? ${ps.length?`Ses ${ps.length} projet${ps.length>1?'s':''} ${ps.length>1?'iront':'ira'} dans Autres projets.`:''}${d.tasks.length||nN?' Ses tâches et ses notes seront perdues.':''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn warn" data-act="domDelOk">Supprimer</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="domDel">Supprimer le domaine</button>`}
+    ${d.id===Projets.TMNOUS?'':`${msg==='arch'?`<div class="danger"><div>Archiver <b>${esc(domName(d))}</b> ? ${openP.length?`Ses ${openP.length} projet${openP.length>1?'s':''} ouvert${openP.length>1?'s':''} ${openP.length>1?'seront archivés':'sera archivé'} comme terminé${openP.length>1?'s':''}.`:''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn" data-act="domArchOk">Archiver</button></div></div>`:`<button class="btn ghost" data-act="domArch">Archiver le domaine…</button>`}
+    ${msg==='del'?`<div class="danger"><div>Supprimer le domaine <b>${esc(domName(d))}</b> ? ${ps.length?`Ses ${ps.length} projet${ps.length>1?'s':''} ${ps.length>1?'iront':'ira'} dans Autres projets.`:''}${d.tasks.length||nN?' Ses tâches et ses notes seront perdues.':''}</div><div class="actions"><button class="btn ghost" data-act="dom" data-id="${d.id}">Annuler</button><button class="btn warn" data-act="domDelOk">Supprimer</button></div></div>`:`<button class="linkbtn" style="align-self:center;color:var(--neg)" data-act="domDel">Supprimer le domaine</button>`}`}
     </div>`,'dom:'+id);
     return;
   }
-  openSheet(`<div class="shead" style="${pv(d)}"><span class="emo">${d.emoji||'📁'}</span><h2>${esc(d.name)}<small>Domaine${closed?' · archivé le '+fmt(d.closed):` · ${openP.length} projet${openP.length>1?'s':''}`}</small></h2>${closed||d.auto?'':'<button class="xbtn okbtn" data-act="domEdit">Modifier</button>'}<button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
+  openSheet(`<div class="shead" style="${pv(d)}"><span class="emo">${d.emoji||'📁'}</span><h2>${esc(d.name)}${coeur(d)}<small>Domaine${closed?' · archivé le '+fmt(d.closed):` · ${openP.length} projet${openP.length>1?'s':''}`}</small></h2>${closed||d.auto?'':'<button class="xbtn okbtn" data-act="domEdit">Modifier</button>'}<button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
   ${d.auto?'<p class="note aide" style="margin:0">Les projets et les petites tâches qui n\'ont pas de domaine. Choisis un domaine dans la fiche d\'un projet pour l\'en sortir.</p>':''}
   ${tasksBlock(d,closed,'tâche')}
   <div class="field"><span class="lbl">Projets · ${openP.length}</span>${openP.length?`<div class="pcards">${openP.map(pcard).join('')}</div>`:'<p class="note" style="margin:0">Aucun projet ouvert.</p>'}${closed?'':`<button class="btn ghost" data-act="newInDom">+ Projet dans ce domaine</button>`}
@@ -1965,7 +1978,7 @@ function prioMode(){ if(!ui.prioMode){ try{ ui.prioMode=localStorage.getItem(PRI
 function prioSheet(){ sheetId=null; ctx=null; draft=null; placeMode=null;
   const m=prioMode(), R=Projets.priorites(S.projects,S.domains,todayS), N=neutre();
   const chk=(h,i,t)=>`<input type="checkbox" class="vchk" data-act="prioChk" data-id="${h.id}" data-i="${i}" aria-label="Fait : ${esc(t)}">`;
-  const tete=(h,date,sous)=>{ const dom=Projets.estDomaine(h); return `<button class="prc-h" data-act="${dom?'dom':'open'}" data-id="${h.id}"><span class="em">${h.emoji||(dom?'📁':'·')}</span><b>${esc(dom?domName(h):h.name)}</b>${sous?`<small>${sous}</small>`:''}${date?jxHtml(date):''}</button>`; };
+  const tete=(h,date,sous)=>{ const dom=Projets.estDomaine(h); return `<button class="prc-h" data-act="${dom?'dom':'open'}" data-id="${h.id}"><span class="em">${h.emoji||(dom?'📁':'·')}</span><b>${esc(dom?domName(h):h.name)}${coeur(h)}</b>${sous?`<small>${sous}</small>`:''}${date?jxHtml(date):''}</button>`; };
   const carteEtape=({p,u})=>`<div class="prc" style="${pv(p)}">${tete(p,p.due,'')}<div class="prc-t">${chk(p,u.i,u.t)}<button class="mt" data-act="open" data-id="${p.id}"><b>${taskText(u.t)}</b>${u.chemin.length?`<span class="ptsec">${esc(u.chemin.join(' › '))}</span>`:''}</button>${echHtml(p,u.i,p.tasks[u.i])}</div></div>`;
   const carteEch=o=>{ const h=o.p; return o.type==='projet'?`<div class="prc" style="${pv(h)}">${tete(h,o.date,'Échéance du projet')}</div>`
     :`<div class="prc" style="${pv(h)}">${tete(h,'',Projets.estDomaine(h)?'Domaine':'')}<div class="prc-t">${chk(h,o.i,o.t)}<button class="mt" data-act="${Projets.estDomaine(h)?'dom':'open'}" data-id="${h.id}"><b>${taskText(o.t)}</b><span class="ptsec">${o.chemin.length?esc(o.chemin.join(' › ')):''}</span></button>${echHtml(h,o.i,h.tasks[o.i])}</div></div>`; };
@@ -2246,7 +2259,7 @@ function detail(id,msg){
   if(ui.edit&&!p.closed){ detailEdit(p,msg); return; }
   const closed=!!p.closed, par=parentOf(p), kids=kidsOf(p.id), N=neutre(); /* Neutre : ni taille, ni argent, ni dossier, ni planning (27.11) */
   const sous=[par?esc(domName(par)):'',N?'':isPerm(p)?'∞ perpétuel':durLbl(p),N?'':p.imp===3?'important':p.imp===1?'secondaire':''].filter(Boolean).join(' · ');
-  openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>${esc(p.name)}<small>${sous}</small></h2>${closed?'':'<button class="xbtn okbtn" data-act="pedit">Modifier</button>'}<button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
+  openSheet(`<div class="shead" style="${pv(p)}"><span class="emo">${p.emoji}</span><h2>${esc(p.name)}${coeur(p)}<small>${sous}</small></h2>${closed?'':'<button class="xbtn okbtn" data-act="pedit">Modifier</button>'}<button class="xbtn" data-act="close">Fermer</button></div><div class="sbody">
   <div class="pinfo"><span class="state st-${state(p)}">${stName(p)}</span>${proHtml(p)}${N?'':urgHtml(p)}${p.due?`<span class="pdue">${pic('drapeau')} ${fmt(p.due)}</span>${closed?'':jxHtml(p.due)}`:''}${p.later||closed||N?'':planSummary(p)||'<span class="pplan off">Pas au planning</span>'}</div>
   ${closed?`<div class="bilan"><span class="lbl">${p.fin&&p.fin.type==='abandonne'?'Abandonné':'Terminé'} le ${fmt(p.closed)}</span>${p.fin&&p.fin.raison?`<p><b>Pourquoi.</b> ${esc(p.fin.raison)}</p>`:''}${p.bilan&&p.bilan.learn?`<p><b>Ce que j'en retire.</b> ${esc(p.bilan.learn)}</p>`:''}${p.bilan&&p.bilan.diff?`<p><b>À refaire autrement.</b> ${esc(p.bilan.diff)}</p>`:''}${!(p.bilan&&(p.bilan.learn||p.bilan.diff))&&!(p.fin&&p.fin.raison)?'<p>Pas de bilan noté.</p>':''}</div>`:''}
   ${msg&&msg!=='del'?msg:''}
@@ -2725,6 +2738,7 @@ document.addEventListener('click',e=>{
   else if(a==='prioMode'){ ui.prioMode=el.dataset.v; try{ localStorage.setItem(PRIO_K,ui.prioMode); }catch(err){} prioSheet(); }
   else if(a==='echMenu'){ if(document.getElementById('echm')&&echCible&&echCible.h===el.dataset.h&&H(el.dataset.h)&&H(el.dataset.h).tasks[Number(el.dataset.i)]===echCible.x) echFermer(); else echOuvrir(el); }
   else if(a==='echSet'){ const v=el.dataset.v; echAppliquer(x=>{ if(v) x.due=v; else delete x.due; }); toast(v?'Échéance : '+fmt(v):'Échéance retirée'); }
+  else if(a==='echQui'){ const v=el.dataset.v; echAppliquer(x=>{ if(v) x.qui=v; else delete x.qui; }); toast(v?'Pour '+nomDe(v):'Pour les deux'); }
   else if(a==='echAdmin'){ let on=false; echAppliquer(x=>{ on=!x.admin; if(on) x.admin=true; else delete x.admin; }); toast(on?'Marquée admin':'Plus dans l’Admin'); }
   else if(a==='tdueAdd'){ const f=el.closest('form'), i=f&&f.querySelector('.tduein'); if(!i) return; const on=i.hidden; i.hidden=!on; el.setAttribute('aria-pressed',String(on)); if(!on) i.value=''; else { try{ i.focus(); if(i.showPicker) i.showPicker(); }catch(err){} } }
   else if(a==='mkDossier'){ const p=P(sheetId); if(!p) return; p.dossier=Dossier.cheminProjet(p,domOf(p)); save(); toast('Locus/'+p.dossier+(fsEtat==='granted'?'':' · créé à la prochaine ouverture sur l\'ordinateur')); syncFichiers().then(fichiersChanges); detail(p.id); }
@@ -2939,7 +2953,9 @@ document.addEventListener('change',e=>{
   if(t.id==='n-due'&&draft){draft.due=t.value; const h=document.getElementById('n-duehint'); if(h) h.textContent=dueHint(draft.due,draft.size==='mini'?0:draft.dur);}
   if(t.id==='f-date') ui.date=t.value;
   if(t.id==='n-parent'&&draft){ syncDraft(); if(t.value==='__new'){ draft.parent=null; newDomSheet({draft:true}); return; } draft.parent=t.value||null; newSheet(true); }
-  if(t.id==='f-parent'&&sheetId){ const p=P(sheetId), v=t.value||null; if(v==='__new'){ newDomSheet({pid:p.id}); return; } if(v&&Projets.parentPossible(D(v),p)) p.parent=v; else delete p.parent; save(); toast(v&&D(v)?'Dans '+domName(D(v)):'Dans Autres projets'); detail(sheetId); }
+  if(t.id==='f-parent'&&sheetId){ const p=P(sheetId), v=t.value||null; if(v==='__new'){ newDomSheet({pid:p.id}); return; }
+    /* un projet commun de l'autre ne peut pas être rendu privé par moi (règle partage_garde) */
+    if(estCommun(p)&&!aMoi('p:'+p.id)&&!Projets.communDe('p:'+p.id,Object.assign({},prev,{['p:'+p.id]:JSON.stringify(Object.assign({},p,{parent:v}))}))){ t.value=p.parent||''; toast('Seul '+nomDe(proprio('p:'+p.id))+' peut sortir ce projet de '+domName(D(Projets.TMNOUS))); return; } if(v&&Projets.parentPossible(D(v),p)) p.parent=v; else delete p.parent; save(); toast(v&&D(v)?'Dans '+domName(D(v)):'Dans Autres projets'); detail(sheetId); }
   if(t.id==='f-prevu'&&sheetId){ const p=P(sheetId); if(t.value) p.prevu=t.value; else delete p.prevu; save(); toast(t.value?'Prévu dès le '+fmt(t.value):'En cours'); detail(sheetId); }
   if(t.dataset.repTag&&ui.rep){ ui.rep.tags[t.dataset.repTag].mode=t.value; const id=t.dataset.repTag; Object.keys(ui.rep.projs).forEach(pid=>{ const x=ui.rep.projs[pid], p=P(pid); if(!p||!(p.tags||[]).includes(id)) return; if(t.value==='none'){ if(x.parent==='tag:'+id) x.parent=''; } else if(!x.parent||x.parent.startsWith('tag:')) x.parent=t.value==='new'?'tag:'+id:(t.value===pid?'':t.value); }); repriseSheet(); }
   if(t.dataset.repTagnat&&ui.rep){ ui.rep.tags[t.dataset.repTagnat].nature=t.value; repriseSheet(); }
@@ -3033,6 +3049,13 @@ document.addEventListener('keydown',e=>{
 const SB_URL='https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY='sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
 const DEFAULT_TAGS=[['talus','Talus'],['maison','Maison'],['parkour','Parkour'],['ferme','Ferme'],['frappe','Frappe'],['ouate','Ouate'],['perso','Perso']];
 let sb=null, UID=null, EMAIL='', prev={}, dirty=new Set(), lastPull=null, pushing=false, pushTimer=null, syncErr='', lastOk=null, booted=false;
+/* Lignes communes (plan du 10.12) : own[clé] = {u: propriétaire, c: commune} ; COL = la colonne commun existe (null = pas encore su) ;
+   DROIT = partage_droit() (null tant que la personne n'y a pas droit) ; partageVu = le partage ouvert a déjà été lu sur cet appareil. */
+let own={}, COL=null, DROIT=null, partageVu=false;
+const proprio=k=>(own[k]&&own[k].u)||UID, aMoi=k=>proprio(k)===UID;
+const estCommunK=k=>Projets.communDe(k,prev);
+const estCommun=h=>!!h&&!!UID&&estCommunK((Projets.estDomaine(h)?'d:':'p:')+h.id);
+const coeur=h=>estCommun(h)?`<span class="coeur" title="Commun" aria-label="commun">${pic('coeur')}</span>`:'';
 const CK=()=>'etabli-cache-'+UID;
 function emptyS(){return {inbox:[],lists:{petites:[],autre:[]},offs:[],tags:[],projects:[],domains:[],entries:[],order:{}};}
 function seed(){return emptyS();}
@@ -3047,18 +3070,19 @@ function rowsOf(st){ const r={};
   if(st.order&&Object.keys(st.order).length) r['m:order']=st.order;
   if(st.reprise) r['m:reprise']=st.reprise;
   if(st.domaines) r['m:domaines']=st.domaines;
+  if(st.tmnous) r['m:tmnous']=st.tmnous;
   if(st.avantArbre) r['m:avant-arbre']=st.avantArbre;
   return r; }
 function fromRows(map){ const st=emptyS(), num=id=>Number(String(id).replace(/\D/g,''))||0;
   Object.keys(map).forEach(k=>{ let d; try{ d=JSON.parse(map[k]); }catch(e){ return; } if(!d) return; const t=k[0];
     if(t==='p'){ ['weeks','days','tags','tasks'].forEach(f=>{ if(!Array.isArray(d[f])) d[f]=[]; }); const OLD={h4:1,j2:2,w1:5,m1:20}; if(OLD[d.size]!=null){ if(d.dur==null) d.dur=OLD[d.size]; d.size='proj'; } if(!d.size) d.size='proj'; st.projects.push(d); }
     else if(t==='d'){ if(!Array.isArray(d.tasks)) d.tasks=[]; d.kind='domaine'; st.domains.push(d); }
-    else if(t==='t') st.tags.push(d); else if(t==='o') st.offs.push(d); else if(k==='m:order') st.order=d; else if(k==='m:reprise') st.reprise=d; else if(k==='m:domaines') st.domaines=d; else if(k==='m:avant-arbre') st.avantArbre=d;
+    else if(t==='t') st.tags.push(d); else if(t==='o') st.offs.push(d); else if(k==='m:order') st.order=d; else if(k==='m:reprise') st.reprise=d; else if(k==='m:domaines') st.domaines=d; else if(k==='m:tmnous') st.tmnous=d; else if(k==='m:avant-arbre') st.avantArbre=d;
     else if(t==='v'){ const L=d.list||'inbox', it=Object.assign({},d); delete it.list; (L==='inbox'?st.inbox:(st.lists[L]||(st.lists[L]=[]))).push(it); } });
   st.projects.sort((a,b)=>num(a.id)-num(b.id)); st.domains.sort((a,b)=>String(a.name).localeCompare(String(b.name),'fr')); st.tags.sort((a,b)=>(a.o||0)-(b.o||0)); st.inbox.sort((a,b)=>num(a.id)-num(b.id));
   ['petites','autre'].forEach(k=>st.lists[k].sort((a,b)=>num(a.id)-num(b.id))); st.offs.sort((a,b)=>String(a.s).localeCompare(String(b.s)));
   return st; }
-function persist(){ if(!UID) return; try{ localStorage.setItem(CK(),JSON.stringify({prev,dirty:[...dirty],lastPull,email:EMAIL})); }catch(e){} }
+function persist(){ if(!UID) return; try{ localStorage.setItem(CK(),JSON.stringify({prev,dirty:[...dirty],lastPull,email:EMAIL,own,partageVu})); }catch(e){} }
 let seen={}, quiet=false; /* quiet : enregistrer sans compter comme une activité (reprise, rangements automatiques) */
 const canonP=p=>canon(Object.assign({},p,{touche:undefined,color:undefined}));
 function markSeen(){ seen={}; S.projects.forEach(p=>{ seen[p.id]=canonP(p); }); }
@@ -3067,6 +3091,7 @@ function save(){ if(!UID) return; recolor(); try{ gardeSuivre(); }catch(e){}
   const cur=rowsOf(S); let ch=false;
   for(const k in cur){ const v=canon(cur[k]); if(prev[k]!==v){ if(!quiet) noterAnnul(k,k in prev?prev[k]:null); prev[k]=v; dirty.add(k); ch=true; } }
   for(const k in prev){ if(!(k in cur)){ if(!quiet) noterAnnul(k,prev[k]); delete prev[k]; dirty.add(k); ch=true; } }
+  if(COL) for(const k in prev){ if(/^[pd]:/.test(k)){ const c=estCommunK(k), o=own[k]; if(!o){ own[k]={u:UID,c}; } else if(o.c!==c&&o.u===UID){ dirty.add(k); ch=true; } } }
   if(ch){ persist(); schedulePush(); setSync(); } }
 /* Annuler / refaire (27.11, commun/annuler.js) : projets et domaines (lignes p: et d: de rows), tout ce que save() écrit.
    Pas suivis : les créneaux du planning (h: de biblio_rows), les achats (Marché), les dépenses (Banque), les fichiers.
@@ -3086,13 +3111,23 @@ async function push(){
   if(!navigator.onLine){ setSync(); return; }
   pushing=true; setSync('sending');
   const keys=[...dirty].slice(0,200), sent={};
-  const rows=keys.map(k=>{ sent[k]=prev[k]; return (k in prev)?{user_id:UID,key:k,data:JSON.parse(prev[k]),deleted:false}:{user_id:UID,key:k,data:null,deleted:true}; });
+  /* chaque ligne part avec son propriétaire ; commun : seulement si la colonne existe. Une ligne commune de l'autre reste commune
+     (seul son propriétaire peut la rendre privée, règle partage_garde) */
+  const rows=keys.map(k=>{ sent[k]=prev[k]; const u=proprio(k); const r=(k in prev)?{user_id:u,key:k,data:JSON.parse(prev[k]),deleted:false}:{user_id:u,key:k,data:null,deleted:true};
+    if(COL&&/^[pd]:/.test(k)) r.commun=u!==UID?true:((k in prev)?estCommunK(k):!!(own[k]&&own[k].c)); return r; });
   try{
     const {error}=await sb.from('rows').upsert(rows,{onConflict:'user_id,key'}); if(error) throw error;
+    rows.forEach(r=>{ if('commun' in r) own[r.key]={u:r.user_id,c:r.commun}; });
     keys.forEach(k=>{ if(prev[k]===sent[k]) dirty.delete(k); });
     persist(); lastOk=Date.now(); syncErr=''; pushing=false; setSync();
     if(dirty.size) schedulePush(300);
-  }catch(e){ pushing=false; syncErr=(e&&e.message)||String(e); setSync(); schedulePush(15000); }
+  }catch(e){
+    /* partage : une ligne de l'autre refusée (droit retiré, règle partage_garde) ne doit pas bloquer les miennes : envoi ligne par ligne,
+       les refusées de l'autre sont oubliées et relues */
+    if(rows.some(r=>r.user_id!==UID)){ let relire=false;
+      for(const r of rows){ const {error:er}=await sb.from('rows').upsert([r],{onConflict:'user_id,key'}); if(!er){ if(prev[r.key]===sent[r.key]) dirty.delete(r.key); if('commun' in r) own[r.key]={u:r.user_id,c:r.commun}; } else if(r.user_id!==UID){ dirty.delete(r.key); relire=true; } }
+      persist(); pushing=false; if(relire){ lastPull=null; pull(true); } if(dirty.size) schedulePush(15000); setSync(); return; }
+    pushing=false; syncErr=(e&&e.message)||String(e); setSync(); schedulePush(15000); }
 }
 /* la vue d'un domaine ou les Priorités ouvertes se redessinent quand une synchro apporte du neuf (sauf pendant une saisie) */
 function majVueOuverte(){ if($scrim.hidden||!sheetKey) return; const a=document.activeElement; if(a&&$sheet.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.type!=='checkbox') return;
@@ -3103,10 +3138,14 @@ async function pull(full){
   try{
     const since=full?null:lastPull; let changed=false, maxTs=lastPull, from=0;
     for(;;){
-      let q=sb.from('rows').select('key,data,deleted,updated_at').order('updated_at',{ascending:true}).range(from,from+999);
-      if(since) q=q.gte('updated_at',since);
-      const {data,error}=await q; if(error) throw error;
-      data.forEach(r=>{ if(!maxTs||r.updated_at>maxTs) maxTs=r.updated_at; if(dirty.has(r.key)) return;
+      const lire=cols=>{ let q=sb.from('rows').select(cols).order('updated_at',{ascending:true}).range(from,from+999); if(since) q=q.gte('updated_at',since); return q; };
+      let {data,error}=await lire(COL===false?'key,data,deleted,updated_at':'key,data,deleted,updated_at,user_id,commun');
+      if(error&&COL!==false&&/commun/.test(error.message||'')){ COL=false; ({data,error}=await lire('key,data,deleted,updated_at')); } else if(!error&&COL!==false) COL=true;
+      if(error) throw error;
+      data.forEach(r=>{ if(!maxTs||r.updated_at>maxTs) maxTs=r.updated_at;
+        const u=r.user_id||UID, o=own[r.key]; if(u!==UID&&(!r.commun||(o&&o.u===UID))) return; /* jamais une ligne privée de l'autre, ni par-dessus une des miennes */
+        if(/^[pd]:/.test(r.key)) own[r.key]={u,c:!!r.commun};
+        if(dirty.has(r.key)) return;
         if(r.deleted||r.data==null){ if(r.key in prev){ delete prev[r.key]; changed=true; } }
         else { const v=canon(r.data); if(prev[r.key]!==v){ prev[r.key]=v; changed=true; } } });
       if(data.length<1000) break; from+=1000;
@@ -3116,6 +3155,14 @@ async function pull(full){
     lastOk=Date.now(); syncErr=''; setSync(); return true;
   }catch(e){ syncErr=(e&&e.message)||String(e); setSync(); return false; }
 }
+/* Partage (plan du 10.12) : null tant que la personne n'y a pas droit, et alors rien ne change (aucune ligne de l'autre, aucun contenant).
+   Ouvert pour la première fois sur cet appareil : tout relire. Fermé : oublier les lignes de l'autre. Le domaine commun est créé
+   par le propriétaire du partage seulement, avec sa clé fixe, une seule fois (marque m:tmnous, privée). */
+async function suivrePartage(){ DROIT=await Projets.droit(sb); const ouvert=!!(DROIT&&DROIT.ouvert);
+  if(ouvert&&!partageVu){ partageVu=true; persist(); await pull(true); }
+  if(!ouvert){ partageVu=false; let ch=false; Object.keys(own).forEach(k=>{ if(own[k].u!==UID){ delete own[k]; if(k in prev){ delete prev[k]; ch=true; } dirty.delete(k); } }); persist(); if(ch){ S=fromRows(prev); markSeen(); render(); } }
+  if(DROIT&&DROIT.proprio&&COL&&!('d:'+Projets.TMNOUS in prev)&&!('m:tmnous' in prev)){
+    S.domains.push(Projets.domaineCommun()); S.tmnous={le:todayS}; save(); render(); } }
 function setSync(force){
   const el=document.getElementById('sync'); if(!el) return; let cls='ok', txt='✓', tip='Tout est enregistré';
   if(!navigator.onLine){ cls='off'; txt='hors ligne'+(dirty.size?' · '+dirty.size:''); tip='Hors ligne : les changements partiront au retour du réseau'; }
@@ -3138,13 +3185,14 @@ document.addEventListener('locus:ouvrir',e=>{ const h=String(e.detail.hash||''),
 async function enter(user){
   UID=user.id; EMAIL=user.email||''; document.getElementById('login').hidden=true;
   let c=null; try{ c=JSON.parse(localStorage.getItem(CK())||'null'); }catch(e){}
-  if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; }
+  if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; own=c.own||{}; partageVu=!!c.partageVu; }
   S=fromRows(prev); markSeen(); booted=true;
   try{ if(window.Achats&&!AB){ AB=Achats.base(sb,UID); const maj=()=>AB.tirer().then(ch=>{ if(ch&&sheetId&&P(sheetId)&&!document.getElementById('scrim').hidden) refresh(sheetId); }); maj();
     document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') maj(); }); } }catch(e){ AB=null; }
   try{ if(window.Dossier){ FB=Dossier.base(sb,UID); FB.surChangement(()=>{ if(booted) fichiersChanges(); }); fsEtat=await Dossier.etat(); } }catch(e){ FB=null; }
   render(); setSync(); ouvrirHash();
   const ok=await pull(!c); ouvrirHash();
+  if(ok) await suivrePartage();
   if(FB) FB.tirer().then(()=>{ try{ gardeSuivre(); }catch(e){} return syncFichiers(); }).then(fichiersChanges);
   if(migratePetites()|migrateLater()|migrateArbre()) render();
   if(recolor()){ quiet=true; save(); quiet=false; render(); }

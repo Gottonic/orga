@@ -198,13 +198,31 @@
       tags: [], weeks: [], days: [], why: '', next: '', folder: null, tasks: [], nature: 'perso', touche: iso(new Date()) }, o || {});
   }
 
+  /* Lignes communes (TMNOÜS, plan du 10.12) : le domaine `d:tmnous` et tout projet rangé dedans (directement, ou sous un projet
+     qui y est). Une ligne commune garde son propriétaire (user_id) ; l'autre membre l'écrit avec ce propriétaire.
+     `prev` = { 'p:<id>' | 'd:<id>' : JSON } ; renvoie vrai si la ligne de clé k doit être commune. */
+  const TMNOUS = 'tmnous';
+  function communDe(k, prev) {
+    if (k === 'd:' + TMNOUS) return true;
+    if (!k || k.slice(0, 2) !== 'p:') return false;
+    const lire = (key) => { try { return prev[key] ? JSON.parse(prev[key]) : null; } catch (e) { return null; } };
+    let p = lire(k), n = 0;
+    while (p && p.parent && n++ < 12) { if (p.parent === TMNOUS) return true; p = lire('p:' + p.parent); }
+    return false;
+  }
+  /* Le droit de partage (rpc partage_droit) : null tant que la personne n'y a pas droit (avant l'ouverture, chez l'autre membre). */
+  async function droit(sb) { try { const { data, error } = await sb.rpc('partage_droit'); return error ? null : (data || null); } catch (e) { return null; } }
+  /* Le domaine commun, créé seulement par le propriétaire du partage (Nicolas), avec sa clé fixe. */
+  const domaineCommun = () => nouveauDomaine({ id: TMNOUS, name: 'TMNOÜS', emoji: '🤍', color: '#E59A5C', epingle: true, epO: 0 }); /* couleur de données : abricot du lieu TMNOÜS */
+
   /* Lire et écrire les projets (et les domaines) depuis une autre app que l'Établi (la Mine…) : même table
      `rows`, lignes `p:<id>` et `d:<id>`, copie locale `locus-projets-<utilisateur>`, envoi dès que le réseau le permet.
      L'Établi reçoit ces changements à sa prochaine synchro. */
   function base(sb, uid) {
     const LS = 'locus-projets-' + uid;
-    let st = { prev: {}, dirty: [], last: null };
+    let st = { prev: {}, dirty: [], last: null, own: {} }; let col = null; /* col : la colonne commun existe (null = pas encore su) */
     try { const c = JSON.parse(localStorage.getItem(LS) || 'null'); if (c && c.prev) st = Object.assign(st, c); } catch (e) {}
+    if (!st.own) st.own = {};
     const ecoute = []; let envoi = false, minuterie = null, erreur = '';
     const garder = () => { try { localStorage.setItem(LS, JSON.stringify(st)); } catch (e) {} };
     const lire = (v) => { try { return v ? JSON.parse(v) : null; } catch (e) { return null; } };
@@ -213,18 +231,30 @@
     const domaines = () => Object.keys(st.prev).filter((k) => k.startsWith('d:')).map((k) => lire(st.prev[k])).filter(Boolean);
     const domaine = (id) => (id ? lire(st.prev['d:' + id]) : null);
     const prevenir = () => ecoute.forEach((f) => { try { f(); } catch (e) {} });
+    let droitP = null;
     async function tirer(tout) {
       if (!sb || !navigator.onLine) return false;
       try {
+        /* partage (une fois par session) : ouvert pour la première fois sur cet appareil = tout relire (les lignes communes de l'autre
+           peuvent être plus anciennes que la dernière lecture) ; fermé = oublier les lignes de l'autre */
+        if (!droitP) droitP = droit(sb);
+        const dr = await droitP, ouvert = !!(dr && dr.ouvert);
+        if (ouvert && !st.partageVu) { st.partageVu = true; tout = true; }
+        if (!ouvert) { st.partageVu = false; oublierAutres(); }
         const depuisLe = tout ? null : st.last; let max = st.last, ch = false;
         for (const motif of ['p:%', 'd:%']) {
           let de = 0;
           for (;;) {
-            let q = sb.from('rows').select('key,data,deleted,updated_at').like('key', motif).order('updated_at', { ascending: true }).range(de, de + 999);
-            if (depuisLe) q = q.gte('updated_at', depuisLe);
-            const { data, error } = await q; if (error) throw error;
+            const lireRows = (cols) => { let q = sb.from('rows').select(cols).like('key', motif).order('updated_at', { ascending: true }).range(de, de + 999); if (depuisLe) q = q.gte('updated_at', depuisLe); return q; };
+            let { data, error } = await lireRows(col === false ? 'key,data,deleted,updated_at' : 'key,data,deleted,updated_at,user_id,commun');
+            if (error && col !== false && /commun/.test(error.message || '')) { col = false; ({ data, error } = await lireRows('key,data,deleted,updated_at')); }
+            else if (!error && col !== false) col = true;
+            if (error) throw error;
             (data || []).forEach((r) => {
               if (!max || r.updated_at > max) max = r.updated_at;
+              const u = r.user_id || uid, o = st.own[r.key];
+              if (u !== uid && (!r.commun || (o && o.u === uid))) return; /* jamais une ligne privée de l'autre, ni par-dessus une des miennes */
+              st.own[r.key] = { u, c: !!r.commun };
               if (st.dirty.includes(r.key)) return;
               if (r.deleted || r.data == null) { if (r.key in st.prev) { delete st.prev[r.key]; ch = true; } }
               else { const v = JSON.stringify(r.data); if (st.prev[r.key] !== v) { st.prev[r.key] = v; ch = true; } }
@@ -238,7 +268,9 @@
     async function pousser() {
       if (envoi || !st.dirty.length || !sb || !navigator.onLine) return;
       envoi = true; const keys = st.dirty.slice(0, 100), sent = {};
-      const rows = keys.map((k) => { sent[k] = st.prev[k]; return k in st.prev ? { user_id: uid, key: k, data: JSON.parse(st.prev[k]), deleted: false } : { user_id: uid, key: k, data: null, deleted: true }; });
+      const rows = keys.map((k) => { sent[k] = st.prev[k]; const o = st.own[k], u = (o && o.u) || uid;
+        const r = k in st.prev ? { user_id: u, key: k, data: JSON.parse(st.prev[k]), deleted: false } : { user_id: u, key: k, data: null, deleted: true };
+        if (col) { r.commun = u !== uid ? true : (k in st.prev ? communDe(k, st.prev) : !!(o && o.c)); } return r; });
       try {
         const { error } = await sb.from('rows').upsert(rows, { onConflict: 'user_id,key' }); if (error) throw error;
         st.dirty = st.dirty.filter((k) => !(keys.includes(k) && st.prev[k] === sent[k])); erreur = ''; garder();
@@ -250,8 +282,11 @@
       st.prev[k] = JSON.stringify(p); if (!st.dirty.includes(k)) st.dirty.push(k);
       garder(); prevenir(); clearTimeout(minuterie); minuterie = setTimeout(pousser, 600);
     }
-    return { liste, get, domaines, domaine, tirer, pousser, ecrire, surChangement: (f) => ecoute.push(f), erreur: () => erreur, enAttente: () => st.dirty.length, pret: () => !!st.last || Object.keys(st.prev).length > 0 };
+    /* ne garder que ses lignes (partage fermé ou retiré) */
+    function oublierAutres() { let ch = false; Object.keys(st.own).forEach((k) => { if (st.own[k].u !== uid) { delete st.own[k]; if (k in st.prev) { delete st.prev[k]; ch = true; } } }); if (ch) { garder(); prevenir(); } return ch; }
+    const proprio = (k) => (st.own[k] && st.own[k].u) || uid, commun = (k) => communDe(k, st.prev);
+    return { liste, get, domaines, domaine, tirer, pousser, ecrire, proprio, commun, oublierAutres, surChangement: (f) => ecoute.push(f), erreur: () => erreur, enAttente: () => st.dirty.length, pret: () => !!st.last || Object.keys(st.prev).length > 0 };
   }
 
-  window.Projets = { ETATS, FINS, DORT_JOURS, AUTRES, etat, nature, parentDe, enfants, racinePro, parentPossible, estInfini, estMini, estDomaine, estSection, trierTaches, tachesSeules, niveau, estEtape, finBranche, aSections, depuisSections, ranger, cocher, etapeUne, jx, priorites, places, derniereActivite, dort, depuis, lundi, nouveau, nouveauDomaine, autres, base };
+  window.Projets = { ETATS, FINS, DORT_JOURS, AUTRES, etat, nature, parentDe, enfants, racinePro, parentPossible, estInfini, estMini, estDomaine, estSection, trierTaches, tachesSeules, niveau, estEtape, finBranche, aSections, depuisSections, ranger, cocher, etapeUne, jx, priorites, TMNOUS, communDe, droit, domaineCommun, places, derniereActivite, dort, depuis, lundi, nouveau, nouveauDomaine, autres, base };
 })();

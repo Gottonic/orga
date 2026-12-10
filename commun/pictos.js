@@ -42,6 +42,7 @@
     priorites: '<path d="M4 18.5V2M4 3h12l-3 4 3 4H4"/>',
     epingle: '<path d="M7 2h6M8 2v6l-3 4h10l-3-4V2M10 12v6.5"/>',
     calendrier: '<path d="M3 5h14v12.5H3zM3 8.5h14M7 2.5v4M13 2.5v4"/>',
+    coeur: '<path d="M10 16.5S3 12.3 3 7.6A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 7 1.6c0 4.7-7 8.9-7 8.9z"/>',
     drapeau: '<path d="M5.5 18.5V2.5M5.5 3.5h9.5l-2.2 3.2 2.2 3.3H5.5"/>',
     echeance: '<circle cx="10" cy="11" r="7"/><path d="M10 7.5V11l2.5 2M7.5 2h5"/>',
     conge: '<path d="M2 17.5h16M10 17.5V8M3 8c1.5-5 12.5-5 14 0z"/>',

@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     P1 = lambda: b.get('rows', 'p:p1')
     pg.goto('http://localhost:8765/etabli/#p:p1'); pg.wait_for_selector('.shead:has-text("Compétition SPL")', timeout=15000); pg.wait_for_timeout(2000)
     # plein écran
-    h = pg.evaluate("[document.querySelector('#sheet').getBoundingClientRect().height, innerHeight]"); assert abs(h[0] - h[1]) < 2, h
+    h = pg.evaluate("[document.querySelector('#sheet').getBoundingClientRect().height, innerHeight]"); assert h[0] > h[1] * 0.8, h  # plein écran, sous la barre Locus (10.12)
     pg.screenshot(path=OUT + '/21-plein-ecran.png')
     # fichiers gardés d'office (sauf > 25 Mo)
     assert attendre(lambda: F('f:f1').get('garder') is True), F('f:f1')
