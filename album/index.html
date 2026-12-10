@@ -21,16 +21,21 @@ button{cursor:pointer}
 button:disabled{cursor:default;opacity:.4}
 [hidden]{display:none!important}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-main{max-width:980px;margin:0 auto;padding:14px 14px calc(110px + env(safe-area-inset-bottom,0px))}
+main{max-width:1600px;margin:0 auto;padding:14px 14px calc(110px + env(safe-area-inset-bottom,0px))}
 h2{font:700 20px/1.15 var(--f-display);letter-spacing:-.02em;margin:0}
 .eyebrow{font:600 11px/1.2 var(--f-mono);text-transform:uppercase;letter-spacing:.12em;color:var(--on-page-2)}
 .bandeau{display:flex;align-items:center;gap:10px;background:var(--surface);color:var(--ink);border-radius:var(--r);padding:10px 14px;margin:0 0 14px}
 .bandeau .ic{width:18px;height:18px;color:var(--accent-ink);flex:none}
 .bandeau b{font-weight:600}
-.mois{margin:22px 2px 10px}
-.mois:first-of-type{margin-top:6px}
+/* une seule grille, sans titres de mois (retour du 10.12) ; plus grande sur l'ordinateur */
 .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+@media (min-width:900px){main{padding-left:24px;padding-right:24px}.grille{grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}}
 @media (max-width:420px){.grille{grid-template-columns:repeat(2,1fr);gap:8px}}
+.vg .cadre.m2,.vg .cadre.m3{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+.vg .cadre.m3{grid-template-rows:1fr 1fr}
+.vg .cadre.m3 img:first-child{grid-row:1 / 3}
+.vg .cadre.m2 img,.vg .cadre.m3 img{min-width:0;min-height:0}
+.vg .quand{position:absolute;top:6px;right:6px;background:color-mix(in srgb,var(--ink) 62%,transparent);color:var(--surface);border-radius:var(--pill);padding:3px 8px;font:600 11px/1 var(--f-mono)}
 .vg{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:6px;min-width:0}
 .vg .cadre{position:relative;aspect-ratio:1;border-radius:var(--r-s);overflow:hidden;background:var(--surface-2)}
 .vg img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .25s}
@@ -48,7 +53,7 @@ h2{font:700 20px/1.15 var(--f-display);letter-spacing:-.02em;margin:0}
 .btn .ic{width:18px;height:18px}
 .fab{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:26;width:60px;height:60px;border:0;border-radius:var(--r);background:var(--accent);color:var(--on-acc);display:grid;place-items:center;box-shadow:0 0 0 4px var(--page)}
 .fab .ic{width:24px;height:24px}
-@media (min-width:1012px){.fab{right:calc(50% - 490px + 16px)}}
+@media (min-width:1632px){.fab{right:calc(50% - 800px + 24px)}}
 /* feuilles (ajout, réglages) */
 .voile{position:fixed;inset:0;z-index:40;background:color-mix(in srgb,var(--ink) 45%,transparent);display:flex;align-items:flex-end;justify-content:center}
 .feuille{background:var(--surface);color:var(--ink);width:100%;max-width:640px;max-height:94vh;overflow:auto;border-radius:var(--r) var(--r) 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:14px}
@@ -191,15 +196,17 @@ function rendre(){
   if(DROIT.proprio&&!DROIT.ouvert) h+=`<div class="bandeau">${IC.cle}<span>S’ouvre pour ${esc(autre())} <b>${esc(Album.quand(DROIT.ouverture))}</b></span></div>`;
   const L=liste();
   if(!L.length) h+=`<div class="vide"><h2>Souvenirs</h2><p class="aide">Ajoute un premier souvenir : des photos, une vidéo, un titre et un mot.</p><button class="btn acc" type="button" data-act="ajouter">${IC.plus}Ajouter un souvenir</button></div>`;
-  let mois='';
+  const MC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+  if(L.length) h+='<div class="grille">';
   L.forEach((s,i)=>{
-    const j=s.jour||String(s.cree||'').slice(0,10), m=j.slice(0,7);
-    if(m!==mois){ if(mois) h+='</div>'; mois=m; const d=new Date(j+'T12:00:00'); h+=`<h2 class="mois">${esc(MOIS[d.getMonth()].replace(/^./,c=>c.toUpperCase())+' '+d.getFullYear())}</h2><div class="grille">`; }
+    const j=s.jour||String(s.cree||'').slice(0,10), d=new Date(j+'T12:00:00'), quand=j?MC[d.getMonth()]+' '+d.getFullYear():'';
     const F=s.fichiers||[], nv=F.filter(f=>f.type==='video').length, np=F.length-nv;
+    /* plusieurs fichiers : les 3 premiers en mosaïque (le 1er à gauche, le 2e en haut à droite, le 3e en bas à droite) */
+    const vigs=[...new Set(F.map(f=>f.vignette).filter(Boolean))].slice(0,3); if(!vigs.length&&s.vignette) vigs.push(s.vignette);
     const marques=(np>1||(np&&nv)?`<span>${IC.photos}${np}</span>`:'')+(nv?`<span>${IC.video}${nv>1?nv:''}</span>`:'');
-    h+=`<button class="vg" type="button" data-ouvrir="${esc(s.id)}"><span class="cadre">${s.vignette?`<img data-cle="${esc(s.vignette)}" data-garder="1" alt="" loading="${i<12?'eager':'lazy'}">`:''}<span class="marques">${marques}</span></span><span class="t">${esc(s.titre||'Sans titre')}</span><small>${esc([s.jour?dateFr(s.jour):'',s.lieu].filter(Boolean).join(' · '))}</small></button>`;
+    h+=`<button class="vg" type="button" data-ouvrir="${esc(s.id)}" title="${esc([s.titre,s.jour?dateFr(s.jour):'',s.lieu].filter(Boolean).join(' · '))}"><span class="cadre${vigs.length>2?' m3':vigs.length===2?' m2':''}">${vigs.map(v=>`<img data-cle="${esc(v)}" data-garder="1" alt="" loading="${i<16?'eager':'lazy'}">`).join('')}${quand?`<span class="quand">${esc(quand)}</span>`:''}<span class="marques">${marques}</span></span><span class="t">${esc(s.titre||'Sans titre')}</span>${s.lieu?`<small>${esc(s.lieu)}</small>`:''}</button>`;
   });
-  if(mois) h+='</div>';
+  if(L.length) h+='</div>';
   $vue.innerHTML=h; chargerImages($vue);
 }
 function vPreparer(){
