@@ -190,7 +190,7 @@ function rendre(){
   let h='';
   if(DROIT.proprio&&!DROIT.ouvert) h+=`<div class="bandeau">${IC.cle}<span>S’ouvre pour ${esc(autre())} <b>${esc(Album.quand(DROIT.ouverture))}</b></span></div>`;
   const L=liste();
-  if(!L.length) h+=`<div class="vide"><h2>Vos beaux moments</h2><p class="aide">Ajoute un premier souvenir : des photos, une vidéo, un titre et un mot.</p><button class="btn acc" type="button" data-act="ajouter">${IC.plus}Ajouter un souvenir</button></div>`;
+  if(!L.length) h+=`<div class="vide"><h2>Souvenirs</h2><p class="aide">Ajoute un premier souvenir : des photos, une vidéo, un titre et un mot.</p><button class="btn acc" type="button" data-act="ajouter">${IC.plus}Ajouter un souvenir</button></div>`;
   let mois='';
   L.forEach((s,i)=>{
     const j=s.jour||String(s.cree||'').slice(0,10), m=j.slice(0,7);
@@ -364,15 +364,18 @@ function ouvrirRegl(){
     <div class="bloc" style="border:0;padding:0"><h3>Ouverture pour ${esc(autre())}</h3>
       <p class="note">${DROIT.ouvert?'Déjà ouvert : '+esc(autre())+' voit tout.':'Rien n’est visible pour '+esc(autre())+' avant cette date (heure suisse).'}</p>
       <div class="actions"><input type="datetime-local" id="r-quand" value="${esc(zurichLocal(DROIT.ouverture))}" style="border:1px solid var(--line);border-radius:var(--r-s);padding:9px 10px;background:var(--surface-3,var(--surface));color:var(--ink)"><button class="btn" type="button" data-act="r-date">Changer</button></div><p id="r-date-m" class="note"></p></div>
+    <div class="bloc"><h3>Place utilisée</h3><p class="note" id="r-place">…</p></div>
     <div class="bloc"><h3>Infomaniak</h3><p class="note aide">Une fois : autoriser Locus à envoyer et lire les fichiers du bucket (règle CORS).</p>
       <div class="actions"><button class="btn" type="button" data-act="r-cors">Poser la règle</button><button class="btn lien" type="button" data-act="r-cors-voir">Voir</button></div><p id="r-cors-m" class="note"></p></div>
     <div class="bloc"><h3>Lecture des vidéos</h3><p class="note aide">Choisis une petite vidéo : elle est envoyée chez Infomaniak, puis relue en continu.</p>
       <div class="actions"><button class="btn" type="button" data-act="r-essai">Tester une vidéo</button></div><div id="r-essai-m"></div></div>
     <div class="bloc"><h3>Copie sur cet ordinateur</h3><div id="r-copie"></div>${C&&C.le?`<p class="note">Dernière copie : ${esc(new Date(C.le).toLocaleString('fr-CH'))}${C.bilan?' · '+C.bilan.fichiers+' fichier(s) ajouté(s)'+(C.bilan.erreurs?' · '+C.bilan.erreurs+' erreur(s)':''):''}</p>`:''}</div>`);
-  majCopie();
+  majCopie(); majPlace();
 }
+async function majPlace(){ const el=$('r-place'); if(!el) return;
+  try{ const t=Album.placeTexte(await Album.place(sb)); el.textContent=t.taille+' · '+t.fichiers+' fichier(s) · '+t.prix; }catch(e){ el.textContent='Pas lu : '+((e&&e.message)||e); } }
 async function majCopie(msg){
-  const el=$('r-copie'); if(!el) return; const e=window.Dossier?await Dossier.etat():'non', C=Album.etatCopie(UID), base=(C&&C.base)||Dossier.propre(nomApp());
+  const el=$('r-copie'); if(!el) return; const tel=/Android|iPhone|iPad/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches, e=window.Dossier&&!tel?await Dossier.etat():'non', C=Album.etatCopie(UID), base=(C&&C.base)||Dossier.propre(nomApp());
   const ou=`<code>…/Locus/${esc(base)}/&lt;année&gt;/&lt;date titre&gt;/</code>`;
   el.innerHTML=e==='non'?`<p class="note">Seulement sur l’ordinateur, dans Locus installé (Vivaldi). Les fichiers iront dans ${ou}.</p>`
     :e==='absent'?`<p class="note">Choisis d’abord le dossier Locus dans les <a href="../reglages/">Réglages de Locus</a>.</p>`

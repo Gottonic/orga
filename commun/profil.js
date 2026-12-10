@@ -18,7 +18,7 @@
     ['semaine', 'Ma semaine', 'Ma semaine', 'Organiser la semaine (routine)'],
     ['priorites', 'Priorités', 'Priorités', 'L’étape n°1 de chaque projet en cours, ou les échéances'],
     /* l'album à deux (10.12) : n'apparaît (tuile, Mon Locus) que pour qui y a accès — commun/album.js, Album.visible() */
-    ['album', 'TMNOÜS', 'TMNOÜS', 'Nos beaux moments à deux : photos et vidéos'],
+    ['album', 'TMNOÜS', 'TMNOÜS', 'Souvenirs à deux : photos et vidéos'],
     ['aujourdhui', 'Aujourd’hui', 'Aujourd’hui', 'Sur l’accueil : les tâches du jour et en retard, à cocher, et les échéances proches'],
   ];
   /* étapes de « Ma semaine » / de la routine du lundi, dans l'ordre (index.html : CLES) */

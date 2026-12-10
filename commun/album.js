@@ -130,6 +130,21 @@
     return Dossier.etat().then((e) => (e === 'granted' ? copier(sb, uid, { nom }) : null)).catch(() => null);
   }
   const etatCopie = (uid) => lireLS(KC(uid));
+  /* la place prise chez Infomaniak : exacte par la fonction (action « place »), sinon estimée d'après les fiches
+     (fichiers des souvenirs, supprimés compris, puisqu'ils restent dans le bucket ; sans les vignettes ni les essais).
+     Prix Infomaniak : CHF 0,000015 par Go et par heure, hors TVA (≈ 0,011 CHF par Go et par mois). */
+  const PRIX_GO_MOIS = 0.000015 * 24 * 365 / 12;
+  async function place(sb) {
+    try { const d = await appeler(sb, { action: 'place' }); if (d && typeof d.octets === 'number') return { octets: d.octets, fichiers: d.fichiers, exact: true }; } catch (e) {}
+    const { data, error } = await sb.from('album_rows').select('fichiers'); if (error) throw error;
+    let octets = 0, fichiers = 0; (data || []).forEach((r) => (r.fichiers || []).forEach((f) => { octets += f.taille || 0; fichiers++; }));
+    return { octets, fichiers, exact: false };
+  }
+  function placeTexte(p) {
+    const go = p.octets / 1e9, t = p.octets >= 1e9 ? (Math.round(go * 100) / 100).toLocaleString('fr-CH') + ' Go' : Math.round(p.octets / 1e5) / 10 + ' Mo';
+    const chf = go * PRIX_GO_MOIS;
+    return { taille: (p.exact ? '' : '≈ ') + t, fichiers: p.fichiers, prix: chf < 0.01 ? 'moins d’un centime par mois' : '≈ CHF ' + chf.toFixed(2) + ' par mois (hors TVA)' };
+  }
 
-  window.Album = { droit, visible, tirerDroit, quand, nomDe, liens, appeler, copier, copieAuto, etatCopie, texte };
+  window.Album = { droit, visible, tirerDroit, quand, nomDe, liens, appeler, copier, copieAuto, etatCopie, texte, place, placeTexte };
 })();

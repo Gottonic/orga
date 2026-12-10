@@ -135,6 +135,8 @@ class Album:
                 b = req.post_data_json
                 if b['action'] in ('liens', 'envoi'):
                     return route.fulfill(status=200, content_type='application/json', body=json.dumps({'liens': {k: 'http://localhost:%d/souvenirs/%s?X-Amz-Signature=faux' % (S3PORT, k) for k in b['cles']}, 'expire': int(time.time() * 1000) + 3600000}))
+                if b['action'] == 'place':
+                    return route.fulfill(status=200, content_type='application/json', body=json.dumps({'octets': sum(len(v[0]) for v in S3['obj'].values()), 'fichiers': len(S3['obj'])}))
                 if b['action'] in ('cors', 'cors-voir'):
                     return route.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'statut': 200, 'regle': '<AllowedOrigin>https://gottonic.github.io</AllowedOrigin>'}))
             return base.handle(route)
@@ -225,6 +227,8 @@ def main():
         # réglages : CORS, test vidéo
         pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-cors"]'); pg.click('[data-act="r-cors"]'); pg.wait_for_selector('#r-cors-m.ok')
         verif('1. réglages : règle CORS posée', 'Règle en place' in pg.inner_text('#r-cors-m'))
+        pg.wait_for_function("!document.getElementById('r-place').textContent.startsWith('…')")
+        verif('1. réglages de l’album : place utilisée', re.search(r'Mo · 4 fichier\(s\) · moins d’un centime', pg.inner_text('#r-place')), pg.inner_text('#r-place'))
         with pg.expect_file_chooser() as fc: pg.click('[data-act="r-essai"]')
         fc.value.set_files('/tmp/album-t/clip.mp4')
         pg.wait_for_function("document.getElementById('r-essai-m').innerText.includes('Saut au milieu')", timeout=20000)
@@ -247,6 +251,9 @@ def main():
         pg.click('[data-act="supprimer"]'); pg.click('[data-act="supprimer"]'); pg.wait_for_selector('.vide')
         n = pg.evaluate("async()=>{ return (await Dossier.lister('TMNOÜS')).length; }")
         verif('1. supprimé dans l’app, la copie reste sur l’ordinateur', n == 3 and list(al.rows.values())[0]['deleted'] is True, n)
+        rg = page(ctx, URL + 'reglages/', err); rg.wait_for_function("document.getElementById('pa-n') && document.getElementById('pa-n').textContent.length>0", timeout=10000)
+        verif('1. Réglages de Locus : place de TMNOÜS', 'Mo' in rg.text_content('#pa-t') and 'fichier' in rg.text_content('#pa-n'), rg.text_content('#place-album'))
+        rg.evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)"); rg.screenshot(path=os.path.join(CAPT, 'album-13-reglages-place.png'), full_page=True)
         verif('1. pas d’erreur JS', not err, err)
         GARDE = dict(list(al.rows.values())[0], deleted=False); GARDE_S3 = dict(S3['obj'])
         br.close()

@@ -12,6 +12,7 @@
 //   { action: 'envoi', cles: [clé…] }              → { liens: {clé: url PUT} }           (1 h pour commencer l'envoi)
 //   { action: 'cors' }        (proprio seulement)  → pose la règle CORS du bucket, puis la relit
 //   { action: 'cors-voir' }   (proprio seulement)  → la règle CORS actuelle
+//   { action: 'place' }                            → { octets, fichiers } : la place prise dans le bucket (tout compris)
 import { createHash, createHmac } from 'node:crypto';
 
 const SB = 'https://rzcpjsffpvuvbdtqymms.supabase.co';
@@ -47,21 +48,22 @@ export function presigner(c: Conf, methode: string, cle: string, expire: number,
   return `${u.protocol}//${hote}${uri}?${qs}&X-Amz-Signature=${sig}`;
 }
 
-/** Requête signée dans les en-têtes, sur le bucket lui-même (ici : ?cors). */
-export async function requeteBucket(c: Conf, methode: string, sous: string, corps = '', quand = new Date(), virtuel = false, envoyer = fetch) {
+/** Requête signée dans les en-têtes, sur le bucket lui-même (?cors, ou la liste des fichiers : {'list-type': '2', …}). */
+export async function requeteBucket(c: Conf, methode: string, sous: string | Record<string, string>, corps = '', quand = new Date(), virtuel = false, envoyer = fetch) {
   const u = new URL(c.endpoint), hote = virtuel ? `${c.bucket}.${u.host}` : u.host, uri = virtuel ? '/' : `/${enc(c.bucket)}`;
   const amz = quand.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''), jour = amz.slice(0, 8);
   const portee = `${jour}/${c.region}/s3/aws4_request`, h = sha256(corps);
   const en: Record<string, string> = { host: hote, 'x-amz-content-sha256': h, 'x-amz-date': amz };
   if (corps) { en['content-md5'] = createHash('md5').update(corps).digest('base64'); en['content-type'] = 'application/xml'; }
   const noms = Object.keys(en).sort();
-  const canon = [methode, uri, `${sous}=`, noms.map((k) => `${k}:${en[k]}\n`).join(''), noms.join(';'), h].join('\n');
+  const qs = typeof sous === 'string' ? `${enc(sous)}=` : Object.entries(sous).map(([k, v]) => `${enc(k)}=${enc(v)}`).sort().join('&');
+  const canon = [methode, uri, qs, noms.map((k) => `${k}:${en[k]}\n`).join(''), noms.join(';'), h].join('\n');
   const aSigner = ['AWS4-HMAC-SHA256', amz, portee, sha256(canon)].join('\n');
   const sig = createHmac('sha256', cleSignature(c.secret, jour, c.region)).update(aSigner).digest('hex');
   const auth = `AWS4-HMAC-SHA256 Credential=${c.cle}/${portee}, SignedHeaders=${noms.join(';')}, Signature=${sig}`;
   const headers: Record<string, string> = { Authorization: auth };
   for (const k of noms) if (k !== 'host') headers[k] = en[k];
-  return envoyer(`${u.protocol}//${hote}${uri}?${sous}`, { method: methode, headers, body: corps || undefined });
+  return envoyer(`${u.protocol}//${hote}${uri}?${typeof sous === 'string' ? sous : qs}`, { method: methode, headers, body: corps || undefined });
 }
 
 export function regleCors(origines = ORIGINES): string {
@@ -105,6 +107,18 @@ if (typeof Deno !== 'undefined') Deno.serve(async (req) => {
       liens[k] = presigner(c, action === 'liens' ? 'GET' : 'PUT', k, 3600);
     }
     return rep({ liens, expire: Date.now() + 3600_000 });
+  }
+  if (action === 'place') {
+    let octets = 0, fichiers = 0, suite = '';
+    for (let i = 0; i < 200; i++) {
+      const q: Record<string, string> = { 'list-type': '2', 'max-keys': '1000' }; if (suite) q['continuation-token'] = suite;
+      const r = await requeteBucket(c, 'GET', q); const x = await r.text();
+      if (!r.ok) return rep({ erreur: `Infomaniak répond ${r.status}`, detail: x.slice(0, 300) }, 502);
+      for (const m of x.matchAll(/<Size>(\d+)<\/Size>/g)) { octets += Number(m[1]); fichiers++; }
+      const t = x.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/);
+      if (!/<IsTruncated>true<\/IsTruncated>/.test(x) || !t) break; suite = t[1].replace(/&amp;/g, '&');
+    }
+    return rep({ octets, fichiers, le: new Date().toISOString() });
   }
   if (action === 'cors' || action === 'cors-voir') {
     if (!droit.proprio) return rep({ erreur: 'pas permis' }, 403);

@@ -14,7 +14,7 @@
     marche: '<path d="M2 4h16v12H2zM2 10h16M10 2.5v15"/>',
     mine: '<path d="M1 6.5c5-5 13-5 18 0M10 3v14.5"/>',
     bibliotheque: '<path d="M2.5 2.5v15M6.5 2.5v15M10.5 2.5v15M13.5 3l4 14.5"/>',
-    album: '<circle cx="7.5" cy="10" r="5.5"/><circle cx="12.5" cy="10" r="5.5"/>',
+    album: '<path d="M10 16.5L3.6 10.1A3.5 3.5 0 1 1 10 5.4A3.5 3.5 0 1 1 16.4 10.1Z"/>',
     /* interface */
     plus: '<path d="M10 3v14M3 10h14"/>',
     reglages: '<circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/>',

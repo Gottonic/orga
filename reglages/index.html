@@ -165,7 +165,9 @@ function afficher(e,horsLigne){
     +liste(tables,TABLES,e.base-tApps,'Système Supabase (comptes, index…)')
     +jauge('Fichiers',totF,LIM_FICHIERS)
     +liste(fichiers,DOSSIERS,0,'')
-    +(horsLigne?'':`<p class="note">Mesuré le ${esc(quand(e.le))}.</p>`);
+    +(horsLigne?'':`<p class="note">Mesuré le ${esc(quand(e.le))}.</p>`)
+    +(albumVu()?`<div class="jauge" id="place-album"><div class="tete"><b>TMNOÜS (Infomaniak)</b><span id="pa-t">…</span></div><p class="note" id="pa-n"></p></div>`:'');
+  if(albumVu()&&!horsLigne&&sb) Album.place(sb).then(p=>{ const t=Album.placeTexte(p), a=$('pa-t'), b=$('pa-n'); if(a) a.textContent=t.taille; if(b) b.textContent=t.fichiers+' fichier(s) · '+t.prix+(p.exact?'':' · estimé d’après les fiches'); }).catch(()=>{ const a=$('pa-t'); if(a) a.textContent='pas lu'; });
 }
 function memo(){ try{ return JSON.parse(localStorage.getItem(CACHE)||'null'); }catch(e){ return null; } }
 

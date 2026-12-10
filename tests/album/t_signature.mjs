@@ -20,4 +20,7 @@ v('Infomaniak : adresse en style path', p.startsWith('https://s3.gva1.infomaniak
 await requeteBucket(IK, 'PUT', 'cors', regleCors(), quand, false, async (url, o) => { vu = { url, o }; return new Response(''); });
 v('PUT cors : adresse, MD5, signés', vu.url === 'https://s3.gva1.infomaniak.cloud/souvenirs?cors' && vu.o.headers['content-md5'] && /SignedHeaders=content-md5;content-type;host;x-amz-content-sha256;x-amz-date/.test(vu.o.headers.Authorization));
 v('règle CORS : origines et Range exposé', regleCors().includes('<AllowedOrigin>https://gottonic.github.io</AllowedOrigin>') && regleCors().includes('Content-Range'));
+// 5. liste des fichiers (place) : paramètres triés et encodés dans l'adresse et la signature
+await requeteBucket(IK, 'GET', { 'list-type': '2', 'max-keys': '1000', 'continuation-token': 'a/b=+' }, '', quand, false, async (url, o) => { vu = { url, o }; return new Response(''); });
+v('liste : adresse avec paramètres triés', vu.url === 'https://s3.gva1.infomaniak.cloud/souvenirs?continuation-token=a%2Fb%3D%2B&list-type=2&max-keys=1000', vu.url);
 process.exit(ok ? 0 : 1);
