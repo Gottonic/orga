@@ -93,6 +93,7 @@ def s3():
 # ---------- faux Supabase (album) ----------
 class Album:
     def __init__(self, droit):
+        self.part = None; self.communs = {'locus_evenements': [], 'rows': [], 'biblio_rows': []}
         self.droit = droit; self.rows = {}; self.vus = []; self.conf_installe = droit is not None and not (droit or {}).get('libre')
 
     def peut(self):
@@ -106,6 +107,15 @@ class Album:
                 self.vus.append((req.method, p))
             if p == '/rest/v1/rpc/album_droit':
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.droit if (self.droit is None or self.droit.get('libre') or self.peut()) else None))
+            if p == '/rest/v1/rpc/partage_droit':
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.part))
+            if p == '/rest/v1/rpc/partage_ouvrir':
+                q = req.post_data_json['p_quand']; ouvert = bool(q) and q < time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())
+                self.part = dict(self.part or {}, moi=UID, proprio=True, partage=q, ouvert=ouvert)
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.part))
+            if req.method == 'GET' and p[len('/rest/v1/'):] in self.communs and ('commun', 'eq.true') in parse_qsl(u.query):
+                ok = self.part and self.part.get('ouvert')
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.communs[p[len('/rest/v1/'):]] if ok else []))
             if p == '/rest/v1/rpc/orga_espace':
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps({'base': 9000000, 'tables': {'rows': 100000, 'album_rows': 50000, 'album_conf': 8000}, 'fichiers': {}, 'nb_fichiers': 0, 'le': '2026-12-10T10:00:00Z'}))
             if p == '/rest/v1/rpc/album_installer':
@@ -273,6 +283,29 @@ def main():
         verif('1. test vidéo : 206 et saut au milieu', 'réponse 206' in t and 'Saut au milieu de la vidéo : oui' in t, t)
         pg.screenshot(path=os.path.join(CAPT, 'album-7-reglages.png'), full_page=True)
         pg.click('.feuille [data-act="fermer"]')
+        # le partage (agenda, notes, projets) : onglets seulement une fois ouvert
+        al.part = {'moi': UID, 'proprio': True, 'autre': AUTRE, 'noms': {UID: 'Nicolas', AUTRE: 'Chloé'}, 'partage': None, 'ouvert': False}
+        al.communs['locus_evenements'] = [{'user_id': AUTRE, 'id': 'e1', 'jour': time.strftime('%Y-%m-%d'), 'debut': '19:30:00', 'titre': 'Souper chez Lou', 'lieu': 'Fribourg', 'deleted': False}]
+        al.communs['biblio_rows'] = [{'user_id': UID, 'key': 'n:a1', 'data': {'id': 'a1', 'p': 'tmnous', 'o': 1, 't': 'Idées de week-ends'}, 'deleted': False},
+                                     {'user_id': AUTRE, 'key': 'n:a2', 'data': {'id': 'a2', 'p': 'a1', 'o': 1, 't': 'Gruyère en raquettes'}, 'deleted': False}]
+        al.communs['rows'] = [{'user_id': UID, 'key': 'p:c1', 'data': {'id': 'c1', 'name': 'Potager du balcon', 'emoji': '🌱', 'parent': 'tmnous', 'tasks': [{'t': 'Acheter le bois', 'qui': AUTRE}]}, 'deleted': False}]
+        pg.reload(); pg.wait_for_selector('.vg'); pg.wait_for_timeout(300)
+        verif('1. partage fermé : pas d’onglets', not pg.is_visible('#onglets'))
+        pg.click('#b-regl'); pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')")
+        pg.fill('#r-part', '2026-12-01T09:00'); pg.click('[data-act="r-part"]'); pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Ouvert')")
+        pg.click('.feuille .tete [data-act="fermer"]'); pg.wait_for_selector('#onglets:not([hidden])')
+        verif('1. partage ouvert : onglets Souvenirs · Agenda · Notes · Projets', pg.inner_text('#onglets').split() == ['Souvenirs', 'Agenda', 'Notes', 'Projets'], pg.inner_text('#onglets'))
+        pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.carte .ev')
+        verif('1. Agenda commun : l’événement de Chloé', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30' in pg.inner_text('#vue') and not pg.is_visible('#fab'))
+        pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
+        pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
+        verif('1. Notes communes : l’arbre du dossier TMNOÜS', 'Idées de week-ends' in pg.inner_text('#vue') and 'Gruyère en raquettes' in pg.inner_text('#vue'))
+        pg.click('[data-tab="projets"]'); pg.wait_for_selector('.carte h3')
+        verif('1. Projets communs : projet et tâche « pour qui »', 'Potager du balcon' in pg.inner_text('#vue') and 'Acheter le bois' in pg.inner_text('#vue'))
+        pg.click('[data-tab="souvenirs"]'); pg.wait_for_selector('.vg')
+        pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]')
+        pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')"); pg.click('.feuille .tete [data-act="fermer"]'); pg.wait_for_timeout(200)
+        verif('1. « Pas encore » : les onglets disparaissent', not pg.is_visible('#onglets'))
         # copie sur l'ordinateur : un dossier OPFS tient lieu de /srv/partage/Locus
         res = pg.evaluate("""async()=>{ const r=await navigator.storage.getDirectory(); Dossier.utiliser(r);
             const B=await Album.copier(sb,UID,{nom:'TMNOÜS'}); const L=await Dossier.lister('TMNOÜS');
@@ -351,6 +384,7 @@ def main():
         verif('3. le 15.12 : tuile TMNOÜS chez Chloé, sans « s’ouvre »', 'TMNOÜS' in t and 's’ouvre' not in t, t)
         pg.screenshot(path=os.path.join(CAPT, 'album-11-accueil-chloe-apres.png'))
         pg.click('.carre[data-lieu="album"] a'); pg.wait_for_selector('.vg')
+        verif('3. album ouvert mais partage fermé : pas d’onglets', not pg.is_visible('#onglets') and not [v for v in al.vus if 'locus_evenements' in v[1]])
         verif('3. Chloé voit le souvenir, peut ajouter, pas de réglages', pg.is_visible('#fab') and not pg.is_visible('#b-regl') and not pg.query_selector('.bandeau'))
         pg.click('.vg'); pg.wait_for_selector('.visio .qui')
         verif('3. « Ajouté par Nicolas »', 'Ajouté par Nicolas' in pg.text_content('.visio'))
