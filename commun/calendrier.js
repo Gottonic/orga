@@ -112,6 +112,7 @@
       t.push(sb.from('carnet').select('key,data,deleted').in('key', ks.map((k) => 'logs/' + k)).then(({ data, error }) => {
         if (error) return; S.L = S.L || {}; ks.forEach((k) => { const r = (data || []).find((x) => x.key === 'logs/' + k); S.L[k] = r && !r.deleted && r.data ? r.data.sessions || {} : {}; }); }));
       t.push(chargerEv(d0, d1));
+      t.push(lirePartage());
       t.push(sb.from('rows').select('key,data,deleted').like('key', 'o:%').then(({ data, error }) => { if (error) return; const O = {}; (data || []).forEach((r) => { if (!r.deleted && r.data && r.data.s) O[r.data.id || r.key.slice(2)] = Object.assign({ id: r.key.slice(2) }, r.data); }); S.O = O; }));
       if (PB && PB.tirer) t.push(PB.tirer());
       try { await Promise.all(t); erreur = ''; } catch (e) { erreur = msg(e); }
@@ -119,6 +120,17 @@
       chargerProton(d0, d1, force);
     }
     const norm = (r) => Object.assign({}, r, { debut: r.debut ? String(r.debut).slice(0, 5) : null, options: r.options || {} });
+    /* lignes à deux (10.12, supabase/partage.sql) : partage_droit() → { moi, proprio, autre, noms, partage, ouvert } ou null.
+       Null (fonction absente, pas membre, ou pas encore ouvert pour l'autre membre) = rien ne change : pas de choix d'agenda,
+       pas de cœur. Une ligne commune garde son propriétaire (user_id) quand on la réécrit. */
+    let PD = null, pdLu = null;
+    function lirePartage() {
+      if (!pdLu) pdLu = (async () => { try { const { data, error } = await sb.rpc('partage_droit'); PD = !error && data && data.moi ? data : null; } catch (e) { PD = null; } })();
+      return pdLu;
+    }
+    const nomDe = (u) => (PD && PD.noms && PD.noms[u]) || (u === uid ? 'Moi' : '');
+    /* une ligne de projet / domaine commune : marquée commune, ou le domaine commun (d:tmnous), ou un projet de ce domaine */
+    const ligneCommune = (l, ou) => !!(l && (l.commun || ou === 'd:tmnous' || l.parent === 'tmnous' || l.domain === 'tmnous'));
     async function chargerEv(d0, d1) {
       const de = plusJ(d0, -62);
       const { data, error } = await sb.from('locus_evenements').select('*').eq('deleted', false).gte('jour', de).lte('jour', d1);
@@ -277,7 +289,7 @@
           const lie = !!r.modele && r.modele_role !== 'ancre', pid = r.lien && r.lien.projet, pj = pid && PB ? PB.get(pid) : null;
           out.push(el({ src: 'e', id: r.id, jour: d, projet: pid || null, titre: (pj && pj.emoji ? pj.emoji + ' ' : '') + (r.titre || TYPE_N[r.type] || 'Événement'), type: r.type, coul: r.couleur || TYPE_C[r.type] || null,
             moment: multi ? null : r.debut ? null : r.moment || null, debut: multi ? null : r.debut || null, min: r.duree_min || DUREE.e, row: r, multi, lieu: r.lieu, options: r.options || {},
-            lie, ancre: r.modele && r.modele_role === 'ancre', etiquettes: (r.options && r.options.etiquettes) || [], repete: rp ? rp.f : null }));
+            lie, ancre: r.modele && r.modele_role === 'ancre', etiquettes: (r.options && r.options.etiquettes) || [], repete: rp ? rp.f : null, commun: !!r.commun, de: r.commun && r.user_id && r.user_id !== uid ? nomDe(r.user_id) : undefined }));
         }
       });
       (S.PX.ev || []).forEach((e) => {
@@ -374,13 +386,14 @@
     }
     async function vider() { for (const N of attente()) await envoyerH(N); }
     /* lire la ligne fraîche, la modifier, la renvoyer (table au format key / data) */
-    async function modifLigne(table, key, fn) {
+    async function modifLigne(table, key, fn, o2) {
       if (!enLigne()) throw new Error('pas de réseau');
-      const { data, error } = await sb.from(table).select('data,deleted').eq('key', key).maybeSingle(); if (error) throw error;
+      const pr = (o2 && o2.proprio) || uid;
+      const { data, error } = await sb.from(table).select('data,deleted').eq('key', key).eq('user_id', pr).maybeSingle(); if (error) throw error;
       if (table === 'biblio_rows' && !(data && !data.deleted && data.data)) throw new Error('introuvable');
       const av = data && !data.deleted && data.data ? data.data : null; noterU(table + '|' + key, table === 'carnet' ? { sessions: copie((av && av.sessions) || {}) } : av ? copie(av) : null);
       const nv = copie(av || {}); fn(nv);
-      const r = await sb.from(table).upsert({ user_id: uid, key, data: nv, deleted: false }, { onConflict: 'user_id,key' }); if (r.error) throw r.error;
+      const r = await sb.from(table).upsert(Object.assign({ user_id: pr, key, data: nv, deleted: false }, o2 && o2.commun ? { commun: true } : {}), { onConflict: 'user_id,key' }); if (r.error) throw r.error;
       return nv;
     }
     const refus = (t) => { toast(t); return false; };
@@ -490,12 +503,14 @@
       if (evAbsent) throw new Error('lance d’abord supabase/calendrier.sql dans Supabase');
       const row = { id: r.id || nouvelId(), jour: r.jour, jusqu_au: r.jusqu_au && r.jusqu_au > r.jour ? r.jusqu_au : null, moment: r.debut ? null : r.moment || null, debut: r.debut || null,
         duree_min: r.duree_min || null, type: r.type || 'rdv', titre: r.titre || '', lieu: r.lieu || null, note: r.note || null, couleur: r.couleur || null,
-        options: r.options || {}, lien: r.lien || null, rappels: Array.isArray(r.rappels) && r.rappels.length ? r.rappels.slice() : null, deleted: !!r.deleted };
+        options: r.options || {}, lien: r.lien || null, rappels: Array.isArray(r.rappels) && r.rappels.length ? r.rappels.slice() : null, deleted: !!r.deleted, user_id: r.user_id || uid };
+      /* « commun » n'est envoyé que s'il est connu (colonne présente, ou choisi) : sans supabase/partage.sql, rien ne change */
+      if ('commun' in r && r.commun != null) row.commun = !!r.commun;
       if (r.modele) Object.assign(row, { modele: r.modele, modele_role: r.modele_role || null, decalage_min: r.decalage_min == null ? null : r.decalage_min });
       noterU('ev|' + row.id);
       if (row.deleted) delete S.EV[row.id]; else S.EV[row.id] = norm(row); garder(); prevenir();
       if (!enLigne()) throw new Error('pas de réseau');
-      const { data, error } = await sb.from('locus_evenements').upsert(Object.assign({ user_id: uid }, row), { onConflict: 'user_id,id' }).select().maybeSingle();
+      const { data, error } = await sb.from('locus_evenements').upsert(row, { onConflict: 'user_id,id' }).select().maybeSingle();
       if (error) { if (/locus_evenements|schema cache|does not exist|relation/i.test(error.message || '')) { evAbsent = true; throw new Error('lance d’abord supabase/calendrier.sql dans Supabase'); } throw error; }
       if (data && !data.deleted) S.EV[data.id] = norm(data); garder();
       if (r.modele_role === 'ancre' && r.modele) await chaine(Object.assign({}, r, row));
@@ -554,7 +569,8 @@
        que ses projets dans son adaptateur) puis on relit */
     async function ecrireLigne(ou, ligne) {
       if (String(ou).startsWith('p:') || (PB && PB.domaine)) { pbEcrire(ligne, ou); return; }
-      await modifLigne('rows', ou, (y) => { Object.keys(y).forEach((k) => delete y[k]); Object.assign(y, ligne); });
+      const { user_id: pr, commun: cm, ...d } = ligne || {};
+      await modifLigne('rows', ou, (y) => { Object.keys(y).forEach((k) => delete y[k]); Object.assign(y, d); }, { proprio: pr, commun: cm });
       if (PB && PB.tirer) await PB.tirer();
     }
     /* « Pro › Comédie » : le domaine, puis le projet */
@@ -575,11 +591,11 @@
       if (!l) { toast('Choisis où vit la tâche (Pro, Perso ou un projet)'); return null; }
       if (!t) { toast('Écris la tâche'); return null; }
       const x = { id: idTache(), t, d: false };
-      if (q.jour) x.jour = q.jour; if (q.due) x.due = q.due; if (q.admin) x.admin = true;
+      if (q.jour) x.jour = q.jour; if (q.due) x.due = q.due; if (q.admin) x.admin = true; if (q.qui && ligneCommune(l, ou)) x.qui = q.qui;
       const L = (l.tasks || []).map((y) => Object.assign({}, y)); L.push(x);
       l.tasks = window.Projets.trierTaches(L); if (String(ou).startsWith('p:')) l.touche = auj();
       try { await ecrireLigne(ou, l); } catch (e) { toast('Tâche pas enregistrée : ' + msg(e)); return null; }
-      prevenir(); return Object.assign({ src: 'q', ou, ti: x.id, de: deLigne(ou) }, x);
+      prevenir(); return Object.assign({ src: 'q', ou, ti: x.id, de: deLigne(ou), commun: ligneCommune(l, ou) }, x);
     }
     /* modifier une tâche de projet ou de domaine (jour, due, admin, t…) : champs à null = retirés */
     async function modifierTache(ref, champs) {
@@ -595,17 +611,19 @@
       const out = [], P = window.Projets;
       const voir = (l, ou) => { const L = l.tasks || []; L.forEach((x, i) => { if (!x || P.estSection(x) || P.estEtape(L, i)) return; if (filtre && !filtre(x)) return;
         out.push(el({ src: 'q', id: l.id, ou, ti: x.id || null, i, t: x.t || '', titre: x.t || '', jour: x.jour || null, debut: x.jour && x.heure ? x.heure : null, moment: x.jour && !x.heure && (x.moment === 'matin' || x.moment === 'aprem') ? x.moment : null, due: x.due ? String(x.due).slice(0, 10) : null, admin: !!x.admin, fait: !!x.d, fLe: x.fLe || null,
-          coul: l.color || null, min: DUREE.t, de: deLigne(ou) })); }); };
+          coul: l.color || null, min: DUREE.t, de: deLigne(ou), commun: ligneCommune(l, ou), qui: x.qui || null })); }); };
       PB.liste().filter((p) => !p.closed).forEach((p) => voir(p, 'p:' + p.id));
       (PB.domaines ? PB.domaines() : []).filter((d) => d && !d.closed).forEach((d) => voir(d, 'd:' + d.id));
       return out;
     }
+    /* une tâche commune pour l'autre personne seulement (qui = son id) n'est pas « à moi » ; sans qui = pour les deux */
+    const pourMoi = (x) => !(x && x.qui && x.qui !== uid);
     /* ce qu'il y a à faire un jour : { retard, jour, echeances } (carte Aujourd'hui, Admin…). Chaque élément porte de quoi
        le cocher (C.cocherEl) et `de` (où il vit). echeances : pas faites, échéance passée ou dans les 7 jours. */
     async function duJour(date, opts) {
       date = date || auj(); const N = wkDe(date);
       if (!(opts && opts.sansCharger) && (!S.L || !S.L[N] || !S.H[N])) { try { await charger(lundi(N), plusJ(lundi(N), 6)); } catch (e) {} }
-      const Q = tachesLignes(), fin7 = plusJ(date, 7);
+      const Q = tachesLignes(pourMoi), fin7 = plusJ(date, 7);
       const libres = Object.values(S.T).filter((n) => n.jour && !n.m2 && !(n.remis && n.remis < N)).map((n) => el({ src: 't', id: n.id, jour: n.jour, titre: n.t || '', t: n.t || '', fait: !!n.x, imp: !!n.imp, de: 'Tâches', min: DUREE.t }));
       const forgeJ = seances(N).filter((s) => typeof s.day === 'number' && plusJ(lundi(N), s.day) === date).map((s) => el({ src: 'f', id: s.id, semaine: N, jour: date, titre: s.t || 'Séance', fait: !!s.done, de: 'La Forge', coul: COUL_FORGE, min: s.min || 60 }));
       return {
@@ -644,7 +662,7 @@
       if (!root) return; opt = opt || {};
       const N = opt.semaine || wkDe(auj()), m = lundi(N), f = plusJ(m, 6), f14 = plusJ(m, 13), a = auj();
       const actif = (ou) => { if (String(ou).startsWith('d:')) return true; const p = PB && PB.get(String(ou).slice(2)); return !!p && !p.later; };
-      const L = tachesLignes((x) => !x.d || x.fLe === a).filter((x) => actif(x.ou));
+      const L = tachesLignes((x) => (!x.d || x.fLe === a) && pourMoi(x)).filter((x) => actif(x.ou));
       const prio = (x) => String(x.ou).startsWith('d:') || (x.jour && x.jour <= f) || (x.due && x.due <= f14);
       const jl = (d) => { const x = parse(d); return x.getDate() + ' ' + MOIS[x.getMonth()]; };
       const li = (x, k) => `<label class="cal-lt-l${x.fait ? ' fait' : ''}"><input type="checkbox" data-cal-lt="${k}" ${x.fait ? 'checked' : ''}><span class="t">${esc(x.titre)}</span>`
@@ -685,7 +703,7 @@
     return {
       charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, evDuProjet, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, sauterOcc, repeteDe, changerEcheance, nouvelleTache, cocherTache, vider,
       surChangement: (f) => ecoute.push(f), prevenir, ev: (id) => S.EV[id] || null, tache: (id) => S.T[id] || null, coulCal,
-      h: (N) => S.H[N] || {}, taches: () => S.T, conges, congeLe, rapDefaut, ajouterConge, retirerConge, agenda, agendas: () => (S.PX && S.PX.cals) || [], listeTaches: (el, q) => { styles(); listeTaches(el, q); }, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
+      h: (N) => S.H[N] || {}, taches: () => S.T, partage: () => PD, nomDe, lirePartage, pourMoi, conges, congeLe, rapDefaut, ajouterConge, retirerConge, agenda, agendas: () => (S.PX && S.PX.cals) || [], listeTaches: (el, q) => { styles(); listeTaches(el, q); }, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
       etat: () => ({ erreur, evAbsent, proton: S.PX, protonEnCours: pxEn, attente: attente().length, forge: !!forge() }),
     };
   }
@@ -780,6 +798,7 @@
       const P = C.projets().filter((p) => !p.closed).sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
       let puces = D.filter((d) => /^(pro|perso)$/i.test(String(d.name || '').trim()));
       if (!puces.length) puces = D.filter((d) => d.epingle);
+      const tm = C.partage() && D.find((d) => d.id === 'tmnous'); if (tm && !puces.includes(tm)) puces = puces.concat([tm]);
       return { puces: puces.map((d) => ['d:' + d.id, nom(d)]), domaines: D.map((d) => ['d:' + d.id, nom(d)]), projets: P.map((p) => ['p:' + p.id, nom(p)]) };
     }
     function nouvelleTacheF(ctx) {
@@ -791,18 +810,25 @@
             <select class="in" id="tq-ou" aria-label="ou un projet"><option value="">${Lx.puces.length ? '… ou un projet, un autre domaine' : '— choisir un projet ou un domaine'}</option>
             ${Lx.projets.length ? `<optgroup label="Projets">${Lx.projets.map(([k, l]) => `<option value="${esc(k)}"${ou === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>` : ''}
             ${Lx.domaines.length ? `<optgroup label="Domaines">${Lx.domaines.map(([k, l]) => `<option value="${esc(k)}"${ou === k && !Lx.puces.some((p) => p[0] === k) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>` : ''}</select></div>`
+        + `<div class="champ" id="tq-qui-c" hidden><span class="lbl">Pour qui</span><div class="choix" id="tq-qui">${quiBtns(null)}</div></div>`
         + `<div class="champ"><span class="lbl">Jour où la faire</span><div class="rang"><input class="in" type="date" id="tq-jour" value="${esc(ctx.jour || '')}" style="flex:0 1 170px">${jourBtns('tq-jour')}</div><span class="note aide">Pas obligatoire : sans jour, elle reste dans sa liste.</span></div>`
         + `<div class="champ"><span class="lbl">Échéance</span><div class="rang"><input class="in" type="date" id="tq-due" value="${esc(ctx.due || '')}" style="flex:0 1 170px"><span class="note aide">à rendre au plus tard (facultatif)</span></div></div>`
         + `<label class="coche"><input type="checkbox" id="tq-admin" ${ctx.admin ? 'checked' : ''}> Admin : à faire pendant une séance d’admin</label>`
         + `<div class="pied"><button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="tqOk">Ajouter la tâche</button></div>`);
-      setTimeout(() => { const t = $('tq-t'); if (t) t.focus(); }, 60);
+      majQui(); setTimeout(() => { const t = $('tq-t'); if (t) t.focus(); }, 60);
     }
+    /* « pour qui » (tâches d'une ligne commune) : moi, l'autre, les deux (= pas de champ qui) */
+    function quiBtns(v) { const pd = C.partage(); if (!pd) return '';
+      return [[pd.moi, C.nomDe(pd.moi) || 'Moi'], [pd.autre, C.nomDe(pd.autre) || 'L’autre'], ['', 'Les deux']].map(([k, l]) => `<button type="button" data-qui="${esc(k)}" aria-pressed="${(v || '') === k}">${esc(l)}</button>`).join(''); }
+    function majQui() { const c = $('tq-qui-c'); if (!c) return; const ou = (TQ && TQ.ou) || ($('tq-ou') && $('tq-ou').value) || '';
+      const l = ou && C.ligneDe(ou); c.hidden = !(C.partage() && l && (l.commun || ou === 'd:tmnous' || l.parent === 'tmnous' || l.domain === 'tmnous')); }
     const jourBtns = (id) => `<button type="button" class="xb" data-jr="${id}" data-v="0">Aujourd’hui</button><button type="button" class="xb" data-jr="${id}" data-v="1">Demain</button>`;
     async function tqOk() {
       const ou = (TQ && TQ.ou) || $('tq-ou').value, t = $('tq-t').value.trim();
       if (!t) { toast('Écris la tâche'); $('tq-t').focus(); return; }
       if (!ou) { toast('Choisis où elle vit : Pro, Perso ou un projet'); return; }
       const q = { t, ou, jour: $('tq-jour').value || null, due: $('tq-due').value || null, admin: $('tq-admin').checked };
+      const qb = $('tq-qui-c') && !$('tq-qui-c').hidden && $f.querySelector('#tq-qui [aria-pressed="true"]'); if (qb && qb.dataset.qui) q.qui = qb.dataset.qui;
       fermer(); const x = await C.creerTache(q); if (x) { toast('Tâche ajoutée · ' + x.de + (q.jour ? ' · ' + dateL(q.jour) : '')); apres(x); }
     }
     /* la fiche d'une tâche de projet ou de domaine : où elle vit, la cocher, changer son jour */
@@ -825,12 +851,20 @@
         + `<label class="coche"><input type="checkbox" id="q-fait" ${x.fait ? 'checked' : ''}> Faite</label>`
         + `<div class="champ"><span class="lbl">Jour où la faire</span><div class="rang"><input class="in" type="date" id="q-jour" value="${esc(x.jour || '')}" style="flex:0 1 170px">${jourBtns('q-jour')}<button type="button" class="xb" data-jr="q-jour" data-v="">Sans jour</button></div>${x.retard ? '<span class="note aide">Prévue un jour passé et pas faite : elle reste visible jusqu’à ce que tu la coches ou la déplaces.</span>' : ''}</div>`
         + `<div class="champ"><span class="lbl">Échéance</span><div class="rang"><input class="in" type="date" id="q-due" value="${esc(x.due || '')}" style="flex:0 1 170px"><button type="button" class="xb" data-jr="q-due" data-v="">Sans échéance</button></div></div>`
+        + (x.commun && C.partage() ? `<div class="champ"><span class="lbl">♥ Pour qui</span><div class="choix" id="q-qui">${quiBtns(x.qui)}</div></div>` : '')
         + `<label class="coche"><input type="checkbox" id="q-admin" ${x.admin ? 'checked' : ''}> Admin</label>`
         + `<div class="pied">${o.ouvrirProjet && String(x.ou).startsWith('p:') ? '<button class="btn" type="button" data-r="qProjet">Ouvrir le projet</button>' : lien(base + 'etabli/#' + String(x.ou).replace(':', ':'), String(x.ou).startsWith('d:') ? 'Ouvrir le domaine' : 'Ouvrir le projet')}<button class="btn pri" type="button" data-r="qtOk">Enregistrer</button></div>`);
     }
     async function qtOk() {
-      const x = X, jour = $('q-jour').value || null, due = $('q-due').value || null, admin = $('q-admin').checked;
-      fermer(); if (await C.modifierTache(x, { jour, due, admin })) toast(jour ? 'Le ' + dateL(jour) : 'Sans jour');
+      const x = X, jour = $('q-jour').value || null, due = $('q-due').value || null, admin = $('q-admin').checked, ch = { jour, due, admin };
+      const qb = $f.querySelector('#q-qui [aria-pressed="true"]'); if (qb) ch.qui = qb.dataset.qui || null;
+      fermer(); if (await C.modifierTache(x, ch)) toast(jour ? 'Le ' + dateL(jour) : 'Sans jour');
+    }
+    /* « Agenda : moi / TMNOÜS » (10.12) : seulement si partage_droit() répond ; un événement commun créé par l'autre le dit */
+    function agendaChamp(r) {
+      const pd = C.partage(); if (!pd) return '';
+      if (r && r.commun && r.user_id && r.user_id !== pd.moi) return `<div class="champ" id="e-ag-c"><span class="lbl">Agenda</span><span class="note">♥ TMNOÜS · ajouté par ${esc(C.nomDe(r.user_id) || 'l’autre')}</span></div>`;
+      return `<div class="champ" id="e-ag-c"><span class="lbl">Agenda</span><div class="choix" id="e-ag"><button type="button" data-agd="moi" aria-pressed="${!AGD}">Moi</button><button type="button" data-agd="commun" aria-pressed="${AGD}">♥ TMNOÜS</button></div></div>`;
     }
     /* un événement : nouveau (ctx = {jour, moment | debut}) ou à modifier (r) */
     function nouvelEvenement(ctx, r) {
@@ -839,6 +873,7 @@
       R = r ? Object.assign({}, r) : Object.assign({ type: 'rdv', titre: '', jour, moment: ctx.moment || null, debut: ctx.debut || null, duree_min: 60, options: {} }, ctx.preset || {}, ctx.projet ? { lien: { projet: ctx.projet } } : {});
       const pb = PB0(), pLie = R.lien && R.lien.projet && pb ? (pb.get ? pb.get(R.lien.projet) : (pb.liste() || []).find((p) => p.id === R.lien.projet)) : null; /* événement lié à un projet (02.12) */
       const rp0 = C.repeteDe(R);
+      AGD = r ? !!r.commun : !!ctx.commun;
       const op = R.options || {}, m = R.debut ? 'heure' : R.moment || (r ? 'jour' : ctx.debut ? 'heure' : ctx.moment ? ctx.moment : ctx.jour ? 'jour' : 'heure');
       const projets = C.projets().filter((p) => p.size !== 'perm').sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
       const durees = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -849,6 +884,7 @@
       ouvrirF(tete(r ? 'Modifier' : 'Nouveau', r ? esc(r.modele_role === 'ancre' ? 'Modèle · ' + (TYPE_N[r.type] || '') : TYPE_N[r.type] || '') : 'dans le calendrier')
         + (!r && modeles.length ? `<div class="champ" id="e-mod-c"><span class="lbl">Modèle</span><div class="choix">${modeles.map((m2) => `<button type="button" data-modele="${esc(m2.id)}" aria-pressed="false">${esc(m2.nom)}</button>`).join('')}<button type="button" data-r="modeles" style="border:0;text-decoration:underline">Régler les modèles</button></div></div>` : '')
         + (!r && !modeles.length ? '<div class="pied" style="justify-content:flex-start;margin:0"><button type="button" class="xb" data-r="modeles">Modèles (UMA…)</button></div>' : '')
+        + agendaChamp(r)
         + (chaine.length ? `<p class="note" id="e-chaine">Avec : ${chaine.map((y) => esc(y.titre) + ' ' + (y.jour !== r.jour ? '(veille) ' : '') + hCourt(y.debut)).join(' · ')}. Déplacer ou supprimer l’ensemble se fait ici.</p>` : '')
         + (r && r.type === 'admin' ? `<div class="pied" style="justify-content:flex-start;margin:0">${lien(base + 'admin/?jour=' + encodeURIComponent(r.jour), 'Ouvrir l’Admin', 'pri')}</div>` : '')
         + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (k === 'tache' ? R.type === 'tache' : r || pLie ? k !== 'projet' || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
@@ -877,7 +913,7 @@
       RAP = Array.isArray(R.rappels) ? R.rappels.slice() : r ? [] : C.rapDefaut(R.type); RAPAUTO = !r && !Array.isArray(R.rappels); vRap(); notifEtat();
       MOD = null; majForm(); if (!r) setTimeout(() => { const t = $('e-titre'); if (t) t.focus(); }, 60);
     }
-    let MOD = null, ETIQ = new Set(), RAP = [], RAPAUTO = false, OCC = null;
+    let MOD = null, ETIQ = new Set(), RAP = [], RAPAUTO = false, OCC = null, AGD = false;
     /* les rappels (02.12) : une liste de minutes avant le début, envoyés par la fonction Supabase « rappels » (supabase/rappels.sql) */
     const rapL = (m) => (m <= 0 ? 'à l’heure' : m % 1440 === 0 ? (m / 1440) + (m === 1440 ? ' jour' : ' jours') + ' avant' : m % 60 === 0 ? (m / 60) + ' h avant' : m > 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant');
     function vRap() { const z = $('e-rap'); if (!z) return; RAP = [...new Set(RAP)].sort((a, b) => b - a); z.innerHTML = RAP.map((m, i) => `<button type="button" data-rap="${i}" aria-pressed="true" title="Enlever">🔔 ${esc(rapL(m))} ✕</button>`).join('') || '<span class="note">aucun</span>'; }
@@ -901,7 +937,7 @@
         + (o.ouvrirProjet ? '<button class="xb" type="button" data-r="lienProjet">Ouvrir le projet</button>' : lien(base + 'etabli/#p:' + encodeURIComponent(p.id), 'Ouvrir le projet')) : `<span class="note">Pas de tâche dans ce projet. ${o.ouvrirProjet ? '' : lien(base + 'etabli/#p:' + encodeURIComponent(p.id), 'Ouvrir le projet')}</span>`;
     }
     function majForm() {
-      const md = !!MOD; ['e-type', 'e-rep-c', 'e-titre-c', 'e-rap-c', 'e-lien-c', 'e-lieu-c', 'e-opt', 'e-note-c', 'e-etiq-c', 'e-plus-c'].forEach((id) => { const n = $(id); if (n) n.hidden = md; });
+      const md = !!MOD; ['e-type', 'e-ag-c', 'e-rep-c', 'e-titre-c', 'e-rap-c', 'e-lien-c', 'e-lieu-c', 'e-opt', 'e-note-c', 'e-etiq-c', 'e-plus-c'].forEach((id) => { const n = $(id); if (n) n.hidden = md; });
       if (md) { $('e-projet-c').hidden = true; $('e-plus').checked = false; $('e-jusqu-c').hidden = true; $('e-duree').hidden = true; $f.querySelectorAll('#q-mom button').forEach((b) => { b.hidden = b.dataset.q !== 'heure'; }); $('q-h').hidden = false; return; }
       $f.querySelectorAll('#q-mom button').forEach((b) => { b.hidden = false; });
       const ty = R.type, pj = ty === 'projet' && $('e-projet').value, ta = ty === 'tache' && !R.id;
@@ -930,6 +966,7 @@
       Object.keys(opt).forEach((x) => { if (opt[x] === undefined) delete opt[x]; });
       const r = Object.assign({}, R, { rappels: RAP.length ? RAP.slice() : null, titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? +$('e-duree').value : R.duree_min || null,
         lieu: $('e-lieu').value.trim() || null, note: $('e-note').value.trim() || null, options: opt });
+      if ($('e-ag') && !$('e-ag-c').hidden) r.commun = AGD;
       fermer(); const id = await C.enregistrerEv(r); if (id) { toast(R.id ? 'Modifié' : 'Ajouté'); if (!R.id) apres({ id }); }
     }
     async function clic(e) {
@@ -957,7 +994,9 @@
         majForm(); return; }
       if (b.dataset.rap != null) { RAP.splice(+b.dataset.rap, 1); RAPAUTO = false; vRap(); return; }
       if (b.dataset.etiq != null) { const t = b.dataset.etiq; if (ETIQ.has(t)) ETIQ.delete(t); else ETIQ.add(t); b.setAttribute('aria-pressed', String(ETIQ.has(t))); return; }
-      if (b.dataset.ou) { TQ.ou = b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.ou; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.ou === TQ.ou))); if (TQ.ou) $('tq-ou').value = ''; return; }
+      if (b.dataset.qui != null && b.closest('#tq-qui, #q-qui')) { b.parentElement.querySelectorAll('button').forEach((y) => y.setAttribute('aria-pressed', String(y === b))); return; }
+      if (b.dataset.agd) { AGD = b.dataset.agd === 'commun'; b.parentElement.querySelectorAll('button').forEach((y) => y.setAttribute('aria-pressed', String(y === b))); return; }
+      if (b.dataset.ou) { TQ.ou = b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.ou; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.ou === TQ.ou))); if (TQ.ou) $('tq-ou').value = ''; majQui(); return; }
       if (b.dataset.jr) { const i = $(b.dataset.jr); if (i) i.value = b.dataset.v === '' ? '' : plusJ(auj(), +b.dataset.v); return; }
       if (b.dataset.q) { b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('q-h').hidden = b.dataset.q !== 'heure'; return; }
       const r = b.dataset.r; if (!r) return;
@@ -994,7 +1033,7 @@
       if (el.id === 't-fait' && X) { C.cocherTache(X.id, el.checked); return; }
       if (el.id === 'q-fait' && X) { C.cocherEl(X, el.checked); return; }
       if (el.id === 'd-fait' && X) { const x = Object.assign({}, X, { src: 'q' }); C.cocherEl(x, el.checked).then((ok) => { if (ok && el.checked) { fermer(); toast('Faite'); } }); return; }
-      if (el.id === 'tq-ou') { TQ.ou = el.value; $f.querySelectorAll('#tq-puces button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.ou === TQ.ou))); return; }
+      if (el.id === 'tq-ou') { TQ.ou = el.value; $f.querySelectorAll('#tq-puces button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.ou === TQ.ou))); majQui(); return; }
       if (el.id === 'e-plus') { $('e-jusqu-c').hidden = !el.checked; if (el.checked && $('e-jusqu').value < $('e-jour').value) $('e-jusqu').value = $('e-jour').value; return; }
       if (el.id === 'e-projet') majForm();
       if (el.id === 'e-lien') vLienT();
@@ -1282,6 +1321,7 @@
 .cal-sheet .regle{border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .cal-sheet .regle .rang .in{flex:1 1 90px}
 .cal-grp{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.cal-el.commun.q{box-shadow:inset 0 0 0 1.5px var(--commun)}
 .cal-sheet .ag{display:flex;flex-direction:column;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
 .cal-sheet .ag-p{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
 .cal-sheet .ag-c button{width:28px;height:28px;padding:0;border-radius:50%;background:var(--k);border:2px solid transparent}
@@ -1318,14 +1358,15 @@
   /* un élément affiché ; zone = 's' (vue simple), 'h' (vue en heures, positionné), 'm' (mois), 'c' (puce) */
   function puce(V, x, zone, style) {
     V.map.set(x.k, x);
-    const cl = ['cal-el', x.src === 'x' ? 'x' : x.src === 'd' ? 'd' : x.src === 'q' ? 'q' : '', x.retard ? 'retard' : '', x.lie ? 'lie' : '', x.fait ? 'fait' : '', x.imp ? 'imp' : '', x.pale ? 'pale' : '', (zone === 'h' || zone === 'v') && x.flou ? 'flou' : '', style && style.etroit ? 'etroit' : '', style && style.court ? 'court' : ''].filter(Boolean).join(' ');
+    const cl = ['cal-el', x.src === 'x' ? 'x' : x.src === 'd' ? 'd' : x.src === 'q' ? 'q' : '', x.commun ? 'commun' : '', x.retard ? 'retard' : '', x.lie ? 'lie' : '', x.fait ? 'fait' : '', x.imp ? 'imp' : '', x.pale ? 'pale' : '', (zone === 'h' || zone === 'v') && x.flou ? 'flou' : '', style && style.etroit ? 'etroit' : '', style && style.court ? 'court' : ''].filter(Boolean).join(' ');
     const h = x.debut && zone !== 'h' ? `<span class="h">${hCourt(x.debut)}${zone === 'v' && x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : ''}</span>` : '';
     const mo = !x.debut && x.moment && zone === 'm' ? `<span class="m">${x.moment === 'matin' ? 'mat.' : 'ap.-m.'}</span>` : '';
     /* tâche = case à cocher ; échéance = drapeau (07.12 : un repère, pas une bulle) */
-    const pre = x.src === 't' || x.src === 'q' ? (x.fait ? '☑ ' : x.imp ? '★ ' : '☐ ') : x.src === 'd' ? '⚑ ' : '';
+    const pre = (x.src === 't' || x.src === 'q' ? (x.fait ? '☑ ' : x.imp ? '★ ' : '☐ ') : x.src === 'd' ? '⚑ ' : '') + (x.commun ? '♥ ' : '');
     const dec = (x.src === 'e' && x.options && x.options.declare ? ' · déclaré' : '') + (x.src === 'e' && x.row && Array.isArray(x.row.rappels) && x.row.rappels.length ? ' 🔔' : '');
     const tip = [x.titre, x.src === 'd' ? 'échéance' : '', x.retard ? 'en retard (prévue le ' + x.jour + ')' : '', x.de || '', x.debut ? hCourt(x.debut) + (x.min ? '–' + hCourt(hhmm(Math.min(1440, enMin(x.debut) + x.min))) : '') : x.moment ? MOMENT_L[x.moment] : '', x.lieu || ''].filter(Boolean).join(' · ');
-    const pos = style && style.pos ? ` style="--c:${esc(x.coul || 'var(--ink-3)')};${style.pos}"` : ` style="--c:${esc(x.coul || 'var(--ink-3)')}"`;
+    const cc = x.commun && x.src === 'e' ? 'var(--commun)' : x.coul || 'var(--ink-3)';
+    const pos = style && style.pos ? ` style="--c:${esc(cc)};${style.pos}"` : ` style="--c:${esc(cc)}"`;
     const bords = style && style.bords ? '<i class="poignee g" data-cal-bord="g"></i><i class="poignee d" data-cal-bord="d"></i>' : '';
     return `<button type="button" class="${cl}" data-cal-k="${x.k}"${x.mobile ? ' data-cal-drag' : ''}${style && style.ab ? ` data-a="${style.ab[0]}" data-b="${style.ab[1]}"` : ''} title="${esc(tip)}"${pos}>${bords}${h}${mo}<span class="t">${esc(pre + x.titre + dec)}</span></button>`;
   }

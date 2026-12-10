@@ -126,7 +126,7 @@ const fams=()=>(PR.familles||[]).filter(f=>f&&String(f.nom||'').trim());
 const MOISJ=JOUR.slice(0,7);
 const faitCeMois=c=>c.mois&&hist(c.id).some(h=>String(h.j).slice(0,7)===MOISJ&&h.j!==JOUR);
 const qId=q=>'q|'+q.ou+'|'+(q.ti||q.t);
-function ailleurs(){ if(!C) return []; return C.tachesLignes(x=>x.admin&&(!x.d||x.fLe===JOUR)).map(q=>({id:qId(q),fam:'_ail',famN:q.de,t:q.t,q,retard:!!(q.jour&&q.jour<JOUR),fait:q.fait})); }
+function ailleurs(){ if(!C) return []; return C.tachesLignes(x=>x.admin&&(!x.d||x.fLe===JOUR)&&C.pourMoi(x)).map(q=>({id:qId(q),fam:'_ail',famN:q.de,t:q.t,q,retard:!!(q.jour&&q.jour<JOUR),fait:q.fait})); }
 /* P-07 (inventaire du 08.12) : les boîtes et le point de la Banque de la routine deviennent des familles de l'Admin (un seul moteur) :
    seulement si ces étapes sont dans « Ma semaine » ; cocher ici coche la même case que la routine (biblio_rows s:routine, boites / banque). */
 const BOITES=[['mails','Mails'],['messageries','Messageries'],['sms','SMS'],['appels','Appels'],['courrier','Courrier (tiroir)']];

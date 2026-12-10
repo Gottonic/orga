@@ -73,7 +73,7 @@ def comparer(v, op, arg):
 
 class FauxSupabase:
     def __init__(self, db):
-        self.db = db; self.log = []; self.proton = None
+        self.db = db; self.log = []; self.proton = None; self.rpc = {}
 
     def filtres(self, q):
         out = []
@@ -94,7 +94,7 @@ class FauxSupabase:
             return route.fulfill(status=404, body='')
         m = re.match(r'/rest/v1/(rpc/)?([\w]+)', path)
         if not m: return route.fulfill(status=404, body='')
-        if m.group(1): return route.fulfill(status=200, json=None)
+        if m.group(1): return route.fulfill(status=200, json=self.rpc.get(m.group(2)))
         t = m.group(2)
         if t not in self.db and t not in self.db.get('_absentes', []):
             self.db[t] = []
@@ -767,6 +767,58 @@ def main():
         rt = fs18.ligne('biblio_rows', 's:routine') or {}
         verifier('P-07 : cocher Mails coche la boîte de la routine', 'mails' in ((rt.get('boites') or {}).get('2026-W48') or []), rt)
         verifier('pas d’erreur JS (Admin P-07)', not err, err)
+        ctx.close()
+
+        print('Agenda à deux (10.12) : rien avant l’ouverture (compte Neutre), propriétaire gardé après')
+        U2 = '00000000-0000-0000-0000-0000000000b2'
+        def ouvrirN(fs):
+            ctx = nav.new_context(viewport={'width': 420, 'height': 3600}, service_workers='block', locale='fr-CH', timezone_id='Europe/Zurich')
+            profN = json.dumps({'style': 'neutre', 'le': '2026-11-26T00:00:00Z'})
+            ctx.add_init_script(f"localStorage.setItem('orga-auth', {json.dumps(SESSION)}); localStorage.setItem('locus-profil-{U}', {json.dumps(profN)});")
+            page = ctx.new_page(); page.clock.set_system_time(datetime(2026, 11, 25, 10, 0)); page.route(SB + '/**', fs.handle)
+            err = []; page.on('pageerror', lambda e: err.append(str(e)))
+            page.goto(f'http://127.0.0.1:{PORT}/calendrier/?lundi=1&sem=2026-W48&vue=simple'); page.wait_for_selector('.cal-s', timeout=8000); page.wait_for_timeout(1500)
+            return ctx, page, err
+        # avant : partage_droit() = null, la base ne renvoie rien de commun
+        fs19 = FauxSupabase(donnees())
+        ctx, page, err = ouvrirN(fs19)
+        avant = page.inner_text('#cal')
+        verifier('avant : aucun cœur, aucune bulle commune', '♥' not in avant and page.locator('.cal-el.commun').count() == 0)
+        page.click('#fab'); page.click('.cal-sheet [data-r="choixEv"]'); page.wait_for_timeout(200)
+        verifier('avant : pas de choix d’agenda dans l’éditeur', page.locator('#e-ag-c').count() == 0 and 'TMNO' not in page.inner_text('.cal-sheet'))
+        page.fill('#e-titre', 'Dentiste'); page.click('[data-r="evOk"]'); page.wait_for_timeout(900)
+        ev = next(r for r in fs19.db['locus_evenements'] if r['titre'] == 'Dentiste')
+        verifier('avant : un événement écrit comme avant (sans champ commun)', 'commun' not in ev and ev['user_id'] == U, ev)
+        page.click('#fab'); page.click('.cal-sheet [data-r="choixTache"]'); page.wait_for_timeout(200)
+        verifier('avant : formulaire de tâche sans « Pour qui » ni TMNOÜS', page.locator('#tq-qui-c:not([hidden])').count() == 0 and 'TMNO' not in page.inner_text('.cal-sheet'))
+        verifier('pas d’erreur JS (avant)', not err, err)
+        ctx.close()
+        # après : ouvert pour Chloé ; une ligne de l'autre membre est commune
+        fs20 = FauxSupabase(donnees())
+        fs20.rpc['partage_droit'] = {'moi': U, 'proprio': False, 'autre': U2, 'noms': {U: 'Chloé', U2: 'Nicolas'}, 'ouvert': True}
+        fs20.db['locus_evenements'].append({'user_id': U2, 'id': 'en1', 'jour': '2026-11-26', 'debut': '19:00', 'duree_min': 120, 'type': 'rdv', 'titre': 'Souper', 'options': {}, 'deleted': False, 'commun': True})
+        fs20.db['rows'].append({'user_id': U2, 'key': 'd:tmnous', 'deleted': False, 'commun': True, 'updated_at': '2026-11-25T00:00:00Z',
+            'data': {'id': 'tmnous', 'kind': 'domaine', 'name': 'TMNOÜS', 'emoji': '♥', 'color': '#D9794F', 'tasks': [
+                {'id': 'ta', 't': 'Réserver le resto', 'jour': '2026-11-25', 'qui': U}, {'id': 'tb', 't': 'Acheter le vin', 'jour': '2026-11-25', 'qui': U2}, {'id': 'tc', 't': 'Choisir le film', 'jour': '2026-11-25'}]}})
+        ctx, page, err = ouvrirN(fs20)
+        verifier('après : l’événement commun avec cœur', page.locator('.cal-el.commun:has-text("Souper")').count() == 1 and '♥' in page.locator('.cal-el.commun:has-text("Souper")').inner_text())
+        dj = page.evaluate("C.duJour('2026-11-25').then(r=>r.jour.map(x=>x.titre))")
+        verifier('après : C.duJour sans la tâche de l’autre (qui)', 'Réserver le resto' in dj and 'Choisir le film' in dj and 'Acheter le vin' not in dj, dj)
+        page.locator('.cal-el.commun:has-text("Souper")').click(); page.wait_for_timeout(200)
+        verifier('après : « ajouté par Nicolas »', 'ajouté par Nicolas' in page.inner_text('#e-ag-c'))
+        page.fill('#e-titre', 'Souper chez Léa'); page.click('[data-r="evOk"]'); page.wait_for_timeout(900)
+        sl = [r for r in fs20.db['locus_evenements'] if r['id'] == 'en1']
+        verifier('après : modifié par Chloé, propriétaire gardé (une seule ligne, user_id de Nicolas, commun)', len(sl) == 1 and sl[0]['user_id'] == U2 and sl[0]['titre'] == 'Souper chez Léa' and sl[0].get('commun') is True, sl)
+        page.click('#fab'); page.click('.cal-sheet [data-r="choixEv"]'); page.wait_for_timeout(200)
+        verifier('après : choix « Agenda : Moi / TMNOÜS »', page.locator('#e-ag [data-agd]').count() == 2)
+        page.fill('#e-titre', 'Expo'); page.click('#e-ag [data-agd="commun"]'); page.click('[data-r="evOk"]'); page.wait_for_timeout(900)
+        ex = next(r for r in fs20.db['locus_evenements'] if r['titre'] == 'Expo')
+        verifier('après : nouvel événement commun, à Chloé', ex['user_id'] == U and ex.get('commun') is True, ex)
+        page.click('#fab'); page.click('.cal-sheet [data-r="choixTache"]'); page.wait_for_timeout(200)
+        page.click('#tq-puces [data-ou="d:tmnous"]'); page.wait_for_timeout(100)
+        verifier('après : tâche dans TMNOÜS, « Pour qui » visible', page.locator('#tq-qui-c:not([hidden]) [data-qui]').count() == 3)
+        page.click('.cal-sheet [data-r="fermer"]')
+        verifier('pas d’erreur JS (après)', not err, err)
         ctx.close()
 
         print('Rappels (02.12)')

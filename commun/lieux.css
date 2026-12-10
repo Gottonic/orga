@@ -26,6 +26,7 @@
   --f-body:"Space Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
   --r:20px; --r-s:12px; --pill:99px;
+  --commun:#D9794F;  /* ce qui est à deux (abricot du lieu de l'album), même valeur partout */
 }
 
 /* ---------- les lieux ---------- */

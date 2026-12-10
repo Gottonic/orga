@@ -1,7 +1,8 @@
 -- Locus : l'agenda de Locus dans Proton Calendar (19.11.2026, choix de Nicolas : « proposition A »).
 -- Ce que tu places dans Locus (les projets, sur des jours ou des semaines, avec leur heure depuis le 23.11 ; plus les tâches ni les séances de la Forge depuis le 25–26.11) devient un calendrier que Proton
 -- peut suivre (« Ajouter un calendrier depuis une URL »). Lecture seule côté Proton ; Proton le relit toutes les 8 à 16 heures.
--- À coller une fois dans Supabase > SQL Editor > New query, puis « Run ». (Après schema.sql et carnet.sql.)
+-- À coller une fois dans Supabase > SQL Editor > New query, puis « Run ». (Après schema.sql, carnet.sql, calendrier.sql et, depuis le 10.12, partage.sql.)
+-- 10.12 : en plus des projets, les événements de l'agenda à deux (marqués « commun ») ; relancer le fichier en entier ne casse rien.
 -- Le lien contient une clé secrète créée depuis Locus (routine du lundi › L'agenda) ; Supabase n'en garde que l'empreinte.
 -- Une nouvelle clé remplace l'ancienne : l'ancien lien ne marche plus. Clé à part de celle du pont du lundi.
 
@@ -87,6 +88,29 @@ begin
      where r.user_id = u and r.key like 'p:%' and not r.deleted and r.data->>'closed' is null
        and w ~ '^\d{4}-W\d{2}$' and public.locus_lundi_de(w) between d0 - 7 and d1
     -- (25.11, choix de Nicolas : plus de tâches ; 26.11 : plus de séances de la Forge non plus. Seulement les projets.)
+    union all
+    -- 10.12 : les événements de l'agenda à deux (commun = true) : les siens, et ceux de l'autre membre une fois le partage
+    -- ouvert (album_conf.partage, supabase/partage.sql). Une répétition (options.repete) donne un événement par jour.
+    select case when e.jusqu_au is not null and e.jusqu_au > e.jour and e.options->'repete' is null
+             then jsonb_build_object('id', 'e-' || e.id, 'debut', e.jour::text, 'fin', (e.jusqu_au + 1)::text, 'titre', '♥ ' || coalesce(nullif(e.titre, ''), 'Événement'))
+             else public.locus_ev('e-' || e.id || '-' || dj, dj,
+                    coalesce(to_char(e.debut, 'HH24:MI'), case e.moment when 'matin' then '08:00' when 'aprem' then '13:30' end),
+                    case when e.debut is not null then coalesce(e.duree_min, 60) else 240 end,
+                    '♥ ' || coalesce(nullif(e.titre, ''), 'Événement')) end
+      from public.locus_evenements e
+      cross join lateral (
+        select g::date as dj from generate_series(greatest(e.jour, d0),
+                 least(d1, coalesce((e.options->'repete'->>'fin')::date, case when e.options->'repete' is null then e.jour else d1 end)), interval '1 day') g
+      ) j
+     where not e.deleted and e.commun
+       and (e.user_id = u or exists (select 1 from public.album_conf c where c.id = 1 and c.partage is not null and now() >= c.partage
+                                       and u in (c.proprio, c.membre) and e.user_id in (c.proprio, c.membre)))
+       and (e.options->'repete' is null
+            or (e.options->'repete'->>'f') = 'jour'
+            or (e.options->'repete'->>'f') = 'semaine'   and (j.dj - e.jour) % 7 = 0
+            or (e.options->'repete'->>'f') = '2semaines' and (j.dj - e.jour) % 14 = 0
+            or (e.options->'repete'->>'f') = 'mois'      and extract(day from j.dj) = extract(day from e.jour))
+       and not coalesce(e.options->'repete'->'sauf' ? j.dj::text, false)
   ) t), '[]'::jsonb);
 end $$;
 revoke all on function public.locus_agenda(text) from public;
