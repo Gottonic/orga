@@ -76,6 +76,16 @@ label.ch{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:6
 .prev .vid{position:absolute;left:5px;bottom:5px;color:var(--surface)}
 .prev .vid .ic{width:16px;height:16px}
 .prev .nouv{position:absolute;left:5px;top:5px;background:var(--accent);color:var(--on-acc);border-radius:var(--pill);font:600 10px/1 var(--f-mono);padding:3px 6px}
+.prev .couv{position:absolute;right:4px;bottom:4px;height:26px;border:0;border-radius:var(--pill);background:color-mix(in srgb,var(--ink) 70%,transparent);color:var(--surface);display:flex;align-items:center;gap:3px;padding:0 7px;font:600 10px/1 var(--f-mono)}
+.prev .couv .ic{width:13px;height:13px}
+.prev.choisie{outline:2px solid var(--accent);outline-offset:2px}
+.couvs{display:flex;flex-direction:column;gap:8px;background:var(--surface-2);border-radius:var(--r-s);padding:10px}
+.couvs .ligne{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.couvs .ligne button{border:0;padding:0;border-radius:8px;overflow:hidden;aspect-ratio:1;background:var(--surface);outline-offset:2px}
+.couvs .ligne button[aria-pressed="true"]{outline:3px solid var(--accent)}
+.couvs .ligne img{width:100%;height:100%;object-fit:cover;display:block}
+.couvs .tete{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.couvs .tete span{flex:1}
 .ajf{flex:none;width:84px;height:84px;border:1.5px dashed var(--line);border-radius:var(--r-s);background:none;color:var(--ink-2);display:grid;place-items:center}
 .ajf .ic{width:24px;height:24px}
 .barre{height:8px;border-radius:var(--pill);background:var(--surface-2);overflow:hidden}
@@ -149,6 +159,7 @@ const P=k=>window.Pictos?Pictos.svg(k):'';
 const SVG=d=>`<svg class="ic" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
 const IC={x:SVG('<path d="M4 4l12 12M16 4L4 16"/>'),video:SVG('<path d="M3 5h10v10H3zM13 9l4-2.5v7L13 11"/>'),photos:SVG('<path d="M3 5h11v10H3zM6 2.5h11v10"/>'),
   g:SVG('<path d="M12.5 4l-6 6 6 6"/>'),d:SVG('<path d="M7.5 4l6 6-6 6"/>'),crayon:SVG('<path d="M3 17l1-4L13.5 3.5l3 3L7 16zM11.5 5.5l3 3"/>'),plus:SVG('<path d="M10 3v14M3 10h14"/>'),
+  image:SVG('<path d="M3 4h14v12H3zM3 13l4-4 4 4 2-2 4 4"/>'),
   cle:SVG('<circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/>')};
 let sb=null, UID=null, DROIT=null, ROWS={}, PROF=null;
 const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
@@ -284,6 +295,7 @@ function ouvrirForm(id,vide){
   fermer(true);
   feuille(s?'Modifier le souvenir':'Nouveau souvenir',`
     <div class="prevs" id="f-prevs"></div>
+    <div id="f-couv"></div>
     <label class="ch">Titre<input id="f-titre" value="${esc(val('titre',s?s.titre:''))}" autocomplete="off" enterkeyhint="next"></label>
     <div class="deux"><label class="ch">Date<input type="date" id="f-jour" value="${esc(val('jour',s?(s.jour||''):auj()))}" ${b&&b.touche?'data-touche="1"':''}></label><label class="ch">Lieu<input id="f-lieu" value="${esc(val('lieu',s?s.lieu:''))}" autocomplete="off"></label></div>
     <label class="ch">Un mot<textarea id="f-mot">${esc(val('mot',s?s.mot:''))}</textarea></label>
@@ -294,8 +306,10 @@ function ouvrirForm(id,vide){
 }
 function rendrePrevs(){
   const el=$('f-prevs'); if(!el) return;
-  const a=FORM.anciens.map((f,i)=>`<div class="prev">${f.vignette?`<img data-cle="${esc(f.vignette)}" alt="">`:''}${f.type==='video'?`<span class="vid">${IC.video}</span>`:''}<button class="ret" type="button" data-ret-a="${i}" aria-label="Retirer">${IC.x}</button></div>`).join('');
-  const n=FORM.nouveaux.map((f,i)=>`<div class="prev">${f.apercu?`<img src="${f.apercu}" alt="">`:''}${f.type==='video'?`<span class="vid">${IC.video}</span>`:''}<span class="nouv">${f.pret===false?'…':'nouveau'}</span><button class="ret" type="button" data-ret-n="${i}" aria-label="Retirer">${IC.x}</button></div>`).join('');
+  FORM.couv=FORM.couv||{};
+  const bc=(k,i)=>`<button class="couv" type="button" data-couv="${k}:${i}" aria-label="Choisir la couverture de la vidéo">${IC.image}Couv.</button>`;
+  const a=FORM.anciens.map((f,i)=>{ const c=FORM.couv[f.cle]; return `<div class="prev">${c?`<img src="${c.apercu}" alt="">`:f.vignette?`<img data-cle="${esc(f.vignette)}" alt="">`:''}${f.type==='video'?bc('a',i):''}<button class="ret" type="button" data-ret-a="${i}" aria-label="Retirer">${IC.x}</button></div>`; }).join('');
+  const n=FORM.nouveaux.map((f,i)=>`<div class="prev">${f.apercu?`<img src="${f.apercu}" alt="">`:''}${f.type==='video'&&f.pret!==false?bc('n',i):''}<span class="nouv">${f.pret===false?'…':'nouveau'}</span><button class="ret" type="button" data-ret-n="${i}" aria-label="Retirer">${IC.x}</button></div>`).join('');
   el.innerHTML=a+n+`<button class="ajf" type="button" data-act="choisir" aria-label="Ajouter des photos ou des vidéos">${IC.plus}</button>`;
   chargerImages(el);
 }
@@ -323,6 +337,39 @@ async function preparerVideo(file){
     if(v.videoWidth) r.vignette=await aBlob(dessiner(v,v.videoWidth,v.videoHeight,640),'image/jpeg',.8);
   }catch(e){} finally{ v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); }
   return r;
+}
+/* la couverture d'une vidéo (demande du 10.12) : 5 images prises sur la durée (10, 30, 50, 70, 90 %), on en choisit une */
+async function cinqImages(src,distant){
+  const v=document.createElement('video'); v.muted=true; v.playsInline=true; v.preload='auto'; if(distant) v.crossOrigin='anonymous'; v.src=src;
+  const out=[];
+  try{ await attendre(v,'loadeddata',20000); try{ await v.play(); v.pause(); }catch(e){}
+    const d=v.duration||0;
+    for(const t of [.1,.3,.5,.7,.9]){ v.currentTime=Math.max(0,Math.min(d-0.05,d*t)); await attendre(v,'seeked',15000);
+      const b=await aBlob(dessiner(v,v.videoWidth,v.videoHeight,640),'image/jpeg',.82); if(b) out.push(b); }
+  } finally{ v.removeAttribute('src'); v.load(); }
+  return out;
+}
+async function ouvrirCouv(code){
+  const [k,i]=code.split(':'), el=$('f-couv'); if(!el) return;
+  if(el.dataset.code===code){ el.innerHTML=''; el.dataset.code=''; return; }
+  el.dataset.code=code; el.innerHTML=`<div class="couvs"><div class="tete"><span>Couverture de la vidéo : un instant…</span></div></div>`;
+  let src, distant=false, objet=null;
+  try{
+    if(k==='n'){ objet=URL.createObjectURL(FORM.nouveaux[+i].file); src=objet; }
+    else { const f=FORM.anciens[+i]; src=(await Album.liens(sb,[f.cle]))[f.cle]; distant=true; }
+    const L=await cinqImages(src,distant); if(el.dataset.code!==code) return;
+    if(!L.length) throw new Error('aucune image');
+    const U=L.map(b=>URL.createObjectURL(b)); el._couv={L,U};
+    el.innerHTML=`<div class="couvs"><div class="tete"><span>Choisis la couverture</span><button class="x" type="button" data-act="couv-fermer" aria-label="Fermer">${IC.x}</button></div><div class="ligne">${U.map((u,j)=>`<button type="button" data-couv-j="${j}" aria-pressed="false" aria-label="Image ${j+1}"><img src="${u}" alt=""></button>`).join('')}</div></div>`;
+  }catch(e){ if(el.dataset.code===code) el.innerHTML=`<div class="couvs"><p class="err">Images pas lisibles${distant?' (règle CORS ?)':''} : ${esc((e&&e.message)||e)}</p></div>`; }
+  finally{ if(objet) URL.revokeObjectURL(objet); }
+}
+function choisirCouv(j){
+  const el=$('f-couv'), c=el&&el._couv; if(!c) return; const [k,i]=el.dataset.code.split(':'), blob=c.L[j], apercu=c.U[j];
+  if(k==='n'){ const n=FORM.nouveaux[+i]; n.vignette=blob; n.apercu=apercu; }
+  else FORM.couv[FORM.anciens[+i].cle]={blob,apercu};
+  el.querySelectorAll('[data-couv-j]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.couvJ==String(j)?'true':'false'));
+  rendrePrevs();
 }
 async function ajouterFichiers(files){
   if(!FORM) return; const L=[...files]; let premier=null;
@@ -353,17 +400,21 @@ async function enregistrer(){
   const barre=v=>{ $('f-barre').style.width=Math.min(100,v/total*100).toFixed(1)+'%'; };
   try{
     const plan=FORM.nouveaux.map(n=>{ const fid=nouvelId(); return {n,fid,cle:`s/${FORM.sid}/${fid}.${n.ext}`,vcle:n.vignette?`s/${FORM.sid}/${fid}-v.jpg`:null}; });
-    const nouveaux=[];
-    if(plan.length){
+    const nouveaux=[], couv=FORM.couv||{};
+    /* une couverture changée garde une nouvelle clé (les anciennes vignettes gardées sur les appareils ne la masquent pas) */
+    const anciens=FORM.anciens.map(f=>couv[f.cle]?Object.assign({},f,{vignette:`s/${FORM.sid}/${(f.id||nouvelId()).replace(/[^A-Za-z0-9_-]/g,'')}-v${Date.now().toString(36)}.jpg`,_b:couv[f.cle].blob}):f);
+    const aEnvoyer=anciens.filter(f=>f._b);
+    if(plan.length||aEnvoyer.length){
       $('f-txt').textContent='Préparation de l’envoi…';
-      const L=await Album.liens(sb,plan.flatMap(p=>[p.cle,p.vcle]).filter(Boolean),'envoi');
+      const L=await Album.liens(sb,plan.flatMap(p=>[p.cle,p.vcle]).concat(aEnvoyer.map(f=>f.vignette)).filter(Boolean),'envoi');
+      for(const f of aEnvoyer){ $('f-txt').textContent='Couverture…'; await envoyerPUT(L[f.vignette],f._b,'image/jpeg',()=>{}); delete f._b; }
       for(let i=0;i<plan.length;i++){ const p=plan[i], n=p.n;
         $('f-txt').textContent=`Envoi ${i+1} / ${plan.length}${n.type==='video'?' (vidéo, '+Math.round(n.blob.size/1e6)+' Mo)':''}`;
         if(p.vcle){ await envoyerPUT(L[p.vcle],n.vignette,'image/jpeg',x=>barre(fait+x)); fait+=n.vignette.size; }
         await envoyerPUT(L[p.cle],n.blob,n.mime,x=>barre(fait+x)); fait+=n.blob.size; barre(fait);
         nouveaux.push({id:p.fid,cle:p.cle,type:n.type,mime:n.mime,w:n.w||0,h:n.h||0,taille:n.blob.size,nom:n.nom,duree:n.duree||0,vignette:p.vcle}); }
     }
-    const fichiers=FORM.anciens.concat(nouveaux);
+    const fichiers=anciens.concat(nouveaux);
     fiche.fichiers=fichiers; fiche.vignette=(fichiers.find(f=>f.vignette)||{}).vignette||null;
     $('f-txt').textContent='Enregistrement…';
     const {data,error}=await sb.from('album_rows').upsert(Object.assign({deleted:false},fiche),{onConflict:'id'}).select().single();
@@ -429,8 +480,10 @@ async function essaiVideo(file){
 /* ---------- actions ---------- */
 document.addEventListener('click',async e=>{
   const o=e.target.closest('[data-ouvrir]'); if(o){ ouvrir(o.dataset.ouvrir); return; }
-  const ra=e.target.closest('[data-ret-a]'); if(ra){ FORM.anciens.splice(+ra.dataset.retA,1); rendrePrevs(); return; }
-  const rn=e.target.closest('[data-ret-n]'); if(rn){ FORM.nouveaux.splice(+rn.dataset.retN,1); rendrePrevs(); return; }
+  const ra=e.target.closest('[data-ret-a]'); if(ra){ FORM.anciens.splice(+ra.dataset.retA,1); const c=$('f-couv'); if(c){ c.innerHTML=''; c.dataset.code=''; } rendrePrevs(); return; }
+  const cv=e.target.closest('[data-couv]'); if(cv){ ouvrirCouv(cv.dataset.couv); return; }
+  const cj=e.target.closest('[data-couv-j]'); if(cj){ choisirCouv(+cj.dataset.couvJ); return; }
+  const rn=e.target.closest('[data-ret-n]'); if(rn){ FORM.nouveaux.splice(+rn.dataset.retN,1); const c=$('f-couv'); if(c){ c.innerHTML=''; c.dataset.code=''; } rendrePrevs(); return; }
   const b=e.target.closest('[data-act]'); if(!b) return; const a=b.dataset.act;
   if(a==='voile'){ if(e.target===b&&DOWN===b&&!ENVOI) fermer(); return; }
   if(a==='vider'){ if(!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Toucher encore pour vider'; return; } return ouvrirForm(FORM&&FORM.id,true); }
@@ -440,6 +493,7 @@ document.addEventListener('click',async e=>{
   if(a==='prec') return aller(-1);
   if(a==='suiv') return aller(1);
   if(a==='choisir') return $('i-fichiers').click();
+  if(a==='couv-fermer'){ const el=$('f-couv'); el.innerHTML=''; el.dataset.code=''; return; }
   if(a==='enregistrer') return enregistrer();
   if(a==='supprimer') return supprimer(b);
   if(a==='reglages') return ouvrirRegl();

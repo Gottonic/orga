@@ -244,14 +244,20 @@ def main():
                 pg.evaluate("document.getElementById('piste').scrollLeft=document.getElementById('piste').clientWidth"); pg.wait_for_timeout(200)
         pg.screenshot(path=os.path.join(CAPT, 'album-6-visio-video.png'))
         # modifier
-        pg.click('[data-act="modifier"]'); pg.wait_for_selector('#f-titre'); pg.fill('#f-titre', 'Lac de Joux, été'); pg.click('#f-ok')
+        avant = next(f for f in list(al.rows.values())[0]['fichiers'] if f['type'] == 'video')['vignette']
+        pg.click('[data-act="modifier"]'); pg.wait_for_selector('#f-titre'); pg.fill('#f-titre', 'Lac de Joux, été')
+        pg.click('[data-couv]'); pg.wait_for_function("document.querySelectorAll('#f-couv [data-couv-j] img').length===5", timeout=20000)
+        pg.screenshot(path=os.path.join(CAPT, 'album-14-couverture.png'))
+        pg.click('[data-couv-j="4"]'); pg.click('#f-ok')
         pg.wait_for_function("document.querySelector('.vg .t') && document.querySelector('.vg .t').textContent==='Lac de Joux, été'")
+        apres = next(f for f in list(al.rows.values())[0]['fichiers'] if f['type'] == 'video')['vignette']
+        verif('1. couverture de la vidéo choisie : nouvelle vignette envoyée', apres != avant and apres in S3['obj'] and list(al.rows.values())[0]['vignette'] in S3['obj'], (avant, apres))
         verif('1. modifier : titre changé, fichiers gardés', list(al.rows.values())[0]['titre'] == 'Lac de Joux, été' and len(list(al.rows.values())[0]['fichiers']) == 2)
         # réglages : CORS, test vidéo
         pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-cors"]'); pg.click('[data-act="r-cors"]'); pg.wait_for_selector('#r-cors-m.ok')
         verif('1. réglages : règle CORS posée', 'Règle en place' in pg.inner_text('#r-cors-m'))
         pg.wait_for_function("!document.getElementById('r-place').textContent.startsWith('…')")
-        verif('1. réglages de l’album : place utilisée', re.search(r'Mo · 4 fichier\(s\) · moins d’un centime', pg.inner_text('#r-place')), pg.inner_text('#r-place'))
+        verif('1. réglages de l’album : place utilisée', re.search(r'Mo · 5 fichier\(s\) · moins d’un centime', pg.inner_text('#r-place')), pg.inner_text('#r-place'))
         with pg.expect_file_chooser() as fc: pg.click('[data-act="r-essai"]')
         fc.value.set_files('/tmp/album-t/clip.mp4')
         pg.wait_for_function("document.getElementById('r-essai-m').innerText.includes('Saut au milieu')", timeout=20000)
