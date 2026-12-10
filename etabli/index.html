@@ -965,7 +965,6 @@ body{background:var(--page);letter-spacing:.005em;-webkit-font-smoothing:antiali
 <div id="login" class="login" hidden><form class="lbox" id="loginForm"><h1>L’Établi</h1><p>Connecte-toi pour retrouver tes projets sur tous tes appareils.</p><label for="l-mail">Adresse e-mail</label><input class="input" type="email" id="l-mail" autocomplete="username" required><label for="l-pass">Mot de passe</label><input class="input" type="password" id="l-pass" autocomplete="current-password" required><button class="btn" type="submit" id="l-go">Se connecter</button><p class="lerr" id="l-err" hidden></p></form></div>
 <header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">L’Établi</h1><span class="oh-sub" id="sub"></span><button class="sync" id="sync" data-sync data-act="account" aria-label="Synchronisation et compte">…</button><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button><button class="oh-b" type="button" data-act="account" aria-label="Réglages et compte"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/></svg></button></div>
 <nav class="ot" aria-label="Vues">
-  <button class="tab ot-t" data-view="planning">Planning</button>
   <button class="tab ot-t" data-view="projets">Projets</button>
   <button class="tab ot-t" data-view="taches">Tâches</button>
   <button class="tab ot-t" data-view="domaines">Domaines</button>
@@ -1254,8 +1253,10 @@ function money(id){let dep=0,rec=0; S.entries.forEach(e=>{if(e.pid!==id)return; 
 const folderPath=p=>p.closed?'~/Projets/_Archives/'+p.closed.slice(0,4)+'/'+p.folder:'~/Projets/'+p.folder;
 const tagPv=()=>'--pc:var(--cell);--pt:var(--ink)';
 
-const VIEWS=['planning','projets','taches','domaines'];
-const ui={view:'planning',wk:CUR,filter:'ouverts',sort:'prio',tag:null,tagSel:[],taskAdmin:false,kind:'h',pid:null,amount:'',note:'',date:null,planMore:0,planStart:null};
+/* Onglet Planning retiré le 10.12 (inventaire ETA-04 : la page du calendrier fait la même chose, Agendas et Congés compris) ;
+   Domaines est l'onglet ouvert par défaut (ampoule de Nicolas, 10.12). vPlanning reste dans le code (« Placer d'ici… » n'en dépend pas). */
+const VIEWS=['projets','taches','domaines'];
+const ui={view:'domaines',wk:CUR,filter:'ouverts',sort:'prio',tag:null,tagSel:[],taskAdmin:false,kind:'h',pid:null,amount:'',note:'',date:null,planMore:0,planStart:null};
 try{const h=(location.hash||'').slice(1); if(VIEWS.includes(h)) ui.view=h;}catch(e){}
 
 const $view=document.getElementById('view');
@@ -1263,6 +1264,7 @@ function render(){ recolor(); if(ui.view!=='planning'&&PLV){ PLV.detruire(); PLV
   const c=inWeek(CUR);
   document.getElementById('sub').textContent='S'+wkNum(CUR);
   document.querySelectorAll('.tab').forEach(t=>{ if(t.dataset.view===ui.view) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
+  if(ui.view==='planning') ui.view='domaines';
   ({semaine:vSemaine,mini:vMiniHome,planning:vPlanning,projets:vProjets,taches:vTaches,domaines:vDomaines,vrac:vVrac})[ui.view]();
   const vb=document.getElementById('vbadge'); if(vb){vb.textContent=S.inbox.length; vb.hidden=!S.inbox.length;}
   if(MINI&&ui.view!=='mini') $view.insertAdjacentHTML('afterbegin',`<div class="mback"><button data-act="goView" data-v="mini"><span class="kb">0</span>‹ Accueil</button></div>`);
@@ -1345,7 +1347,7 @@ function vMini(){
   <div class="mrows">${rows}</div>
   ${sm?`<div class="mchips">${sm}</div>`:''}
   <form class="minline" data-act="addVrac"><span class="kb">5</span><input class="input" id="f-vrac" placeholder="En vrac${S.inbox.length?' ('+S.inbox.length+')':''}…" aria-label="Noter en vrac" autocomplete="off"><button class="btn" type="submit">+</button></form>
-  <div class="mkeys"><button data-act="new"><span class="kb">#</span>Projet</button><button data-act="goView" data-v="planning"><span class="kb">8</span>Plan</button><button data-act="goView" data-v="projets"><span class="kb">9</span>Liste</button></div>
+  <div class="mkeys"><button data-act="new"><span class="kb">#</span>Projet</button><a href="../calendrier/" style="text-decoration:none"><span class="kb">8</span>Calendrier</a><button data-act="goView" data-v="projets"><span class="kb">9</span>Liste</button></div>
   <button class="mmode" data-act="miniToggle">Mode complet</button>`;
 }
 
@@ -2312,7 +2314,7 @@ function detailEdit(p,msg){
   ${p.later?'':prevuField(p)}
   ${p.later||N?'':`<div class="field"><span class="lbl">Au planning · ${placed.length}</span>
     ${placed.length?`<ul class="list">${placed.map(x=>`<li><span class="t" style="font-family:var(--mono);font-size:.88rem">${x.l}${x.w===CUR?' · cette sem.':''}</span><button class="x" data-act="unplace" data-k="${x.k}" aria-label="Retirer">×</button></li>`).join('')}</ul>`:''}
-    <p class="note" style="margin:0"><span class="aide">Pour placer : touche une case du planning, ou glisse sur plusieurs jours ou plusieurs semaines. </span><button class="linkbtn" style="display:inline;padding:0" data-act="place">Placer d'ici…</button></p></div>`}
+    <p class="note" style="margin:0"><span class="aide">Pour placer : « Placer d'ici… », ou glisse le projet sur la page du calendrier. </span><button class="linkbtn" style="display:inline;padding:0" data-act="place">Placer d'ici…</button></p></div>`}
   <div class="field"><label for="f-why">Pourquoi ce projet</label><textarea class="input" id="f-why" data-field="why">${esc(p.why)}</textarea></div>
   ${N?'':dossierBlock(p,false)}
   <button class="btn ghost" data-act="closeStart">Archiver le projet…</button>${p.later?'':`<button class="linkbtn" style="align-self:center" data-act="laterIn">${pic('idee')} Redevient une idée</button>`}
@@ -2997,12 +2999,12 @@ document.addEventListener('submit',e=>{e.preventDefault(); const f=e.target.data
 /* Mode mini et clavier physique */
 const TINY=(()=>{ const w=Math.min(screen.width||9999,screen.height||9999), h=Math.max(screen.width||0,screen.height||0); return (w<=480&&h<=640)||/DumberOS/i.test(navigator.userAgent||'')&&w<=480; })();
 let MINI=(()=>{ try{ const o=localStorage.getItem('etabli-mini2'); if(o!==null) return o==='1'; }catch(e){} return TINY; })();
-function applyMode(){ if(ui.view==='vrac') ui.view='planning';document.body.classList.toggle('minimode',MINI); if(MINI) ui.view='mini'; if(!MINI&&ui.view==='mini') ui.view='planning'; if(MINI||/DumberOS/i.test(navigator.userAgent||'')) document.body.classList.add('kbd');}
+function applyMode(){ if(ui.view==='vrac'||ui.view==='planning') ui.view='domaines';document.body.classList.toggle('minimode',MINI); if(MINI) ui.view='mini'; if(!MINI&&ui.view==='mini') ui.view='domaines'; if(MINI||/DumberOS/i.test(navigator.userAgent||'')) document.body.classList.add('kbd');}
 function setMini(v){MINI=v; try{localStorage.setItem('etabli-mini2',v?'1':'0');}catch(e){} applyMode(); window.scrollTo(0,0); render(); toast(v?'Mode mini':'Mode complet');}
 const kbdOn=()=>document.body.classList.contains('kbd');
 function addBadges(){ if(!kbdOn()) return;
   const put=(el,l,end)=>{ if(!el||[...el.children].some(c=>c.classList.contains('kb'))) return; const s=document.createElement('span'); s.className='kb'; s.textContent=l; end?el.appendChild(s):el.insertBefore(s,el.firstChild); };
-  [['planning','7'],['projets','8'],['domaines','9']].forEach(([v,l])=>put(document.querySelector('.tab[data-view='+v+']'),l,true));
+  [['projets','7'],['taches','8'],['domaines','9']].forEach(([v,l])=>put(document.querySelector('.tab[data-view='+v+']'),l,true));
   /* Récap retiré (08.12, inventaire ETA-12 : « Pour Claude » de la routine l'a remplacé) ; summary() reste dans le code pour le lien de la séance du lundi */ put(document.getElementById('fab'),'#');
   put(document.querySelector('.wknav [data-d="-1"]'),'4'); put(document.querySelector('.wknav [data-d="1"]'),'6',true);
   document.querySelectorAll('.slots > .slot:not(.free) .band').forEach((b,i)=>put(b,String(i+1)));
