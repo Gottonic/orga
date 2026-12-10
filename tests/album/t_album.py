@@ -334,7 +334,7 @@ def main():
         pg.wait_for_url('**/album/**', timeout=10000); pg.wait_for_selector('.dv-scotch', timeout=10000)
         verif('3. première ouverture : l’accueil mène au papier kraft (numéro du jour, scotch)', pg.text_content('.dv-num').strip() == str(time.localtime().tm_mday), pg.text_content('.dv-num'))
         pg.wait_for_timeout(400); pg.screenshot(path=os.path.join(CAPT, 'album-15-kraft.png'))
-        x, y = pg.evaluate("""(()=>{ const s=document.querySelector('.dv-scotch'), r=(38-90)*Math.PI/180, cx=s.offsetWidth/2, L=s.offsetHeight-20;
+        x, y = pg.evaluate(r"""(()=>{ const G_ANG=+(/rotate\(([-0-9.]+)deg/.exec(document.querySelector('.dv-scotch').style.transform)[1])+90, s=document.querySelector('.dv-scotch'), r=(G_ANG-90)*Math.PI/180, cx=s.offsetWidth/2, L=s.offsetHeight-20;
             return [parseFloat(s.style.left)+Math.cos(r)*cx-Math.sin(r)*L, parseFloat(s.style.top)+Math.sin(r)*cx+Math.cos(r)*L]; })()""")
         verif('3. le scotch se prend en bas à droite (flèche à côté)', pg.evaluate("document.elementFromPoint(%f,%f).classList.contains('dv-scotch')" % (x, y)) and pg.query_selector('.dv-fleche') is not None)
         pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + 30, y + 24, steps=4); pg.mouse.up(); pg.wait_for_timeout(600)

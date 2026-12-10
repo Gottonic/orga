@@ -52,14 +52,14 @@
       /* la ligne de déchirure : du bord du haut (≈ 20 % de la largeur) au bord du bas (≈ 62 %), en zigzag */
       let G = null;
       function geo() {
-        const w = W(), h = H(), A = [w * 0.2, 0], B = [w * 0.62, h];
+        const w = W(), h = H(), A = [w * (w < h ? 0.1 : 0.2), 0], B = [w * 0.62, h]; /* téléphone (en hauteur) : elle part plus à gauche */
         const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy), nx = dy / L, ny = -dx / L; /* normale vers la droite */
         const n = Math.ceil(L / 18) + 1, P = []; let j = 0;
         for (let i = 0; i < n; i++) { const s = i / (n - 1); j = Math.max(-12, Math.min(12, j + (Math.random() - 0.5) * 11)); const k = i === 0 || i === n - 1 ? 0 : j;
           P.push({ s, x: A[0] + dx * s + nx * k, y: A[1] + dy * s + ny * k }); }
         /* le scotch : collé sur le morceau de droite, juste à droite du début de la déchirure, en biais vers le bas à droite */
-        const ang = 38, len = Math.min(h * 0.3, 280), ux = Math.cos(ang * Math.PI / 180), uy = Math.sin(ang * Math.PI / 180);
-        G = { w, h, A, P, nx, ny, L, ang, len, ux, uy, ax: A[0] + 26, ay: -18 };
+        const ang = Math.max(35, Math.min(70, Math.atan2(dy, dx) * 180 / Math.PI - 9)), len = Math.min(h * 0.3, 280), ux = Math.cos(ang * Math.PI / 180), uy = Math.sin(ang * Math.PI / 180);
+        G = { w, h, A, P, nx, ny, L, ang, len, ux, uy, ax: A[0] + (w < h ? 20 : 26), ay: -18 };
         scotch.style.left = G.ax + 'px'; scotch.style.top = G.ay + 'px'; scotch.style.height = len + 'px';
       }
       /* le bout du scotch (là où on le prend) : sa rotation est de (ang - 90)° autour de son coin haut gauche */
@@ -89,7 +89,8 @@
         /* le scotch suit le coin du morceau de droite */
         const tr = `translate(${v[0]}px,${v[1]}px)` + (e ? ` translate(${e * 75}vw,${e * 70}vh)` : '');
         scotch.style.transform = `${tr} rotate(${G.ang - 90 + Math.min(10, a / 40) + e * 30}deg)`;
-        const b = bout(0, 0); fleche.style.left = (b[0] + 6) + 'px'; fleche.style.top = (b[1] + 2) + 'px';
+        /* la flèche : juste après le bout du scotch, dans son sens (dessinée à 45°) */
+        const b = bout(0, 0), fl = fleche.getBoundingClientRect().width || 44; fleche.style.left = (b[0] + G.ux * 22 - fl / 2 + 10) + 'px'; fleche.style.top = (b[1] + G.uy * 22 - fl / 2 + 4) + 'px'; fleche.style.transform = `rotate(${G.ang - 45}deg)`;
         fleche.style.opacity = a > 8 ? '0' : '';
       }
       dessiner(0, [0, 0]);
