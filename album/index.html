@@ -145,6 +145,7 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 <script src="../commun/profil.js"></script>
 <script src="../commun/dossier.js"></script>
 <script src="../commun/album.js"></script>
+<script src="devoiler.js"></script>
 <script>
 'use strict';
 /* =====================================================================================================
@@ -474,6 +475,8 @@ function ouvrirRegl(){
     <div class="bloc" style="border:0;padding:0"><h3>Ouverture pour ${esc(autre())}</h3>
       <p class="note">${DROIT.ouvert?'Déjà ouvert : '+esc(autre())+' voit tout.':'Rien n’est visible pour '+esc(autre())+' avant cette date (heure suisse).'}</p>
       <div class="actions"><input type="datetime-local" id="r-quand" value="${esc(zurichLocal(DROIT.ouverture))}" style="border:1px solid var(--line);border-radius:var(--r-s);padding:9px 10px;background:var(--surface-3,var(--surface));color:var(--ink)"><button class="btn" type="button" data-act="r-date">Changer</button></div><p id="r-date-m" class="note"></p></div>
+    <div class="bloc"><h3>Le dévoilement</h3><p class="note aide">Ce que ${esc(autre())} verra en ouvrant l’album la première fois : le papier kraft et le scotch à tirer.</p>
+      <div class="actions"><button class="btn" type="button" data-act="r-devoiler">Voir le dévoilement</button></div></div>
     <div class="bloc"><h3>Place utilisée</h3><p class="note" id="r-place">…</p></div>
     <div class="bloc"><h3>Infomaniak</h3><p class="note aide">Une fois : autoriser Locus à envoyer et lire les fichiers du bucket (règle CORS).</p>
       <div class="actions"><button class="btn" type="button" data-act="r-cors">Poser la règle</button><button class="btn lien" type="button" data-act="r-cors-voir">Voir</button></div><p id="r-cors-m" class="note"></p></div>
@@ -542,6 +545,7 @@ document.addEventListener('click',async e=>{
       m.className=okR?'ok':'err'; m.textContent=okR?'Règle en place : Locus peut envoyer et lire les fichiers.':(a==='r-cors-voir'&&d.statut===404?'Pas encore de règle.':'Réponse '+d.statut+' : '+(d.regle||'').slice(0,200)); }
     catch(err){ m.className='err'; m.textContent=err.message; } return; }
   if(a==='r-essai') return $('i-essai').click();
+  if(a==='r-devoiler'){ fermer(); return devoiler(true,jourOuverture()); }
   if(a==='r-autoriser'){ await Dossier.autoriser(); return majCopie(); }
   if(a==='r-copier'){ b.disabled=true; b.textContent='Copie…'; const B=await Album.copier(sb,UID,{nom:nomApp(),surProgres:p=>{ b.textContent='Copie '+(p.fait+1)+' / '+p.total; }});
     majCopie(B.etat?`<p class="err">${esc(B.etat)}</p>`:`<p class="${B.erreurs.length?'err':'ok'}">${B.fichiers} fichier(s) copié(s), ${B.souvenirs} fiche(s) écrite(s)${B.erreurs.length?' · '+esc(B.erreurs.join(' · ')):''}.</p>`); return; }
@@ -552,12 +556,21 @@ $('i-essai').addEventListener('change',e=>{ const f=e.target.files&&e.target.fil
 document.addEventListener('input',e=>{ if(e.target.id==='f-jour') e.target.dataset.touche='1'; if(/^f-(titre|jour|lieu|mot)$/.test(e.target.id)) garderBrouillon(); });
 
 /* ---------- démarrage ---------- */
+/* le dévoilement : la première fois que l'autre personne ouvre l'album (commun/album.js, album/devoiler.js) */
+const Q=new URLSearchParams(location.search);
+let DEVOILE=null;
+function devoiler(essai,jour){ if(DEVOILE) return DEVOILE; DEVOILE=Devoiler.montrer({jour:jour||new Date().getDate()}).then(()=>{ DEVOILE=null; if(!essai) Album.marquerDevoile(sb,UID); });
+  if(Q.has('devoiler')) history.replaceState(null,'',location.pathname); return DEVOILE; }
+const jourOuverture=()=>DROIT&&DROIT.ouverture?+new Intl.DateTimeFormat('fr-CH',{timeZone:'Europe/Zurich',day:'numeric'}).format(new Date(DROIT.ouverture)):new Date().getDate();
 async function entrer(user){
   UID=user.id; PROF=window.LocusProfil?LocusProfil.lire(UID):null;
+  if(Q.get('devoiler')==='1') devoiler(false); /* depuis l'accueil, qui a déjà vérifié */
   DROIT=Album.droit(UID); if(DROIT) lireCache(); rendre();
   const d=await Album.tirerDroit(sb,UID);
   DROIT=d&&d.moi?d:(d&&d.libre?{libre:true}:null);
   if(!DROIT||!DROIT.moi){ ROWS={}; try{ localStorage.removeItem(CK()); }catch(e){} rendre(); return; }
+  if(Q.get('devoiler')==='essai'&&DROIT.proprio) devoiler(true,jourOuverture());
+  else if(!DEVOILE&&await Album.aDevoiler(sb,UID)) devoiler(false);
   rendre(); await tirer(); Album.copieAuto(sb,UID,nomApp());
 }
 async function start(){

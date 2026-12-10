@@ -67,7 +67,8 @@
   --page:#F4D8C0;--on-page:#3B2218;--on-page-2:#6B4433;--head:#EBC9AC;--on-head:#3B2218;
   --surface:#FFF8F1;--surface-2:#F6E9DC;--line:#E6CDB5;--ink:#2E1C15;--ink-2:#4F3428;--ink-3:#765446;
   --accent:#B4472F;--on-acc:#FFF6F0;--accent-soft:#F6DACE;--accent-ink:#A33E28;
-  --good:#2E7D4F;--bad:#B3261E;--warn:#8A5A00}
+  --good:#2E7D4F;--bad:#B3261E;--warn:#8A5A00;
+  --kraft:#E6CFA6;--kraft-2:#F3E5C9;--encre:#3B2718;--scotch:#F1E6C2}
 /* L'Établi : bois huilé, graphite et jaune du mètre ruban, rouge du crayon de charpentier */
 [data-lieu="etabli"]{color-scheme:light;
   --page:#CDB893;--on-page:#262321;--on-page-2:#54493A;--head:#C2AC85;--on-head:#262321;

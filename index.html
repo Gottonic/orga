@@ -383,7 +383,7 @@ function vAccueil(){
   /* plus de carte « Tâches du jour » : les tâches sont sur la feuille du lundi (ampoule du 24.11) */
   if(act('bibliotheque')) carres.push(carre('bibliotheque',nm('bibliotheque'),'bibliotheque/'));
   /* l'album à deux (10.12) : seulement pour qui y a accès (la base décide : commun/album.js) ; chez la personne qui le prépare, la date d'ouverture */
-  if(act('album')&&window.Album&&Album.visible(UID)){ const D=Album.droit(UID); carres.push(carre('album',esc(nm('album')),'album/',D.proprio&&!D.ouvert?`<small class="ouvre">s’ouvre pour ${esc(Album.nomDe(D,D.autre)||'l’autre')} ${esc(Album.quand(D.ouverture))}</small>`:'')); }
+  if(act('album')&&window.Album&&Album.visible(UID)&&Album.devoile(UID)){ const D=Album.droit(UID); carres.push(carre('album',esc(nm('album')),'album/',D.proprio&&!D.ouvert?`<small class="ouvre">s’ouvre pour ${esc(Album.nomDe(D,D.autre)||'l’autre')} ${esc(Album.quand(D.ouverture))}</small>`:'')); }
   const avecMarche=act('marche')&&!epure; if(act('marche')&&epure) carres.push(carre('marche',nm('marche'),'marche/'));
   /* le Marché prend 2/3 ou toute la largeur, pour que les carrés remplissent leurs lignes (demande de Nicolas, 18.11) :
      grille de 6 ; un carré = 2. S'il reste 2 carrés seuls sur la dernière ligne, ils prennent la moitié chacun. */
@@ -950,7 +950,7 @@ async function entrer(user){
   PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); album(); }
 /* l'album à deux : le droit d'y accéder (la base répond null tant qu'il n'est pas ouvert pour la personne), puis la copie sur l'ordinateur */
 function album(){ if(!window.Album||!UID) return; const avant=Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID));
-  Album.tirerDroit(sb,UID).then(()=>{ if(Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID))!==avant&&$plein.hidden) render(); Album.copieAuto(sb,UID,window.LocusProfil?LocusProfil.nom(prof(),'album'):'TMNOÜS'); }).catch(()=>{}); }
+  Album.tirerDroit(sb,UID).then(async()=>{ if(await Album.aDevoiler(sb,UID)){ location.href='album/?devoiler=1'; return; } if(Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID))!==avant&&$plein.hidden) render(); Album.copieAuto(sb,UID,window.LocusProfil?LocusProfil.nom(prof(),'album'):'TMNOÜS'); }).catch(()=>{}); }
 /* ===== Carte « Aujourd'hui » (retours de Chloé du 07.12, point 8 ; réglage Mon Locus › Aujourd'hui : Neutre oui, Village non) =====
    Les tâches du jour et en retard, à cocher, puis les échéances proches : C.duJour(). Cocher passe par C.cocherEl, comme le
    calendrier, l'Admin et l'Établi : une tâche cochée ici l'est partout. Toucher une échéance ouvre la fiche de la tâche. */

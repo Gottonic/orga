@@ -146,5 +146,19 @@
     return { taille: (p.exact ? '' : '≈ ') + t, fichiers: p.fichiers, prix: chf < 0.01 ? 'moins d’un centime par mois' : '≈ CHF ' + chf.toFixed(2) + ' par mois (hors TVA)' };
   }
 
-  window.Album = { droit, visible, tirerDroit, quand, nomDe, liens, appeler, copier, copieAuto, etatCopie, texte, place, placeTexte };
+  /* le dévoilement (album/devoiler.js) : une seule fois pour l'autre personne, noté sur l'appareil et dans biblio_rows
+     (ligne s:album-vu, à elle) pour ne pas le rejouer sur un autre appareil */
+  const KV = (uid) => 'locus-album-vu-' + (uid || '');
+  const devoile = (uid) => { const d = droit(uid); return !d || d.proprio || !!lireLS(KV(uid)); };
+  async function aDevoiler(sb, uid) {
+    const d = droit(uid); if (!d || d.proprio || !d.ouvert || lireLS(KV(uid))) return false;
+    try { const { data, error } = await sb.from('biblio_rows').select('data,deleted').eq('key', 's:album-vu').maybeSingle();
+      if (!error && data && !data.deleted) { ecrireLS(KV(uid), data.data || { le: true }); return false; } } catch (e) {}
+    return true;
+  }
+  async function marquerDevoile(sb, uid) {
+    const v = { le: new Date().toISOString() }; ecrireLS(KV(uid), v);
+    try { await sb.from('biblio_rows').upsert({ user_id: uid, key: 's:album-vu', data: v, deleted: false }, { onConflict: 'user_id,key' }); } catch (e) {}
+  }
+  window.Album = { devoile, aDevoiler, marquerDevoile, droit, visible, tirerDroit, quand, nomDe, liens, appeler, copier, copieAuto, etatCopie, texte, place, placeTexte };
 })();

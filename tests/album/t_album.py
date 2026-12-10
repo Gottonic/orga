@@ -156,7 +156,8 @@ def page(ctx, url, erreurs):
 
 
 def ouvrir_ctx(pw, al, profil, local=None, mobile=True):
-    b = base_locus()
+    global al_base
+    b = base_locus(); al_base = b
     br, ctx = mock.contexte(pw, b, profil=profil, mobile=mobile, local=local)
     ctx.unroute(mock.SB + '/**'); ctx.route(mock.SB + '/**', al.handle(b))
     return br, ctx
@@ -329,8 +330,20 @@ def main():
         al = Album({'moi': UID, 'proprio': False, 'ouvert': True, 'ouverture': '2026-12-14T23:00:00+00:00', 'noms': {AUTRE: 'Nicolas', UID: 'Chloé'}, 'autre': AUTRE, 'membre': True})
         al.rows = {GARDE['id']: dict(GARDE, auteur=AUTRE)}; err = []
         br, ctx = ouvrir_ctx(pw, al, {'style': 'neutre'})
-        pg = page(ctx, URL, err); pg.wait_for_selector('.apps'); pg.wait_for_timeout(1200)
+        pg = page(ctx, URL, err)
+        pg.wait_for_url('**/album/**', timeout=10000); pg.wait_for_selector('.dv-scotch', timeout=10000)
+        verif('3. première ouverture : l’accueil mène au papier kraft (numéro du jour, scotch)', pg.inner_text('.dv-num').strip() == str(time.localtime().tm_mday), pg.inner_text('.dv-num'))
+        pg.wait_for_timeout(400); pg.screenshot(path=os.path.join(CAPT, 'album-15-kraft.png'))
+        sc = pg.query_selector('.dv-scotch').bounding_box(); x = sc['x'] + sc['width'] / 2; y = sc['y'] + sc['height'] - 20
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x, y + 40, steps=4); pg.mouse.up(); pg.wait_for_timeout(600)
+        verif('3. tirer un peu : le papier se referme', pg.query_selector('.dv') is not None)
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x, y + 150, steps=10); pg.wait_for_timeout(100)
+        pg.screenshot(path=os.path.join(CAPT, 'album-16-dechirure.png'))
+        pg.mouse.move(x, y + 300, steps=6); pg.mouse.up(); pg.wait_for_timeout(1800)
+        verif('3. tirer le scotch : le papier se déchire et l’album apparaît', pg.query_selector('.dv') is None and pg.query_selector('.vg') is not None)
+        verif('3. dévoilement noté (une seule fois)', ('biblio_rows' in al_base.t and 's:album-vu' in al_base.t['biblio_rows']), list(al_base.t.get('biblio_rows', {}).keys()))
         pg.goto(URL); pg.wait_for_selector('.carre[data-lieu="album"]', timeout=5000)
+        verif('3. ensuite : l’accueil reste l’accueil', '/album/' not in pg.url)
         t = pg.inner_text('.carre[data-lieu="album"]')
         verif('3. le 15.12 : tuile TMNOÜS chez Chloé, sans « s’ouvre »', 'TMNOÜS' in t and 's’ouvre' not in t, t)
         pg.screenshot(path=os.path.join(CAPT, 'album-11-accueil-chloe-apres.png'))

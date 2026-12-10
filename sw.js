@@ -22,7 +22,7 @@ const SHELL = [
   'forge/fonts/jetbrains-mono-latin-400-normal.woff2',
   'forge/fonts/jetbrains-mono-latin-500-normal.woff2',
   'marche/', 'marche/icons/icon-192.png', 'marche/icons/apple-touch-icon.png',
-  'album/', 'album/icons/icon-192.png', 'album/icons/apple-touch-icon.png',
+  'album/', 'album/devoiler.js', 'album/fonts/caveat-brush-latin-400-normal.woff2', 'album/icons/icon-192.png', 'album/icons/apple-touch-icon.png',
   'mine/', 'mine/icons/icon-192.png', 'mine/icons/apple-touch-icon.png', 'mine/lib/qrcode.js',
   'mine/fonts/big-shoulders-stencil-display-latin-800-normal.woff2',
   'bibliotheque/', 'bibliotheque/icons/icon-192.png', 'bibliotheque/icons/apple-touch-icon.png'
