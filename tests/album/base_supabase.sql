@@ -1,5 +1,5 @@
 -- Imitation minimale de Supabase pour tester les fichiers SQL en local (Postgres 16) : rôles, auth.users, auth.uid().
-create role anon nologin; create role authenticated nologin;
+do $$ begin create role anon nologin; exception when duplicate_object then null; end $$; do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 create schema auth; grant usage on schema auth to anon, authenticated;
 create table auth.users (id uuid primary key, email text, created_at timestamptz default now());
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
