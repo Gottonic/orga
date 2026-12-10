@@ -220,7 +220,7 @@
      L'Établi reçoit ces changements à sa prochaine synchro. */
   function base(sb, uid) {
     const LS = 'locus-projets-' + uid;
-    let st = { prev: {}, dirty: [], last: null, own: {} }; let col = null; /* col : la colonne commun existe (null = pas encore su) */
+    let st = { prev: {}, dirty: [], last: null, own: {} }; let col = null, aDroit = false; /* aDroit : partage_droit() pas null (sinon le champ commun n'est jamais envoyé : requêtes d'avant) */ /* col : la colonne commun existe (null = pas encore su) */
     try { const c = JSON.parse(localStorage.getItem(LS) || 'null'); if (c && c.prev) st = Object.assign(st, c); } catch (e) {}
     if (!st.own) st.own = {};
     const ecoute = []; let envoi = false, minuterie = null, erreur = '';
@@ -238,7 +238,7 @@
         /* partage (une fois par session) : ouvert pour la première fois sur cet appareil = tout relire (les lignes communes de l'autre
            peuvent être plus anciennes que la dernière lecture) ; fermé = oublier les lignes de l'autre */
         if (!droitP) droitP = droit(sb);
-        const dr = await droitP, ouvert = !!(dr && dr.ouvert);
+        const dr = await droitP, ouvert = !!(dr && dr.ouvert); aDroit = !!dr;
         if (ouvert && !st.partageVu) { st.partageVu = true; tout = true; }
         if (!ouvert) { st.partageVu = false; oublierAutres(); }
         const depuisLe = tout ? null : st.last; let max = st.last, ch = false;
@@ -270,7 +270,7 @@
       envoi = true; const keys = st.dirty.slice(0, 100), sent = {};
       const rows = keys.map((k) => { sent[k] = st.prev[k]; const o = st.own[k], u = (o && o.u) || uid;
         const r = k in st.prev ? { user_id: u, key: k, data: JSON.parse(st.prev[k]), deleted: false } : { user_id: u, key: k, data: null, deleted: true };
-        if (col) { r.commun = u !== uid ? true : (k in st.prev ? communDe(k, st.prev) : !!(o && o.c)); } return r; });
+        if (col && aDroit) { r.commun = u !== uid ? true : (k in st.prev ? communDe(k, st.prev) : !!(o && o.c)); } return r; });
       try {
         const { error } = await sb.from('rows').upsert(rows, { onConflict: 'user_id,key' }); if (error) throw error;
         st.dirty = st.dirty.filter((k) => !(keys.includes(k) && st.prev[k] === sent[k])); erreur = ''; garder();

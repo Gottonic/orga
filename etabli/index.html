@@ -3093,7 +3093,7 @@ function save(){ if(!UID) return; recolor(); try{ gardeSuivre(); }catch(e){}
   const cur=rowsOf(S); let ch=false;
   for(const k in cur){ const v=canon(cur[k]); if(prev[k]!==v){ if(!quiet) noterAnnul(k,k in prev?prev[k]:null); prev[k]=v; dirty.add(k); ch=true; } }
   for(const k in prev){ if(!(k in cur)){ if(!quiet) noterAnnul(k,prev[k]); delete prev[k]; dirty.add(k); ch=true; } }
-  if(COL) for(const k in prev){ if(/^[pd]:/.test(k)){ const c=estCommunK(k), o=own[k]; if(!o){ own[k]={u:UID,c}; } else if(o.c!==c&&o.u===UID){ dirty.add(k); ch=true; } } }
+  if(COL&&DROIT) for(const k in prev){ if(/^[pd]:/.test(k)){ const c=estCommunK(k), o=own[k]; if(!o){ own[k]={u:UID,c}; } else if(o.c!==c&&o.u===UID){ dirty.add(k); ch=true; } } }
   if(ch){ persist(); schedulePush(); setSync(); } }
 /* Annuler / refaire (27.11, commun/annuler.js) : projets et domaines (lignes p: et d: de rows), tout ce que save() écrit.
    Pas suivis : les créneaux du planning (h: de biblio_rows), les achats (Marché), les dépenses (Banque), les fichiers.
@@ -3116,7 +3116,7 @@ async function push(){
   /* chaque ligne part avec son propriétaire ; commun : seulement si la colonne existe. Une ligne commune de l'autre reste commune
      (seul son propriétaire peut la rendre privée, règle partage_garde) */
   const rows=keys.map(k=>{ sent[k]=prev[k]; const u=proprio(k); const r=(k in prev)?{user_id:u,key:k,data:JSON.parse(prev[k]),deleted:false}:{user_id:u,key:k,data:null,deleted:true};
-    if(COL&&/^[pd]:/.test(k)) r.commun=u!==UID?true:((k in prev)?estCommunK(k):!!(own[k]&&own[k].c)); return r; });
+    if(COL&&DROIT&&/^[pd]:/.test(k)) r.commun=u!==UID?true:((k in prev)?estCommunK(k):!!(own[k]&&own[k].c)); return r; });
   try{
     const {error}=await sb.from('rows').upsert(rows,{onConflict:'user_id,key'}); if(error) throw error;
     rows.forEach(r=>{ if('commun' in r) own[r.key]={u:r.user_id,c:r.commun}; });

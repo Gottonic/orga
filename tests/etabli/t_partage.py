@@ -14,7 +14,7 @@ OUT = os.path.join(ICI, 'captures'); os.makedirs(OUT, exist_ok=True)
 class Partage:
     """Tables (user_id, key) ; règles : ses lignes, plus les lignes communes de l'autre si le partage est ouvert."""
     def __init__(self):
-        self.t = {}; self.n = 0; self.ouvert = False; self.ecritures = {N: [], C: []}; self.refus = []
+        self.t = {}; self.n = 0; self.ouvert = False; self.ecritures = {N: [], C: []}; self.refus = []; self.champs = {N: [], C: []}
 
     def put(self, table, uid, key, data, commun=False, deleted=False):
         self.n += 1
@@ -69,6 +69,7 @@ class Partage:
                     old = self.t.get(table, {}).get((uid, key)) or {}
                     self.put(table, uid, key, it.get('data', it), commun=it.get('commun', old.get('commun', False)), deleted=it.get('deleted', False))
                     self.ecritures[moi].append((table, uid, key))
+                    self.champs[moi].append(sorted(it.keys()))
                 return route.fulfill(status=201, content_type='application/json', body='[]')
             return route.fulfill(status=204, body='')
         if path.startswith('/functions/v1/'): return J({'ev': [], 'cals': [], 'erreurs': []})
@@ -133,6 +134,12 @@ with sync_playwright() as pw:
     assert 'TMNOÜS' not in B.inner_text('body') and B.locator('.coeur').count() == 0
     assert not [e for e in b.ecritures[C] if e[0] == 'rows'], b.ecritures[C]
     assert not b.refus, b.refus
+    # une modification de Chloé avant l'ouverture : requête d'avant (ni user_id d'un autre, ni champ commun)
+    B.goto('http://localhost:8765/etabli/#p:pc'); B.reload(); B.wait_for_selector('.shead:has-text("That")', timeout=15000)
+    B.fill('input[aria-label="Nouvelle tâche"]', 'Essai'); B.press('input[aria-label="Nouvelle tâche"]', 'Enter'); B.wait_for_timeout(2500)
+    B.goto('http://localhost:8765/etabli/'); B.wait_for_timeout(1500)
+    assert [e for e in b.ecritures[C] if e[0] == 'rows'], 'rien envoyé'
+    assert not [c for c in b.champs[C] if 'commun' in c], b.champs[C]
 
     # 3. Ouverture : Chloé voit le domaine commun et le projet de Nicolas, avec le cœur
     b.ouvert = True
