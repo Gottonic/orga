@@ -229,6 +229,8 @@ def main():
         verif('1. fiche : titre, lieu, date, mot, vignette', r['titre'] == 'Lac de Joux' and r['lieu'] == 'Le Pont' and r['jour'] == '2026-08-02' and r['mot'] and r['vignette'])
         pg.wait_for_function("document.querySelector('.vg img') && document.querySelector('.vg img').naturalWidth>0", timeout=10000)
         verif('1. grille : vignette affichée, pastille « août 2026 »', pg.inner_text('.vg .quand') == 'août 2026', pg.inner_text('.vg .quand'))
+        pg.wait_for_function("[...document.querySelectorAll('.vg.grand img')].every(i=>i.naturalWidth>0)")
+        verif('1. grand carré : la photo en pleine taille (2000 px), pas la vignette', pg.evaluate("Math.max(...[...document.querySelectorAll('.vg.grand img')].map(i=>i.naturalWidth))") == 2000)
         verif('1. aperçu de 2 fichiers : deux images côte à côte', pg.evaluate("document.querySelectorAll('.vg .cadre.m2 img').length") == 2)
         pg.wait_for_timeout(500); pg.screenshot(path=os.path.join(CAPT, 'album-4-grille.png'))
         # visionneuse

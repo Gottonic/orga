@@ -166,7 +166,7 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
    L'album à deux (10.12.2026). La vitrine : une grille de vignettes par mois, un souvenir s'ouvre en grand (photos qu'on
    fait défiler, vidéo lue sur place), « + » pour ajouter un souvenir (plusieurs fichiers d'un coup).
    Fiches : table album_rows (supabase/album.sql). Fichiers : Infomaniak, par la fonction « album » (liens présignés).
-   Photos réduites ici avant l'envoi (2000 px, JPEG) + une vignette (640 px) ; vidéos telles quelles + une vignette.
+   Photos réduites ici avant l'envoi (2000 px, JPEG) + une vignette (900 px depuis le 10.12 soir, 640 avant) ; vidéos telles quelles + une vignette.
    Clés : s/<souvenir>/<fichier>.<ext> et s/<souvenir>/<fichier>-v.jpg (vignette).
    Une fiche : {id, titre, jour, lieu, mot, auteur, fichiers: [{id, cle, type: photo|video, mime, w, h, taille, nom, duree, vignette}], vignette}
    ===================================================================================================== */
@@ -240,7 +240,8 @@ function rendre(){
     const j=s.jour||String(s.cree||'').slice(0,10), d=new Date(j+'T12:00:00'), quand=j?MC[d.getMonth()]+' '+d.getFullYear():'';
     const F=s.fichiers||[], nv=F.filter(f=>f.type==='video').length, np=F.length-nv;
     /* plusieurs fichiers : les 3 premiers en mosaïque (le 1er à gauche, le 2e en haut à droite, le 3e en bas à droite) */
-    const vigs=[...new Set(F.map(f=>f.vignette).filter(Boolean))].slice(0,3); if(!vigs.length&&s.vignette) vigs.push(s.vignette);
+    /* le grand carré montre les photos elles-mêmes (2000 px), pas leurs vignettes : sinon elles sont floues (retour du 10.12) */
+    const grand=s===dernier, vigs=[...new Set(F.map(f=>grand&&f.type==='photo'&&f.cle&&f.w?f.cle:f.vignette).filter(Boolean))].slice(0,3); if(!vigs.length&&s.vignette) vigs.push(s.vignette);
     const marques=(np>1||(np&&nv)?`<span>${IC.photos}${np}</span>`:'')+(nv?`<span>${IC.video}${nv>1?nv:''}</span>`:'');
     h+=`<button class="vg${s===dernier?' grand':''}" type="button" data-ouvrir="${esc(s.id)}" title="${esc([s.titre,s.jour?dateFr(s.jour):'',s.lieu].filter(Boolean).join(' · '))}"><span class="cadre${vigs.length>2?' m3':vigs.length===2?' m2':''}">${vigs.map(v=>`<img data-cle="${esc(v)}" data-garder="1" alt="" loading="${i<16?'eager':'lazy'}">`).join('')}${quand?`<span class="quand">${esc(quand)}</span>`:''}<span class="marques">${marques}</span></span><span class="t">${esc(s.titre||'Sans titre')}</span><small>${esc(s.lieu||'')}</small></button>`;
   });
@@ -415,7 +416,7 @@ async function preparerPhoto(file){
   const W=img.width||img.naturalWidth, H=img.height||img.naturalHeight;
   const grand=Math.max(W,H)>2000||!/jpe?g/.test(file.type)||file.size>1.5e6;
   const blob=grand?await aBlob(dessiner(img,W,H,2000),'image/jpeg',.86):file;
-  const vig=await aBlob(dessiner(img,W,H,640),'image/jpeg',.8);
+  const vig=await aBlob(dessiner(img,W,H,900),'image/jpeg',.8);
   const k=Math.min(1,2000/Math.max(W,H));
   return {type:'photo',blob,mime:'image/jpeg',ext:'jpg',w:Math.round(W*(grand?k:1)),h:Math.round(H*(grand?k:1)),vignette:vig};
 }
@@ -426,7 +427,7 @@ async function preparerVideo(file){
   try{ await attendre(v,'loadeddata',10000); r.w=v.videoWidth; r.h=v.videoHeight; r.duree=Math.round(v.duration||0);
     try{ await v.play(); v.pause(); }catch(e){}
     v.currentTime=Math.min(1,(v.duration||2)/3); await attendre(v,'seeked',8000);
-    if(v.videoWidth) r.vignette=await aBlob(dessiner(v,v.videoWidth,v.videoHeight,640),'image/jpeg',.8);
+    if(v.videoWidth) r.vignette=await aBlob(dessiner(v,v.videoWidth,v.videoHeight,900),'image/jpeg',.8);
   }catch(e){} finally{ v.removeAttribute('src'); v.load(); URL.revokeObjectURL(u); }
   return r;
 }
@@ -437,7 +438,7 @@ async function cinqImages(src,distant){
   try{ await attendre(v,'loadeddata',20000); try{ await v.play(); v.pause(); }catch(e){}
     const d=v.duration||0;
     for(const t of [.1,.3,.5,.7,.9]){ v.currentTime=Math.max(0,Math.min(d-0.05,d*t)); await attendre(v,'seeked',15000);
-      const b=await aBlob(dessiner(v,v.videoWidth,v.videoHeight,640),'image/jpeg',.82); if(b) out.push(b); }
+      const b=await aBlob(dessiner(v,v.videoWidth,v.videoHeight,900),'image/jpeg',.82); if(b) out.push(b); }
   } finally{ v.removeAttribute('src'); v.load(); }
   return out;
 }
