@@ -15,22 +15,22 @@
    sur les cartes (contraste d'au moins 3:1 avec les deux) : les apps s'en servent sur les deux. */
 (function () {
   'use strict';
-  const APPS = ['etabli', 'bibliotheque', 'banque', 'marche', 'forge', 'mine'];
+  const APPS = ['etabli', 'bibliotheque', 'banque', 'marche', 'forge', 'mine', 'album'];
   /* [fond de la page, fond des cartes, accent] par app */
   const PALETTES = {
     lieux: { nom: 'Lieux', d: 'Une ambiance par app (Village)', c: null },
     doux: { nom: 'Doux', d: 'Pastels clairs', c: {
       etabli: ['#F1E2C6', '#FFFBF3', '#9A6A1A'], bibliotheque: ['#F2DADA', '#FFF8F7', '#A8434F'], banque: ['#D5E8DC', '#F7FCF9', '#2F7A52'],
-      marche: ['#E2EED3', '#FBFDF7', '#4F8A2E'], forge: ['#E4DEF1', '#FBFAFE', '#6A55A8'], mine: ['#DCE6F1', '#F8FBFE', '#3768A8'] } },
+      marche: ['#E2EED3', '#FBFDF7', '#4F8A2E'], forge: ['#E4DEF1', '#FBFAFE', '#6A55A8'], mine: ['#DCE6F1', '#F8FBFE', '#3768A8'], album: ['#F6E0D2', '#FFFAF6', '#B5523E'] } },
     contraste: { nom: 'Contraste', d: 'Couleurs vives, cartes blanches', c: {
       etabli: ['#F2B233', '#FFFFFF', '#1A1200'], bibliotheque: ['#C8273A', '#FFFFFF', '#1C0508'], banque: ['#0F7A4A', '#FFFFFF', '#03140C'],
-      marche: ['#2E9E3A', '#FFFFFF', '#0E3A14'], forge: ['#E8662E', '#FFFFFF', '#1A1A1A'], mine: ['#2F55D4', '#FFFFFF', '#050A1F'] } },
+      marche: ['#2E9E3A', '#FFFFFF', '#0E3A14'], forge: ['#E8662E', '#FFFFFF', '#1A1A1A'], mine: ['#2F55D4', '#FFFFFF', '#050A1F'], album: ['#F28C6B', '#FFFFFF', '#2A0D05'] } },
     sobre: { nom: 'Sobre', d: 'Gris calmes, un seul accent', c: {
       etabli: ['#E6E8EC', '#FFFFFF', '#3A4250'], bibliotheque: ['#DEE1E6', '#FFFFFF', '#3A4250'], banque: ['#D6DBE2', '#FFFFFF', '#3A4250'],
-      marche: ['#CED4DC', '#FFFFFF', '#3A4250'], forge: ['#C6CDD6', '#FFFFFF', '#3A4250'], mine: ['#BEC6D0', '#FFFFFF', '#3A4250'] } },
+      marche: ['#CED4DC', '#FFFFFF', '#3A4250'], forge: ['#C6CDD6', '#FFFFFF', '#3A4250'], mine: ['#BEC6D0', '#FFFFFF', '#3A4250'], album: ['#E0E4EA', '#FFFFFF', '#3A4250'] } },
     nuit: { nom: 'Nuit', d: 'Tout en sombre, doux pour les yeux', c: {
       etabli: ['#231E17', '#2F281F', '#E2B657'], bibliotheque: ['#26181B', '#342226', '#E59AA5'], banque: ['#16231F', '#20322C', '#7FC59A'],
-      marche: ['#1B2416', '#26311F', '#9CCB72'], forge: ['#1A1714', '#26211C', '#8DBA88'], mine: ['#171D26', '#222A35', '#8DB4F0'] } },
+      marche: ['#1B2416', '#26311F', '#9CCB72'], forge: ['#1A1714', '#26211C', '#8DBA88'], mine: ['#171D26', '#222A35', '#8DB4F0'], album: ['#271B18', '#352621', '#F2A483'] } },
   };
   /* le fond de l'accueil ; « sombre » = commun/lieux.css */
   const FONDS = { sombre: { nom: 'Sombre', d: 'Le lilas profond de Locus', c: null }, clair: { nom: 'Clair', d: 'Un fond crème, lumineux', c: ['#F4F2EC', '#FFFFFF', '#7B6BB5'] } };

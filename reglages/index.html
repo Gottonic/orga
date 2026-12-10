@@ -131,13 +131,14 @@ p{margin:0}
 </main>
 <script src="../commun/supabase.js"></script>
 <script src="../commun/profil.js"></script>
+<script src="../commun/album.js"></script>
 <script src="../commun/notif.js"></script>
 <script>
 (function(){
 'use strict';
 const SB_URL='https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY='sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
 const MO=1024*1024, LIM_BASE=500*MO, LIM_FICHIERS=1024*MO, CACHE='orga-espace';
-const TABLES={rows:'📐 L’Établi',cash_rows:'🏦 La Banque',carnet:'🔥 La Forge',marche_rows:'🧺 Le Marché',mine_rows:'⛏️ La Mine',biblio_rows:'📚 La Bibliothèque',idees:'💡 Ampoule',fichiers:'📁 Fiches des fichiers'};
+const TABLES={album_rows:'TMNOÜS',album_conf:'TMNOÜS : réglages',rows:'📐 L’Établi',cash_rows:'🏦 La Banque',carnet:'🔥 La Forge',marche_rows:'🧺 Le Marché',mine_rows:'⛏️ La Mine',biblio_rows:'📚 La Bibliothèque',idees:'💡 Ampoule',fichiers:'📁 Fiches des fichiers'};
 const DOSSIERS={'cash-documents':'🏦 La Banque : documents','carnet':'🔥 La Forge : images','idees':'💡 Ampoule : captures','transit':'📁 Fichiers en route vers l’ordinateur'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -155,7 +156,8 @@ function liste(map,noms,reste,resteNom){
   if(reste>0) l.push([resteNom,reste]);
   return l.length?`<ul class="detail">${l.map(([n,o])=>`<li><span>${esc(n)}</span><span>${taille(o)}</span></li>`).join('')}</ul>`:'<p class="note">Aucun fichier pour l\'instant.</p>'; }
 function afficher(e,horsLigne){
-  const tables=e.tables||{}, fichiers=e.fichiers||{};
+  const tables=Object.assign({},e.tables||{}), fichiers=e.fichiers||{};
+  if(!albumVu()) Object.keys(tables).forEach(k=>{ if(/^album_/.test(k)) delete tables[k]; }); /* comptées dans « Système » */
   const tApps=Object.values(tables).reduce((s,o)=>s+o,0);
   const totF=Object.values(fichiers).reduce((s,o)=>s+o,0);
   $('place').innerHTML=(horsLigne?`<p class="note">Hors ligne : chiffres du ${esc(quand(e.le))}.</p>`:'')
@@ -260,7 +262,10 @@ async function notifs(){
 
 /* ---------- Mon Locus (25.11) : style Village / Neutre, menu, modules et leurs noms, palette, étapes de la semaine ---------- */
 /* « Lieux » (commun/lieux.css) : [fond, accent] de chaque app, pour le nuancier */
-const LIEUX_C={etabli:['#CDB893','#2F2C29'],bibliotheque:['#6E2733','#E8C27A'],banque:['#15302A','#D6B15E'],marche:['#D7E6C3','#B83C28'],forge:['#1A1714','#8DBA88'],mine:['#DCE1E6','#4E3A86']};
+const LIEUX_C={etabli:['#CDB893','#2F2C29'],bibliotheque:['#6E2733','#E8C27A'],banque:['#15302A','#D6B15E'],marche:['#D7E6C3','#B83C28'],forge:['#1A1714','#8DBA88'],mine:['#DCE1E6','#4E3A86'],album:['#F4D8C0','#B4472F']};
+/* l'album à deux (10.12) : invisible (module, palette, place) tant que la personne n'y a pas accès (commun/album.js) */
+const albumVu=()=>!!(window.Album&&Album.visible(window.LocusProfil?LocusProfil.uidLocal():''));
+const sansAlbum=id=>id!=='album'||albumVu();
 let UIDP='', PROF=null, envoiT=null;
 async function monLocus(){
   if(!window.LocusProfil){ $('mon-locus').innerHTML='<p class="alerte">Impossible de charger les réglages du profil.</p>'; return; }
@@ -273,8 +278,8 @@ function dessinerProfil(){
   const P=PROF, L=LocusProfil, act=document.activeElement&&document.activeElement.id;
   const st=(v,t,d)=>`<button type="button" data-style="${v}" aria-pressed="${P.style===v}"><b>${t}</b><span>${d}</span></button>`;
   const me=(v,t,d)=>`<button type="button" data-menu="${v}" aria-pressed="${P.menu===v}"><b>${t}</b><span>${d}</span></button>`;
-  const mods=L.MODULES.map(([id,,,quoi])=>`<div class="mod"><input type="checkbox" id="m-${id}" data-mod="${id}" ${L.actif(P,id)?'checked':''} aria-label="Afficher ${esc(L.nom(P,id))}"><input type="text" id="n-${id}" data-nom="${id}" value="${esc((P.noms||{})[id]||'')}" placeholder="${esc(L.nomDefaut(P,id))}" aria-label="Nom de ${esc(L.nomDefaut(P,id))}"><small>${esc(quoi)}</small></div>`).join('');
-  const C=window.LocusCouleurs, pal=Object.entries(C.PALETTES).map(([k,pa])=>`<button type="button" data-palette="${k}" aria-pressed="${P.palette===k}"><b>${esc(pa.nom)}</b><span class="nuancier">${C.APPS.map(id=>{ const [f,a]=pa.c?[pa.c[id][0],pa.c[id][2]]:LIEUX_C[id]; return `<i style="background:linear-gradient(135deg,${f} 62%,${a} 62%)"></i>`; }).join('')}</span><small>${esc(pa.d)}</small></button>`).join('');
+  const mods=L.MODULES.filter(([id])=>sansAlbum(id)).map(([id,,,quoi])=>`<div class="mod"><input type="checkbox" id="m-${id}" data-mod="${id}" ${L.actif(P,id)?'checked':''} aria-label="Afficher ${esc(L.nom(P,id))}"><input type="text" id="n-${id}" data-nom="${id}" value="${esc((P.noms||{})[id]||'')}" placeholder="${esc(L.nomDefaut(P,id))}" aria-label="Nom de ${esc(L.nomDefaut(P,id))}"><small>${esc(quoi)}</small></div>`).join('');
+  const C=window.LocusCouleurs, pal=Object.entries(C.PALETTES).map(([k,pa])=>`<button type="button" data-palette="${k}" aria-pressed="${P.palette===k}"><b>${esc(pa.nom)}</b><span class="nuancier">${C.APPS.filter(sansAlbum).map(id=>{ const [f,a]=pa.c?[pa.c[id][0],pa.c[id][2]]:LIEUX_C[id]; return `<i style="background:linear-gradient(135deg,${f} 62%,${a} 62%)"></i>`; }).join('')}</span><small>${esc(pa.d)}</small></button>`).join('');
   const eta=L.ETAPES.map(([k,t])=>`<label><input type="checkbox" data-etape="${k}" ${P.etapes.includes(k)?'checked':''}>${esc(t)}</label>`).join('');
   $('mon-locus').innerHTML=`<p class="sous">Style</p><div class="choix">${st('village','Village','Chaque app est un lieu (l’Établi, la Banque…)')}${st('neutre','Neutre','Des noms simples, un menu épuré')}</div>
     <p class="note">Changer de style remet ses modules, son menu, sa palette et ses étapes ; tes noms restent. Tu peux ensuite tout régler un par un.</p>

@@ -25,6 +25,7 @@ Tout fonctionne hors ligne ; les changements partent dès que le réseau revient
 | `banque/` | l'app Banque (`cash/` redirige vers elle) |
 | `forge/` | l'app Forge, avec son programme (`programme.json`), ses polices et ses icônes |
 | `marche/` | l'app Marché (liste de courses), avec sa police (Caveat) et ses icônes |
+| `album/` | l'album à deux (photos et vidéos chez Infomaniak, liens donnés par la fonction Supabase `album` : `supabase/functions/album/`, fiches dans `supabase/album.sql`, accès réglé par la base ; `commun/album.js` : accès, liens, copie sur l'ordinateur) |
 | `mine/` | l'app Mine (travail pro), avec sa police (Big Shoulders Stencil), ses icônes et `lib/qrcode.js` (générateur de codes QR, licence MIT) |
 | `commun/` | ce que les apps partagent : `supabase.js`, `projets.js` (règles de la fiche projet commune), `ampoule.js` (bugs et idées), `cadre.css` et `cadre.js` (en-tête ; bouton ↶ Annuler : l'app répond à l'évènement `locus:annuler` et signale `locus:annulable` `{n}`, sinon le bouton reste grisé), `emojis.js` (tous les émojis, noms en français), polices |
 | `supabase/` | `schema.sql` (Établi), `cash.sql` (Banque : la table s'appelle `cash_rows`), `carnet.sql` (Forge : la table garde l'ancien nom `carnet`), `orga.sql` (socle commun : ampoule 💡, captures, place utilisée — remplace `idees.sql`), pour toutes les apps), `marche.sql` (Marché : table `marche_rows`), `mine.sql` (Mine : table `mine_rows`), `biblio.sql` (Bibliothèque : table `biblio_rows`), `rappel.sql` (rappel du dimanche), `fichiers.sql` (dossiers de projet) |

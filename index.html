@@ -113,6 +113,7 @@ iframe.dans.actif.vu{opacity:1;pointer-events:auto}
 .carre .plaque{width:30px;height:30px;border-radius:8px}
 .carre .plaque .ic{width:18px;height:18px}
 .carre .nom{font:700 12px/1.2 var(--f-display);letter-spacing:-.02em;text-align:center}
+.carre .ouvre{font:500 11px/1.25 var(--f-body);color:var(--on-page-2);text-align:center;padding:0 4px}
 .carre .rond{border:0;width:52px;height:52px;border-radius:var(--pill);background:var(--accent);color:var(--on-acc);display:grid;place-items:center;cursor:pointer;font:500 13px var(--f-mono)}
 .carre .rond .ic{width:22px;height:22px}
 .prot-j{display:flex;align-items:baseline;gap:8px;color:inherit;text-decoration:none;border-top:1px dashed color-mix(in srgb,var(--on-page) 18%,transparent);padding-top:8px}
@@ -215,6 +216,8 @@ pre.claude{margin:0;white-space:pre-wrap;background:var(--surface);border-radius
 <script src="commun/chercher.js"></script>
 <script src="commun/achats.js"></script>
 <script src="commun/profil.js"></script>
+<script src="commun/dossier.js"></script>
+<script src="commun/album.js"></script>
 <script src="commun/calendrier.js"></script>
 <script src="commun/ranger.js"></script>
 <script src="commun/notif.js"></script>
@@ -379,6 +382,8 @@ function vAccueil(){
   if(act('banque')) carres.push(carre('banque',nm('banque'),'banque/',epure?'':`<button class="rond" type="button" id="b-saisie" aria-label="Nouvelle opération">${P('plus')}</button>`));
   /* plus de carte « Tâches du jour » : les tâches sont sur la feuille du lundi (ampoule du 24.11) */
   if(act('bibliotheque')) carres.push(carre('bibliotheque',nm('bibliotheque'),'bibliotheque/'));
+  /* l'album à deux (10.12) : seulement pour qui y a accès (la base décide : commun/album.js) ; chez la personne qui le prépare, la date d'ouverture */
+  if(act('album')&&window.Album&&Album.visible(UID)){ const D=Album.droit(UID); carres.push(carre('album',esc(nm('album')),'album/',D.proprio&&!D.ouvert?`<small class="ouvre">s’ouvre pour ${esc(Album.nomDe(D,D.autre)||'l’autre')} ${esc(Album.quand(D.ouverture))}</small>`:'')); }
   const avecMarche=act('marche')&&!epure; if(act('marche')&&epure) carres.push(carre('marche',nm('marche'),'marche/'));
   /* le Marché prend 2/3 ou toute la largeur, pour que les carrés remplissent leurs lignes (demande de Nicolas, 18.11) :
      grille de 6 ; un carré = 2. S'il reste 2 carrés seuls sur la dernière ligne, ils prennent la moitié chacun. */
@@ -940,7 +945,10 @@ async function entrer(user){
   try{ CAL=window.Calendrier?Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'',ouvrirProjet:id=>ouvrirDans('etabli','','p:'+id)}):null; }catch(e){ CAL=null; }
   if(CAL){ CAL.surChangement(()=>majAuj(true)); PB.surChangement(()=>majAuj(true)); }
   if(CAL) CAL.surChangement(()=>{ miroirCal(); if($plein.hidden&&!$dans&&document.getElementById('b-semaine')&&!!adminDuJour().length!==!!document.getElementById('b-admin')) render(); if(CALV&&document.getElementById('r-cal')){ CALV.dessiner(); if(etapeIci()==='agenda'){ const b=document.getElementById('r-cals'); if(b) b.innerHTML=vCalendriers(); } } });
-  PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); }
+  PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); album(); }
+/* l'album à deux : le droit d'y accéder (la base répond null tant qu'il n'est pas ouvert pour la personne), puis la copie sur l'ordinateur */
+function album(){ if(!window.Album||!UID) return; const avant=Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID));
+  Album.tirerDroit(sb,UID).then(()=>{ if(Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID))!==avant&&$plein.hidden) render(); Album.copieAuto(sb,UID,window.LocusProfil?LocusProfil.nom(prof(),'album'):'TMNOÜS'); }).catch(()=>{}); }
 /* ===== Carte « Aujourd'hui » (retours de Chloé du 07.12, point 8 ; réglage Mon Locus › Aujourd'hui : Neutre oui, Village non) =====
    Les tâches du jour et en retard, à cocher, puis les échéances proches : C.duJour(). Cocher passe par C.cocherEl, comme le
    calendrier, l'Admin et l'Établi : une tâche cochée ici l'est partout. Toucher une échéance ouvre la fiche de la tâche. */
@@ -995,7 +1003,7 @@ function calJour(){ if(!CAL) return; const m=Projets.lundi(CUR()); CAL.charger(m
   if(s&&s.user&&LIEN) vMotDePasse(LIEN,s.user);
   else if(s&&s.user) await entrer(s.user); else vLogin(LIEN_ERR?'Ce lien ne marche plus (déjà utilisé ou trop vieux). Demande-en un nouveau avec « Mot de passe oublié ? ».':'');
   addEventListener('online',()=>{ vider(); tirer().then(render); });
-  document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='visible'){ calJour(); Promise.all([tirer(),PB.tirer()]).then(()=>{ PROFIL=null; if($plein.hidden) render(); }); } });
+  document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='visible'){ calJour(); album(); Promise.all([tirer(),PB.tirer()]).then(()=>{ PROFIL=null; if($plein.hidden) render(); }); } });
   setInterval(()=>{ if(UID&&CHRONO&&$plein.hidden&&document.visibilityState==='visible') render(); },30000);
 })();
 </script>

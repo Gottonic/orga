@@ -62,6 +62,12 @@
   --accent:#B83C28;--on-acc:#FFF5EE;--accent-soft:#F6DCD3;--accent-ink:#A33522;
   --good:#2E7D4F;--bad:#B3261E;--warn:#8A5A00;
   --carotte:#E8913A;--feuille:#3F7A4A}
+/* TMNOÜS (l'album à deux, 10.12) : fin de journée au belvédère — abricot, crème, corail */
+[data-lieu="album"]{color-scheme:light;
+  --page:#F4D8C0;--on-page:#3B2218;--on-page-2:#6B4433;--head:#EBC9AC;--on-head:#3B2218;
+  --surface:#FFF8F1;--surface-2:#F6E9DC;--line:#E6CDB5;--ink:#2E1C15;--ink-2:#4F3428;--ink-3:#765446;
+  --accent:#B4472F;--on-acc:#FFF6F0;--accent-soft:#F6DACE;--accent-ink:#A33E28;
+  --good:#2E7D4F;--bad:#B3261E;--warn:#8A5A00}
 /* L'Établi : bois huilé, graphite et jaune du mètre ruban, rouge du crayon de charpentier */
 [data-lieu="etabli"]{color-scheme:light;
   --page:#CDB893;--on-page:#262321;--on-page-2:#54493A;--head:#C2AC85;--on-head:#262321;

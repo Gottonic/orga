@@ -1,10 +1,10 @@
 /* ORGA : un seul service worker pour l'accueil et toutes les apps (l'Établi, la Banque, la Forge, le Marché, la Mine…).
    Fonctionne hors ligne. Changer VERSION à chaque mise à jour du code. */
-const VERSION = 'orga-2026-12-09-2';
+const VERSION = 'orga-2026-12-10-1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'commun/supabase.js', 'commun/projets.js', 'commun/dossier.js', 'commun/ampoule.js', 'commun/cadre.css', 'commun/cadre.js', 'commun/lieux.css', 'commun/pictos.js', 'commun/emojis.js', 'commun/chercher.js', 'commun/achats.js', 'commun/ranger.js', 'commun/profil.js','commun/couleurs.js','commun/brouillon.js', 'commun/annuler.js', 'commun/calendrier.js', 'commun/notif.js', 'reglages/', 'calendrier/', 'admin/',
+  'commun/supabase.js', 'commun/projets.js', 'commun/dossier.js', 'commun/ampoule.js', 'commun/cadre.css', 'commun/cadre.js', 'commun/lieux.css', 'commun/pictos.js', 'commun/emojis.js', 'commun/chercher.js', 'commun/achats.js', 'commun/ranger.js', 'commun/profil.js','commun/couleurs.js','commun/brouillon.js', 'commun/annuler.js', 'commun/calendrier.js', 'commun/notif.js', 'commun/album.js', 'reglages/', 'calendrier/', 'admin/',
   'commun/fonts/unbounded-latin-500-normal.woff2', 'commun/fonts/unbounded-latin-700-normal.woff2',
   'commun/fonts/space-grotesk-latin-400-normal.woff2', 'commun/fonts/space-grotesk-latin-500-normal.woff2', 'commun/fonts/space-grotesk-latin-600-normal.woff2', 'commun/fonts/space-grotesk-latin-700-normal.woff2',
   'commun/fonts/atkinson-hyperlegible-latin-400-normal.woff2', 'commun/fonts/atkinson-hyperlegible-latin-700-normal.woff2',
@@ -22,6 +22,7 @@ const SHELL = [
   'forge/fonts/jetbrains-mono-latin-400-normal.woff2',
   'forge/fonts/jetbrains-mono-latin-500-normal.woff2',
   'marche/', 'marche/icons/icon-192.png', 'marche/icons/apple-touch-icon.png',
+  'album/', 'album/icons/icon-192.png', 'album/icons/apple-touch-icon.png',
   'mine/', 'mine/icons/icon-192.png', 'mine/icons/apple-touch-icon.png', 'mine/lib/qrcode.js',
   'mine/fonts/big-shoulders-stencil-display-latin-800-normal.woff2',
   'bibliotheque/', 'bibliotheque/icons/icon-192.png', 'bibliotheque/icons/apple-touch-icon.png'
