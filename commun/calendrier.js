@@ -130,7 +130,7 @@
     }
     const nomDe = (u) => (PD && PD.noms && PD.noms[u]) || (u === uid ? 'Moi' : '');
     /* une ligne de projet / domaine commune : marquée commune, ou le domaine commun (d:tmnous), ou un projet de ce domaine */
-    const ligneCommune = (l, ou) => !!(l && (l.commun || ou === 'd:tmnous' || l.parent === 'tmnous' || l.domain === 'tmnous'));
+    const ligneCommune = (l, ou) => !!(l && ((PB && PB.commun && PB.commun(ou)) || l.commun || ou === 'd:tmnous' || l.parent === 'tmnous' || l.domain === 'tmnous')); /* PB.commun : commun/projets.js (10.12) */
     async function chargerEv(d0, d1) {
       const de = plusJ(d0, -62);
       const { data, error } = await sb.from('locus_evenements').select('*').eq('deleted', false).gte('jour', de).lte('jour', d1);
@@ -569,7 +569,7 @@
        que ses projets dans son adaptateur) puis on relit */
     async function ecrireLigne(ou, ligne) {
       if (String(ou).startsWith('p:') || (PB && PB.domaine)) { pbEcrire(ligne, ou); return; }
-      const { user_id: pr, commun: cm, ...d } = ligne || {};
+      const { user_id: pr0, commun: cm0, ...d } = ligne || {}, pr = pr0 || (PB && PB.proprio ? PB.proprio(ou) : null), cm = cm0 || (pr && pr !== uid) || false;
       await modifLigne('rows', ou, (y) => { Object.keys(y).forEach((k) => delete y[k]); Object.assign(y, d); }, { proprio: pr, commun: cm });
       if (PB && PB.tirer) await PB.tirer();
     }
@@ -703,7 +703,7 @@
     return {
       charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, evDuProjet, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, sauterOcc, repeteDe, changerEcheance, nouvelleTache, cocherTache, vider,
       surChangement: (f) => ecoute.push(f), prevenir, ev: (id) => S.EV[id] || null, tache: (id) => S.T[id] || null, coulCal,
-      h: (N) => S.H[N] || {}, taches: () => S.T, partage: () => PD, nomDe, lirePartage, pourMoi, conges, congeLe, rapDefaut, ajouterConge, retirerConge, agenda, agendas: () => (S.PX && S.PX.cals) || [], listeTaches: (el, q) => { styles(); listeTaches(el, q); }, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
+      h: (N) => S.H[N] || {}, taches: () => S.T, partage: () => PD, nomDe, ligneCommune, lirePartage, pourMoi, conges, congeLe, rapDefaut, ajouterConge, retirerConge, agenda, agendas: () => (S.PX && S.PX.cals) || [], listeTaches: (el, q) => { styles(); listeTaches(el, q); }, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
       etat: () => ({ erreur, evAbsent, proton: S.PX, protonEnCours: pxEn, attente: attente().length, forge: !!forge() }),
     };
   }
@@ -821,7 +821,7 @@
     function quiBtns(v) { const pd = C.partage(); if (!pd) return '';
       return [[pd.moi, C.nomDe(pd.moi) || 'Moi'], [pd.autre, C.nomDe(pd.autre) || 'L’autre'], ['', 'Les deux']].map(([k, l]) => `<button type="button" data-qui="${esc(k)}" aria-pressed="${(v || '') === k}">${esc(l)}</button>`).join(''); }
     function majQui() { const c = $('tq-qui-c'); if (!c) return; const ou = (TQ && TQ.ou) || ($('tq-ou') && $('tq-ou').value) || '';
-      const l = ou && C.ligneDe(ou); c.hidden = !(C.partage() && l && (l.commun || ou === 'd:tmnous' || l.parent === 'tmnous' || l.domain === 'tmnous')); }
+      const l = ou && C.ligneDe(ou); c.hidden = !(C.partage() && l && C.ligneCommune(l, ou)); }
     const jourBtns = (id) => `<button type="button" class="xb" data-jr="${id}" data-v="0">Aujourd’hui</button><button type="button" class="xb" data-jr="${id}" data-v="1">Demain</button>`;
     async function tqOk() {
       const ou = (TQ && TQ.ou) || $('tq-ou').value, t = $('tq-t').value.trim();
