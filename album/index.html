@@ -31,8 +31,9 @@ h2{font:700 20px/1.15 var(--f-display);letter-spacing:-.02em;margin:0}
 .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-flow:row dense;gap:10px}
 /* le dernier souvenir ajouté : deux fois plus grand (4 cases) — demande du 10.12 */
 .vg.grand{grid-column:span 2;grid-row:span 2}
-.vg.grand .t{font-size:16px}
-@media (min-width:900px){main{padding-left:clamp(48px,11vw,260px);padding-right:clamp(48px,11vw,260px)}.grille{grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:24px 22px}}
+.vg.grand .cadre{aspect-ratio:1;flex:1 1 auto} /* il remplit exactement 2 × 2 cases, marges comprises ; sa légende s'aligne sur la 2e ligne */
+.vg small:empty::before{content:"\00a0"}
+@media (min-width:900px){main{padding-left:clamp(48px,11vw,260px);padding-right:clamp(48px,11vw,260px)}.grille{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:24px 22px}}
 @media (max-width:420px){.grille{grid-template-columns:repeat(2,1fr);gap:8px}}
 .vg .cadre.m2,.vg .cadre.m3{display:grid;grid-template-columns:1fr 1fr;gap:2px}
 .vg .cadre.m3{grid-template-rows:1fr 1fr}
@@ -241,7 +242,7 @@ function rendre(){
     /* plusieurs fichiers : les 3 premiers en mosaïque (le 1er à gauche, le 2e en haut à droite, le 3e en bas à droite) */
     const vigs=[...new Set(F.map(f=>f.vignette).filter(Boolean))].slice(0,3); if(!vigs.length&&s.vignette) vigs.push(s.vignette);
     const marques=(np>1||(np&&nv)?`<span>${IC.photos}${np}</span>`:'')+(nv?`<span>${IC.video}${nv>1?nv:''}</span>`:'');
-    h+=`<button class="vg${s===dernier?' grand':''}" type="button" data-ouvrir="${esc(s.id)}" title="${esc([s.titre,s.jour?dateFr(s.jour):'',s.lieu].filter(Boolean).join(' · '))}"><span class="cadre${vigs.length>2?' m3':vigs.length===2?' m2':''}">${vigs.map(v=>`<img data-cle="${esc(v)}" data-garder="1" alt="" loading="${i<16?'eager':'lazy'}">`).join('')}${quand?`<span class="quand">${esc(quand)}</span>`:''}<span class="marques">${marques}</span></span><span class="t">${esc(s.titre||'Sans titre')}</span>${s.lieu?`<small>${esc(s.lieu)}</small>`:''}</button>`;
+    h+=`<button class="vg${s===dernier?' grand':''}" type="button" data-ouvrir="${esc(s.id)}" title="${esc([s.titre,s.jour?dateFr(s.jour):'',s.lieu].filter(Boolean).join(' · '))}"><span class="cadre${vigs.length>2?' m3':vigs.length===2?' m2':''}">${vigs.map(v=>`<img data-cle="${esc(v)}" data-garder="1" alt="" loading="${i<16?'eager':'lazy'}">`).join('')}${quand?`<span class="quand">${esc(quand)}</span>`:''}<span class="marques">${marques}</span></span><span class="t">${esc(s.titre||'Sans titre')}</span><small>${esc(s.lieu||'')}</small></button>`;
   });
   if(L.length) h+='</div>';
   $vue.innerHTML=h; chargerImages($vue);
