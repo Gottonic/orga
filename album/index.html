@@ -243,13 +243,17 @@ async function chargerVisio(F){
   const v=$('visio'); if(!v) return;
   v.querySelectorAll('img[data-cle]').forEach(el=>{ el.src=L[el.dataset.cle]||''; });
   v.querySelectorAll('video[data-cle]').forEach(el=>{ if(el.dataset.poster&&L[el.dataset.poster]) el.poster=L[el.dataset.poster]; el.src=L[el.dataset.cle]||''; });
+  majDiapo();
 }
 function majDiapo(){
   const p=$('piste'); if(!p) return; const i=Math.round(p.scrollLeft/Math.max(1,p.clientWidth)), n=p.children.length;
-  if(VIS) VIS.i=i; const t=$('v-n'); if(t) t.textContent=n>1?(i+1)+' / '+n:'';
+  if(VIS){ if(VIS.i!==i) VIS.lu=null; VIS.i=i; } const t=$('v-n'); if(t) t.textContent=n>1?(i+1)+' / '+n:'';
   const pts=$('v-pts'); if(pts) [...pts.children].forEach((x,k)=>x.classList.toggle('on',k===i));
   p.querySelectorAll('video').forEach((v,k)=>{ if(v.closest('.diapo').dataset.i!=String(i)&&!v.paused) v.pause(); });
+  /* lecture automatique de la vidéo affichée (demande du 10.12) ; si le navigateur refuse le son, elle part en muet */
+  const v=p.querySelector(`.diapo[data-i="${i}"] video`); if(v&&v.src&&v.paused&&VIS&&VIS.lu!==i){ VIS.lu=i; lancer(v); }
 }
+function lancer(v){ const p=v.play(); if(p&&p.catch) p.catch(()=>{ if(!v.muted){ v.muted=true; v.play().catch(()=>{}); } }); }
 function aller(d){ const p=$('piste'); if(p) p.scrollTo({left:(VIS.i+d)*p.clientWidth,behavior:'smooth'}); }
 function fermer(depuisHistorique){
   if(!$couche.innerHTML) return; $couche.querySelectorAll('video').forEach(v=>{ try{ v.pause(); v.removeAttribute('src'); v.load(); }catch(e){} });
