@@ -248,10 +248,17 @@ def main():
         pg.click('[data-act="modifier"]'); pg.wait_for_selector('#f-titre'); pg.fill('#f-titre', 'Lac de Joux, été')
         pg.click('[data-couv]'); pg.wait_for_function("document.querySelectorAll('#f-couv [data-couv-j] img').length===5", timeout=20000)
         pg.screenshot(path=os.path.join(CAPT, 'album-14-couverture.png'))
-        pg.click('[data-couv-j="4"]'); pg.click('#f-ok')
+        pg.click('[data-couv-j="4"]')
+        # changer l'ordre : la vidéo (2e) glissée avant la photo (1re)
+        p0 = pg.query_selector('#f-prevs .prev[data-pos="0"]').bounding_box(); p1 = pg.query_selector('#f-prevs .prev[data-pos="1"]').bounding_box()
+        pg.mouse.move(p1['x'] + 30, p1['y'] + 50); pg.mouse.down(); pg.mouse.move(p1['x'] + 10, p1['y'] + 50, steps=3)
+        pg.mouse.move(p0['x'] + 40, p0['y'] + 45, steps=8); pg.mouse.up(); pg.wait_for_timeout(200)
+        verif('1. ordre : la vidéo passe en premier dans la fenêtre', pg.query_selector('#f-prevs .prev[data-pos="0"] [data-couv]') is not None)
+        pg.click('#f-ok')
         pg.wait_for_function("document.querySelector('.vg .t') && document.querySelector('.vg .t').textContent==='Lac de Joux, été'")
         apres = next(f for f in list(al.rows.values())[0]['fichiers'] if f['type'] == 'video')['vignette']
         verif('1. couverture de la vidéo choisie : nouvelle vignette envoyée', apres != avant and apres in S3['obj'] and list(al.rows.values())[0]['vignette'] in S3['obj'], (avant, apres))
+        verif('1. ordre enregistré : vidéo puis photo', [f['type'] for f in list(al.rows.values())[0]['fichiers']] == ['video', 'photo'], [f['type'] for f in list(al.rows.values())[0]['fichiers']])
         verif('1. modifier : titre changé, fichiers gardés', list(al.rows.values())[0]['titre'] == 'Lac de Joux, été' and len(list(al.rows.values())[0]['fichiers']) == 2)
         # réglages : CORS, test vidéo
         pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-cors"]'); pg.click('[data-act="r-cors"]'); pg.wait_for_selector('#r-cors-m.ok')
@@ -272,7 +279,7 @@ def main():
             const B2=await Album.copier(sb,UID,{nom:'TMNOÜS'});
             return {B,B2,L:L.map(x=>x.chemin+'/'+x.nom+' '+x.taille),md}; }""")
         verif('1. copie : dossier TMNOÜS/2026/2026-08-02 Lac de Joux, été/', all(x.startswith('TMNOÜS/2026/2026-08-02 Lac de Joux, été/') for x in res['L']) and len(res['L']) == 3, res['L'])
-        verif('1. copie : photo, vidéo (taille exacte), souvenir.md', any('/01 plage.jpg ' in x for x in res['L']) and any(x.endswith('02 clip.mp4 %d' % vid['taille']) for x in res['L']), res['L'])
+        verif('1. copie : photo, vidéo (taille exacte), souvenir.md', any('/02 plage.jpg ' in x for x in res['L']) and any(x.endswith('01 clip.mp4 %d' % vid['taille']) for x in res['L']), res['L'])
         verif('1. souvenir.md : titre, date, lieu, qui, mot', '# Lac de Joux, été' in res['md'] and '02.08.2026' in res['md'] and 'Le Pont' in res['md'] and 'Ajouté par : Nicolas' in res['md'] and 'premier bain' in res['md'], res['md'])
         verif('1. copie relancée : rien de recopié', res['B2']['fichiers'] == 0 and res['B2']['souvenirs'] == 0 and not res['B']['erreurs'], res)
         # supprimer dans l'app : la copie reste (un seul sens)

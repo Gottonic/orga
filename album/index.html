@@ -68,8 +68,11 @@ label.ch{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:6
 .ch input,.ch textarea{border:1px solid var(--line);background:var(--surface-3,var(--surface));color:var(--ink);border-radius:var(--r-s);padding:10px 12px;font-size:16px;font-weight:400;width:100%}
 .ch textarea{min-height:90px;resize:vertical}
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.prevs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
-.prev{position:relative;flex:none;width:84px;height:84px;border-radius:var(--r-s);overflow:hidden;background:var(--surface-2)}
+.prevs{display:flex;flex-wrap:wrap;gap:8px;padding-bottom:4px}
+.prev{position:relative;flex:none;width:84px;height:84px;border-radius:var(--r-s);overflow:hidden;background:var(--surface-2);cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.prev img{pointer-events:none;-webkit-user-drag:none}
+.prev.tire{z-index:5;cursor:grabbing;outline:2px solid var(--accent);outline-offset:2px;opacity:.92;transition:none}
+.prev.place{outline:2px dashed var(--accent);outline-offset:2px;opacity:.35}
 .prev img{width:100%;height:100%;object-fit:cover;display:block}
 .prev .ret{position:absolute;top:4px;right:4px;width:26px;height:26px;border:0;border-radius:var(--pill);background:color-mix(in srgb,var(--ink) 70%,transparent);color:var(--surface);display:grid;place-items:center;padding:0}
 .prev .ret .ic{width:14px;height:14px}
@@ -304,15 +307,47 @@ function ouvrirForm(id,vide){
     <div class="actions">${s?`<button class="btn lien" type="button" data-act="supprimer">Supprimer</button>`:''}${aBrouillon(k)?`<button class="btn lien" type="button" data-act="vider">Vider le brouillon</button>`:''}<span class="sp"></span><button class="btn" type="button" data-act="fermer">Fermer</button><button class="btn acc" type="button" data-act="enregistrer" id="f-ok">Enregistrer</button></div>`);
   rendrePrevs(); if(!s&&!FORM.nouveaux.length&&!b) setTimeout(()=>$('i-fichiers').click(),0);
 }
+/* l'ordre des fichiers, photos et vidéos mêlées (demande du 10.12) : FORM.ordre garde les objets dans l'ordre voulu */
+function ordreForm(){ const tous=FORM.anciens.concat(FORM.nouveaux); FORM.ordre=(FORM.ordre||[]).filter(o=>tous.includes(o)); tous.forEach(o=>{ if(!FORM.ordre.includes(o)) FORM.ordre.push(o); }); return FORM.ordre; }
 function rendrePrevs(){
   const el=$('f-prevs'); if(!el) return;
   FORM.couv=FORM.couv||{};
   const bc=(k,i)=>`<button class="couv" type="button" data-couv="${k}:${i}" aria-label="Choisir la couverture de la vidéo">${IC.image}Couv.</button>`;
-  const a=FORM.anciens.map((f,i)=>{ const c=FORM.couv[f.cle]; return `<div class="prev">${c?`<img src="${c.apercu}" alt="">`:f.vignette?`<img data-cle="${esc(f.vignette)}" alt="">`:''}${f.type==='video'?bc('a',i):''}<button class="ret" type="button" data-ret-a="${i}" aria-label="Retirer">${IC.x}</button></div>`; }).join('');
-  const n=FORM.nouveaux.map((f,i)=>`<div class="prev">${f.apercu?`<img src="${f.apercu}" alt="">`:''}${f.type==='video'&&f.pret!==false?bc('n',i):''}<span class="nouv">${f.pret===false?'…':'nouveau'}</span><button class="ret" type="button" data-ret-n="${i}" aria-label="Retirer">${IC.x}</button></div>`).join('');
-  el.innerHTML=a+n+`<button class="ajf" type="button" data-act="choisir" aria-label="Ajouter des photos ou des vidéos">${IC.plus}</button>`;
+  const h=ordreForm().map((f,pos)=>{ const ia=FORM.anciens.indexOf(f);
+    if(ia>=0){ const c=FORM.couv[f.cle]; return `<div class="prev" data-pos="${pos}">${c?`<img src="${c.apercu}" alt="">`:f.vignette?`<img data-cle="${esc(f.vignette)}" alt="">`:''}${f.type==='video'?bc('a',ia):''}<button class="ret" type="button" data-ret-a="${ia}" aria-label="Retirer">${IC.x}</button></div>`; }
+    const i=FORM.nouveaux.indexOf(f);
+    return `<div class="prev" data-pos="${pos}">${f.apercu?`<img src="${f.apercu}" alt="">`:''}${f.type==='video'&&f.pret!==false?bc('n',i):''}<span class="nouv">${f.pret===false?'…':'nouveau'}</span><button class="ret" type="button" data-ret-n="${i}" aria-label="Retirer">${IC.x}</button></div>`; }).join('');
+  el.innerHTML=h+`<button class="ajf" type="button" data-act="choisir" aria-label="Ajouter des photos ou des vidéos">${IC.plus}</button>`;
   chargerImages(el);
 }
+/* glisser pour changer l'ordre : à la souris tout de suite, au doigt après un appui de 0,3 s */
+let TIRE=null;
+document.addEventListener('pointerdown',e=>{
+  const pr=e.target.closest('.prev'); if(!pr||e.target.closest('button')||!FORM||ENVOI) return;
+  const r=pr.getBoundingClientRect();
+  TIRE={el:pr,pos:+pr.dataset.pos,x0:e.clientX,y0:e.clientY,dx:e.clientX-r.left,dy:e.clientY-r.top,actif:false,id:e.pointerId,doigt:e.pointerType!=='mouse'};
+  if(TIRE.doigt) TIRE.t=setTimeout(()=>{ if(TIRE) demarrerTire(); },300);
+});
+function demarrerTire(){ if(!TIRE||TIRE.actif) return; TIRE.actif=true; TIRE.el.classList.add('tire'); try{ TIRE.el.setPointerCapture(TIRE.id); }catch(e){} if(navigator.vibrate) try{ navigator.vibrate(15); }catch(e){} }
+document.addEventListener('pointermove',e=>{
+  if(!TIRE) return; const d=Math.hypot(e.clientX-TIRE.x0,e.clientY-TIRE.y0);
+  if(!TIRE.actif){ if(TIRE.doigt){ if(d>10){ clearTimeout(TIRE.t); TIRE=null; } return; } if(d<6) return; demarrerTire(); }
+  e.preventDefault();
+  TIRE.el.style.transform=`translate(${e.clientX-TIRE.x0}px,${e.clientY-TIRE.y0}px)`;
+  /* la place visée : la vignette la plus proche du doigt */
+  let best=null, bd=1e9; document.querySelectorAll('#f-prevs .prev').forEach(p=>{ if(p===TIRE.el) return; const r=p.getBoundingClientRect(), dd=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2)); if(dd<bd){ bd=dd; best=p; } });
+  document.querySelectorAll('#f-prevs .place').forEach(p=>p.classList.remove('place'));
+  TIRE.vers=best&&bd<70?+best.dataset.pos:null; if(TIRE.vers!=null) best.classList.add('place');
+},{passive:false});
+document.addEventListener('touchmove',e=>{ if(TIRE&&TIRE.actif) e.preventDefault(); },{passive:false});
+function finTire(){
+  if(!TIRE) return; clearTimeout(TIRE.t); const T=TIRE; TIRE=null; if(!T.actif) return;
+  if(T.vers!=null&&T.vers!==T.pos){ const L=ordreForm(), o=L.splice(T.pos,1)[0]; L.splice(T.vers,0,o); }
+  T.el.classList.remove('tire'); T.el.style.transform=''; rendrePrevs();
+  const bloque=ev=>{ ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click',bloque,{capture:true,once:true}); setTimeout(()=>document.removeEventListener('click',bloque,{capture:true}),50);
+}
+document.addEventListener('pointerup',finTire); document.addEventListener('pointercancel',finTire);
+document.addEventListener('contextmenu',e=>{ if(e.target.closest('.prev')) e.preventDefault(); });
 const extDe=(f)=>{ const m=String(f.name||'').toLowerCase().match(/\.([a-z0-9]{1,5})$/); if(m&&!/^(heic|heif)$/.test(m[1])) return m[1]; const t=f.type||''; return t.includes('quicktime')?'mov':t.includes('webm')?'webm':t.includes('mp4')?'mp4':t.startsWith('image/')?(t.split('/')[1]||'jpg').replace('jpeg','jpg'):'bin'; };
 function aBlob(c,type,q){ return new Promise(ok=>c.toBlob(b=>ok(b),type,q)); }
 function dessiner(src,w,h,max){ const k=Math.min(1,max/Math.max(w,h)), c=document.createElement('canvas'); c.width=Math.max(1,Math.round(w*k)); c.height=Math.max(1,Math.round(h*k)); const x=c.getContext('2d'); x.imageSmoothingQuality='high'; x.drawImage(src,0,0,c.width,c.height); return c; }
@@ -412,9 +447,9 @@ async function enregistrer(){
         $('f-txt').textContent=`Envoi ${i+1} / ${plan.length}${n.type==='video'?' (vidéo, '+Math.round(n.blob.size/1e6)+' Mo)':''}`;
         if(p.vcle){ await envoyerPUT(L[p.vcle],n.vignette,'image/jpeg',x=>barre(fait+x)); fait+=n.vignette.size; }
         await envoyerPUT(L[p.cle],n.blob,n.mime,x=>barre(fait+x)); fait+=n.blob.size; barre(fait);
-        nouveaux.push({id:p.fid,cle:p.cle,type:n.type,mime:n.mime,w:n.w||0,h:n.h||0,taille:n.blob.size,nom:n.nom,duree:n.duree||0,vignette:p.vcle}); }
+        const r={id:p.fid,cle:p.cle,type:n.type,mime:n.mime,w:n.w||0,h:n.h||0,taille:n.blob.size,nom:n.nom,duree:n.duree||0,vignette:p.vcle}; nouveaux.push(r); n.fait=r; }
     }
-    const fichiers=anciens.concat(nouveaux);
+    const fichiers=ordreForm().map(o=>{ const ia=FORM.anciens.indexOf(o); return ia>=0?anciens[ia]:o.fait; }).filter(Boolean);
     fiche.fichiers=fichiers; fiche.vignette=(fichiers.find(f=>f.vignette)||{}).vignette||null;
     $('f-txt').textContent='Enregistrement…';
     const {data,error}=await sb.from('album_rows').upsert(Object.assign({deleted:false},fiche),{onConflict:'id'}).select().single();
