@@ -86,3 +86,10 @@ body::before{content:none!important}
 
 /* Textes d'aide (réglage Mon Locus « Textes d'aide », inventaire du 08.12) : tout texte d'explication porte class="aide". */
 html[data-aides="0"] .aide{display:none!important}
+
+/* La barre Locus reste toujours visible (Nicolas, 10.12) : tout ce qui s'ouvre en plein écran (feuilles, visionneuses,
+   routine…) commence SOUS la barre, pour garder logo (retour au menu), loupe, ↶ et ampoule. --oh-h = hauteur de la barre,
+   posée par commun/cadre.js. Pour une nouvelle couche plein écran : l'ajouter à cette liste. */
+html.oh-garde .oh{z-index:150}
+html.oh-garde :is(.scrim,.voile,.visio,.docv,.ov,.cal-scrim,.rg-scrim,#notesbib,.bravo,.plein){top:var(--oh-h,0px)!important}
+html.oh-garde :is(.scrim,.voile,.cal-scrim,.rg-scrim)>*{max-height:calc(100% - 8px)!important}

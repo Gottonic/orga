@@ -62,6 +62,17 @@
     const to = document.getElementById('toast') || document.querySelector('.toast');
     if (to) { let der = ''; new MutationObserver(() => { if (to.hidden) { der = ''; return; } const s = to.querySelector('span'), x = ((s || to).textContent || '').trim(); if (x && x !== der) { der = x; dire({ toast: x }); } }).observe(to, { attributes: true, childList: true, subtree: true, characterData: true }); }
   }
+  /* La barre Locus reste visible au-dessus des couches plein écran (10.12, voir commun/cadre.css « oh-garde ») */
+  function garderBarre() {
+    const oh = document.querySelector('header.oh'); if (!oh) return;
+    const h = document.documentElement; h.classList.add('oh-garde');
+    const poser = () => { const r = oh.getBoundingClientRect(); h.style.setProperty('--oh-h', Math.max(0, Math.round(r.bottom)) + 'px'); };
+    poser(); try { new ResizeObserver(poser).observe(oh); } catch (e) {} addEventListener('resize', poser);
+    /* le logo ramène au menu de Locus ; dans une app ouverte par-dessus l'accueil, il ferme simplement l'app */
+    oh.addEventListener('click', (e) => { const a = e.target.closest('.oh-orga'); if (!a || window.parent === window) return;
+      if (document.documentElement.classList.contains('dans-acc')) { e.preventDefault(); try { parent.postMessage({ locus: 1, etat: 'fermer' }, location.origin); } catch (x) {} } });
+  }
+  garderBarre();
   premierPlan();
   /* Une seule connexion (inventaire du 08.12, P-22) : une app ouverte seule, sans session, ne demande plus de se connecter
      chez elle ; elle renvoie à l'accueil, qui est le seul écran de connexion. Dans le cadre de l'accueil, rien ne change. */
@@ -82,7 +93,7 @@
   /* Loupe de la recherche commune dans chaque app (18.11) : seulement les éléments de cette app (commun/chercher.js) */
   const ICI = (document.currentScript && document.currentScript.src) || '';
   function chercher() {
-    const h = document.querySelector('header.oh'); if (!h || h.querySelector('[data-chercher]') || /[?&]dans=/.test(location.search)) return;
+    const h = document.querySelector('header.oh'); if (!h || h.querySelector('[data-chercher]')) return; /* aussi dans une app ouverte par-dessus l'accueil (barre gardée, 10.12) */
     const apps = ['etabli', 'banque', 'forge', 'marche', 'mine', 'bibliotheque'];
     const app = apps.find((a) => document.documentElement.dataset.lieu === a) || apps.find((a) => location.pathname.includes('/' + a + '/')); if (!app) return;
     const avant = h.querySelector('[data-annuler]') || h.querySelector('[data-ampoule]'); if (!avant) return;
