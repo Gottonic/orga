@@ -94,6 +94,7 @@ def s3():
 class Album:
     def __init__(self, droit):
         self.part = None; self.communs = {'locus_evenements': [], 'rows': [], 'biblio_rows': []}
+        self.auto = False; self.rate_vu = 0; self.req_communes = []; self.part_chloe = None
         self.droit = droit; self.rows = {}; self.vus = []; self.conf_installe = droit is not None and not (droit or {}).get('libre')
 
     def peut(self):
@@ -107,6 +108,23 @@ class Album:
                 self.vus.append((req.method, p))
             if p == '/rest/v1/rpc/album_droit':
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.droit if (self.droit is None or self.droit.get('libre') or self.peut()) else None))
+            if p == '/rest/v1/rpc/partage_avec_album':
+                self.part = dict(self.part or {}, moi=UID, proprio=True, partage=None, ouvert=False, auto=True)
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.part))
+            # écritures : la ligne s:album-vu (ouvre le partage « avec l'album » de l'autre personne) et les lignes communes
+            if req.method == 'POST' and p[len('/rest/v1/'):] in self.communs:
+                corps = req.post_data_json; L = corps if isinstance(corps, list) else [corps]; t = p[len('/rest/v1/'):]
+                if t == 'biblio_rows' and any(r.get('key') == 's:album-vu' for r in L):
+                    if self.rate_vu:
+                        self.rate_vu -= 1; return route.fulfill(status=503, content_type='application/json', body='{"message":"hors ligne"}')
+                    if self.auto and self.part_chloe: self.part = self.part_chloe
+                comm = [r for r in L if r.get('commun')]
+                if comm:
+                    for r in comm:
+                        self.communs[t] = [x for x in self.communs[t] if not (x.get('key', x.get('id')) == r.get('key', r.get('id')) and x.get('user_id') == r.get('user_id'))] + [dict(r, user_id=r.get('user_id') or UID, deleted=False)]
+                    return route.fulfill(status=201, content_type='application/json', body=json.dumps(comm))
+            if req.method == 'GET' and ('commun', 'eq.true') in parse_qsl(u.query):
+                self.req_communes.append(p)
             if p == '/rest/v1/rpc/partage_droit':
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.part))
             if p == '/rest/v1/rpc/partage_ouvrir':
@@ -292,7 +310,7 @@ def main():
         # le partage (agenda, notes, projets) : onglets seulement une fois ouvert
         al.part = {'moi': UID, 'proprio': True, 'autre': AUTRE, 'noms': {UID: 'Nicolas', AUTRE: 'Chloé'}, 'partage': None, 'ouvert': False}
         al.communs['locus_evenements'] = [{'user_id': AUTRE, 'id': 'e1', 'jour': time.strftime('%Y-%m-%d'), 'debut': '19:30:00', 'titre': 'Souper chez Lou', 'lieu': 'Fribourg', 'deleted': False}]
-        al.communs['biblio_rows'] = [{'user_id': UID, 'key': 'n:a1', 'data': {'id': 'a1', 'p': 'tmnous', 'o': 1, 't': 'Idées de week-ends'}, 'deleted': False},
+        al.communs['biblio_rows'] = [{'user_id': UID, 'key': 'n:tmnous', 'data': {'id': 'tmnous', 'p': 'arbre', 'o': 0, 't': 'TMNOÜS', 'dos': 1}, 'deleted': False}, {'user_id': UID, 'key': 'n:a1', 'data': {'id': 'a1', 'p': 'tmnous', 'o': 1, 't': 'Idées de week-ends'}, 'deleted': False},
                                      {'user_id': AUTRE, 'key': 'n:a2', 'data': {'id': 'a2', 'p': 'a1', 'o': 1, 't': 'Gruyère en raquettes'}, 'deleted': False}]
         al.communs['rows'] = [{'user_id': UID, 'key': 'p:c1', 'data': {'id': 'c1', 'name': 'Potager du balcon', 'emoji': '🌱', 'parent': 'tmnous', 'tasks': [{'t': 'Acheter le bois', 'qui': AUTRE}]}, 'deleted': False}]
         # une note commune masquée avec la clé commune (comme la Bibliothèque : z = iv + texte chiffré de {t, d}, zk 'c')
@@ -316,7 +334,7 @@ def main():
         pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
         verif('1. ouvert : plus de mention « pas encore »', 'Pas encore ouvert' not in pg.inner_text('#vue'))
         pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.carte .ev')
-        verif('1. Agenda commun : l’événement de Chloé', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30' in pg.inner_text('#vue') and not pg.is_visible('#fab'))
+        verif('1. Agenda commun : l’événement de Chloé, et + pour en ajouter', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30' in pg.inner_text('#vue') and pg.is_visible('#fab'))
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
         pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
         verif('1. Notes communes : l’arbre du dossier TMNOÜS', 'Idées de week-ends' in pg.inner_text('#vue') and 'Gruyère en raquettes' in pg.inner_text('#vue'))
@@ -326,6 +344,30 @@ def main():
         pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]')
         pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')"); pg.click('.feuille .tete [data-act="fermer"]'); pg.wait_for_timeout(200)
         verif('1. « Pas encore » : Nicolas garde les onglets (test), avec la mention', pg.is_visible('#onglets'))
+        # « avec l'album » (11.12)
+        pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-part-album"]'); pg.click('[data-act="r-part-album"]')
+        pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Avec l’album')")
+        verif('1. ⚙ « Avec l’album » : s’ouvre pour Chloé juste après le dévoilement', 'juste après le dévoilement' in pg.inner_text('#r-part-m') and not pg.is_visible('#r-part-album'))
+        pg.screenshot(path=os.path.join(CAPT, 'album-19-avec-album.png'), full_page=True)
+        pg.click('.feuille .tete [data-act="fermer"]'); pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.liste .bandeau')
+        verif('1. bandeau : « s’ouvrira avec l’album »', 's’ouvrira avec l’album' in pg.inner_text('.liste .bandeau'), pg.inner_text('.liste .bandeau'))
+        # créer depuis TMNOÜS : un événement (éditeur du calendrier), une note, un projet
+        pg.click('#fab'); pg.wait_for_selector('#e-titre', timeout=10000); pg.fill('#e-titre', 'Marché de Noël'); pg.click('[data-r="evOk"]')
+        pg.wait_for_function("document.getElementById('vue').innerText.includes('Marché de Noël')", timeout=10000)
+        ev = [e for e in al.communs['locus_evenements'] if e.get('titre') == 'Marché de Noël']
+        verif('1. + événement depuis l’Agenda : commun, dans la liste', ev and ev[0].get('commun') is True, ev)
+        pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3'); pg.click('#fab'); pg.wait_for_selector('#n-t')
+        pg.fill('#n-t', 'Cadeaux de Noël'); pg.fill('#n-d', 'Livre pour Lou'); pg.click('[data-act="n-ok"]')
+        pg.wait_for_function("document.getElementById('vue').innerText.includes('Cadeaux de Noël')", timeout=10000)
+        nn = [r for r in al.communs['biblio_rows'] if r['key'].startswith('n:') and r['data'].get('zk') == 'c' and r['key'] != 'n:a3']
+        verif('1. + note : dans le dossier TMNOÜS, masquée avec la clé commune, lisible ici', nn and nn[0]['data']['p'] == 'tmnous' and 't' not in nn[0]['data'] and 'Livre pour Lou' in pg.inner_text('#vue'), nn)
+        pg.click('[data-tab="projets"]'); pg.wait_for_selector('.carte h3'); pg.click('#fab'); pg.wait_for_selector('#p-n')
+        pg.fill('#p-e', '🎄'); pg.fill('#p-n', 'Sapin'); pg.click('[data-act="p-ok"]')
+        pg.wait_for_function("document.getElementById('vue').innerText.includes('Sapin')", timeout=10000)
+        pp = [r for r in al.communs['rows'] if r['data'].get('name') == 'Sapin']
+        verif('1. + projet : dans le domaine TMNOÜS, commun', pp and pp[0]['data']['parent'] == 'tmnous' and pp[0]['commun'] is True, pp)
+        pg.screenshot(path=os.path.join(CAPT, 'album-20-projet-ajoute.png'))
+        pg.click('[data-tab="souvenirs"]'); pg.wait_for_selector('.vg')
         # copie sur l'ordinateur : un dossier OPFS tient lieu de /srv/partage/Locus
         res = pg.evaluate("""async()=>{ const r=await navigator.storage.getDirectory(); Dossier.utiliser(r);
             const B=await Album.copier(sb,UID,{nom:'TMNOÜS'}); const L=await Dossier.lister('TMNOÜS');
@@ -413,6 +455,36 @@ def main():
         verif('3. Réglages › Mon Locus : TMNOÜS apparaît', rg.query_selector('[data-mod="album"]') is not None)
         verif('3. pas d’erreur JS', not err, err)
         br.close()
+
+        # ===== 4. Le 14 avec le partage « avec l'album » : photos d'abord, onglets ensuite, sans recharger =====
+        for rate in (0, 1):
+            al = Album({'moi': UID, 'proprio': False, 'ouvert': True, 'ouverture': '2026-12-14T23:00:00+00:00', 'noms': {AUTRE: 'Nicolas', UID: 'Chloé'}, 'autre': AUTRE, 'membre': True})
+            al.rows = {GARDE['id']: dict(GARDE, auteur=AUTRE)}; al.auto = True; al.rate_vu = rate; err = []
+            al.part_chloe = {'moi': UID, 'proprio': False, 'autre': AUTRE, 'noms': {AUTRE: 'Nicolas', UID: 'Chloé'}, 'partage': '2026-12-14T07:00:00+00:00', 'ouvert': True}
+            al.communs['locus_evenements'] = [{'user_id': AUTRE, 'id': 'e1', 'jour': time.strftime('%Y-%m-%d'), 'debut': '19:30:00', 'titre': 'Souper chez Lou', 'commun': True, 'deleted': False}]
+            br, ctx = ouvrir_ctx(pw, al, {'style': 'neutre'})
+            pg = page(ctx, URL, err); pg.wait_for_url('**/album/**', timeout=10000); pg.wait_for_selector('.dv-scotch', timeout=10000); pg.wait_for_timeout(500)
+            verif('4%s. avant le dévoilement : ni onglets ni requête commune' % 'ab'[rate], not pg.is_visible('#onglets') and not al.req_communes, al.req_communes)
+            pg.evaluate("window.__sansRecharger=1")
+            x, y = pg.evaluate(r"""(()=>{ const s=document.querySelector('.dv-scotch'), G=+(/rotate\(([-0-9.]+)deg/.exec(s.style.transform)[1])+90, r=(G-90)*Math.PI/180, cx=s.offsetWidth/2, L=s.offsetHeight-20;
+                return [parseFloat(s.style.left)+Math.cos(r)*cx-Math.sin(r)*L, parseFloat(s.style.top)+Math.sin(r)*cx+Math.cos(r)*L]; })()""")
+            pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + 150, y + 118, steps=8); pg.mouse.move(x + 260, y + 205, steps=6); pg.mouse.up(); pg.wait_for_timeout(2000)
+            if rate == 0:
+                verif('4a. après le dévoilement : les photos d’abord (onglet Souvenirs)', pg.query_selector('.dv') is None and pg.is_visible('.vg') and pg.get_attribute('#onglets [data-tab="souvenirs"]', 'aria-current') == 'page')
+                verif('4a. … et les onglets apparus sans recharger, avec un point « nouveau »', pg.is_visible('#onglets') and pg.evaluate("window.__sansRecharger===1") and pg.evaluate("document.querySelectorAll('#onglets .pt').length") == 3)
+                verif('4a. rien ne couvre les photos', pg.evaluate("(()=>{ const r=document.querySelector('.vg').getBoundingClientRect(); const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return !!e.closest('.vg'); })()"))
+                pg.screenshot(path=os.path.join(CAPT, 'album-21-chloe-apres-devoilement.png'))
+                pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.carte .ev')
+                verif('4a. premier toucher : le point de l’onglet disparaît, l’agenda commun est là', pg.evaluate("document.querySelectorAll('#onglets .pt').length") == 2 and 'Souper chez Lou' in pg.inner_text('#vue'))
+                pg.reload(); pg.wait_for_selector('#onglets:not([hidden])')
+                verif('4a. rechargé : le point d’Agenda reste parti', pg.evaluate("[...document.querySelectorAll('#onglets .pt')].map(p=>p.parentNode.dataset.tab).sort().join()") == 'notes,projets')
+            else:
+                verif('4b. écriture ratée (hors ligne) : pas d’onglets', not pg.is_visible('#onglets'))
+                pg.reload(); pg.wait_for_selector('.vg'); pg.wait_for_selector('#onglets:not([hidden])', timeout=10000)
+                verif('4b. au chargement suivant : la ligne est réécrite, le partage s’ouvre', al.part is al.part_chloe and 's:album-vu' in al_base.t.get('biblio_rows', {}))
+                verif('4b. … et pas de nouveau dévoilement', pg.query_selector('.dv') is None)
+            verif('4%s. pas d’erreur JS' % 'ab'[rate], not err, err)
+            br.close()
     print('\n' + ('TOUT EST BON' if OK else 'DES TESTS ÉCHOUENT'))
     sys.exit(0 if OK else 1)
 

@@ -130,6 +130,7 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 .points{display:flex;gap:6px;justify-content:center;padding:6px 0 0}
 .points i{width:6px;height:6px;border-radius:50%;background:var(--surface);opacity:.3}
 .points i.on{opacity:1}
+.ot-t .pt{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
 .liste{display:flex;flex-direction:column;gap:10px;max-width:760px;margin:0 auto}
 .carte{background:var(--surface);color:var(--ink);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
 .carte h3{margin:0;font:600 15px/1.25 var(--f-body);display:flex;align-items:center;gap:8px}
@@ -185,8 +186,15 @@ let PART=null, TAB=(()=>{ try{ return sessionStorage.getItem('album-onglet')||'s
 async function tirerPartage(){ try{ const {data,error}=await sb.rpc('partage_droit'); PART=error?null:data; }catch(e){ PART=null; } majOnglets(); }
 /* onglets : pour les deux une fois le partage ouvert ; pour Nicolas aussi avant, pour tester (11.12) — partage_droit() est null pour Chloé avant */
 const ongletsOk=()=>!!(PART&&(PART.ouvert||PART.proprio)&&DROIT&&DROIT.moi);
+/* petit point « nouveau » sur Agenda, Notes, Projets chez l'autre personne, jusqu'au premier toucher de chaque onglet (11.12) */
+const KVU=()=>'album-onglets-vus-'+UID;
+const ongletsVus=()=>{ try{ return JSON.parse(localStorage.getItem(KVU())||'[]'); }catch(e){ return []; } };
+function ongletVu(t){ const L=ongletsVus(); if(!L.includes(t)){ L.push(t); try{ localStorage.setItem(KVU(),JSON.stringify(L)); }catch(e){} } }
 function majOnglets(){ const ok=ongletsOk(); $('onglets').hidden=!ok; if(!ok) TAB='souvenirs';
-  document.querySelectorAll('#onglets .ot-t').forEach(b=>b.toggleAttribute('aria-current',b.dataset.tab===TAB)); document.querySelectorAll('#onglets .ot-t[aria-current]').forEach(b=>b.setAttribute('aria-current','page')); }
+  const vus=ongletsVus(), points=ok&&PART&&PART.ouvert&&!PART.proprio;
+  document.querySelectorAll('#onglets .ot-t').forEach(b=>{ if(b.dataset.tab===TAB) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
+    let pt=b.querySelector('.pt'); const montrer=points&&b.dataset.tab!=='souvenirs'&&!vus.includes(b.dataset.tab);
+    if(montrer&&!pt){ pt=document.createElement('i'); pt.className='pt'; pt.setAttribute('aria-label','nouveau'); b.appendChild(pt); } else if(!montrer&&pt) pt.remove(); }); }
 const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const auj=()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const dateFr=j=>{ if(!j) return ''; const d=new Date(j+'T12:00:00'); return d.getDate()+(d.getDate()===1?'er':'')+' '+MOIS[d.getMonth()]+' '+d.getFullYear(); };
@@ -229,7 +237,8 @@ function rendre(){
   if(!DROIT){ $('fab').hidden=true; $('b-regl').hidden=true; $vue.innerHTML=`<div class="vide"><p>Cette page est vide.</p><a class="btn" href="../">Retour à l’accueil</a></div>`; return; }
   if(DROIT.libre){ $('fab').hidden=true; $('b-regl').hidden=true; $vue.innerHTML=vPreparer(); return; }
   $('b-regl').hidden=!DROIT.proprio;
-  if(TAB!=='souvenirs'&&ongletsOk()){ $('fab').hidden=true; return rendreCommun(TAB); }
+  if(TAB!=='souvenirs'&&ongletsOk()){ $('fab').hidden=false; $('fab').setAttribute('aria-label',{agenda:'Ajouter un événement commun',notes:'Ajouter une note commune',projets:'Ajouter un projet commun'}[TAB]); return rendreCommun(TAB); }
+  $('fab').setAttribute('aria-label','Ajouter un souvenir');
   $('fab').hidden=false;
   let h='';
   if(DROIT.proprio&&!DROIT.ouvert) h+=`<div class="bandeau">${IC.cle}<span>S’ouvre pour ${esc(autre())} <b>${esc(Album.quand(DROIT.ouverture))}</b></span></div>`;
@@ -251,12 +260,51 @@ function rendre(){
   $vue.innerHTML=h; chargerImages($vue);
 }
 /* ---------- agenda, notes et projets communs (lecture ; on modifie dans le calendrier, les Notes et l'Établi) ---------- */
-let CLE_C=null;
+let CLE_C=null, NOTES={dossier:false,o:0};
+/* ---------- créer depuis TMNOÜS (11.12) : événement (éditeur du calendrier), note (dossier TMNOÜS des Notes), projet (domaine TMNOÜS) ---------- */
+const charge=src=>new Promise((ok,ko)=>{ if(document.querySelector(`script[src="${src}"]`)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=()=>ok(); s.onerror=()=>ko(new Error('chargement de '+src)); document.head.appendChild(s); });
+let CAL=null, PB=null;
+async function moteurs(){
+  await charge('../commun/projets.js'); await charge('../commun/calendrier.js');
+  if(!PB){ PB=Projets.base(sb,UID); try{ await PB.tirer(); }catch(e){} }
+  if(!CAL){ CAL=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../',ouvrirProjet:()=>{ location.href='../etabli/'; }}); try{ await CAL.lirePartage(); }catch(e){} }
+}
+async function nouvelEvenement(){
+  try{ await moteurs(); }catch(e){ toast('Le calendrier ne se charge pas : '+e.message,5000); return; }
+  CAL.nouveau({evenement:true,commun:true,jour:auj(),apres:()=>{ if(TAB==='agenda') rendre(); }});
+}
+function feuilleNote(){
+  if(!NOTES.dossier){ toast('Ouvre une fois les Notes : le dossier TMNOÜS s’y crée.',5000); return; }
+  feuille('Nouvelle note commune',`<label class="ch">Titre<input id="n-t" autocomplete="off"></label><label class="ch">Texte<textarea id="n-d"></textarea></label><p class="err" id="n-err"></p>
+    <div class="actions"><span class="sp"></span><button class="btn" type="button" data-act="fermer">Fermer</button><button class="btn acc" type="button" data-act="n-ok">Ajouter</button></div>`);
+  setTimeout(()=>$('n-t').focus(),50);
+}
+async function creerNote(t,d){
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  let data={id,p:'tmnous',o:NOTES.o+1,t,cree:auj()}; if(d) data.d=d;
+  /* masquée avec la clé commune, comme la Bibliothèque (zk:'c') ; sans clé, en clair (la Bibliothèque la masquera) */
+  const cle=await cleCommune(true); if(cle){ data=await chiffrerNote(data,cle); data.zk='c'; }
+  const {error}=await sb.from('biblio_rows').upsert({user_id:UID,key:'n:'+id,data,deleted:false,commun:true},{onConflict:'user_id,key'});
+  if(error) throw error; NOTES.o++;
+}
+function feuilleProjet(){
+  feuille('Nouveau projet commun',`<div class="deux" style="grid-template-columns:90px 1fr"><label class="ch">Émoji<input id="p-e" maxlength="4" autocomplete="off"></label><label class="ch">Nom<input id="p-n" autocomplete="off"></label></div><p class="err" id="p-err"></p>
+    <div class="actions"><span class="sp"></span><button class="btn" type="button" data-act="fermer">Fermer</button><button class="btn acc" type="button" data-act="p-ok">Ajouter</button></div>`);
+  setTimeout(()=>$('p-n').focus(),50);
+}
+async function creerProjet(name,emoji){
+  await moteurs();
+  const p=Projets.nouveau({name,emoji:emoji||'',parent:Projets.TMNOUS,color:'#E59A5C'}); /* couleur de données : abricot du domaine TMNOÜS */
+  PB.ecrire(p); await PB.pousser(); if(PB.enAttente()) throw new Error(PB.erreur()||'pas encore envoyé');
+}
 const b64d=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
 async function cleCommune(){ if(CLE_C) return CLE_C;
   try{ const {data}=await sb.from('biblio_rows').select('data,deleted').eq('key','s:chiffre-commun').eq('commun',true).eq('deleted',false).limit(1);
-    const k=data&&data[0]&&data[0].data&&data[0].data.k; if(k) CLE_C=await crypto.subtle.importKey('raw',b64d(k),{name:'AES-GCM'},false,['decrypt']); }catch(e){}
+    const k=data&&data[0]&&data[0].data&&data[0].data.k; if(k) CLE_C=await crypto.subtle.importKey('raw',b64d(k),{name:'AES-GCM'},false,['encrypt','decrypt']); }catch(e){}
   return CLE_C; }
+const b64e=u=>{ let s=''; for(let i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(s); };
+async function chiffrerNote(d,cle){ const iv=crypto.getRandomValues(new Uint8Array(12)), ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},cle,new TextEncoder().encode(JSON.stringify({t:d.t||'',d:d.d})));
+  const o=Object.assign({},d); delete o.t; delete o.d; const u=new Uint8Array(12+ct.byteLength); u.set(iv); u.set(new Uint8Array(ct),12); o.z=b64e(u); return o; }
 async function dechiffrerNote(d,cle){ const u=b64d(d.z), x=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},cle,u.slice(12))));
   const o=Object.assign({},d); delete o.z; delete o.zk; o.t=x.t||''; if(x.d!=null) o.d=x.d; return o; }
 const JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
@@ -282,7 +330,8 @@ async function rendreCommun(t){
       const enfants=p=>Object.values(N).filter(r=>r.data.p===p&&!r.data.a).sort((a,b)=>(a.data.o||0)-(b.data.o||0));
       const txt=r=>r.data.z?'<i>note masquée</i>':esc(r.data.t||'');
       const arbre=(p,n)=>{ const L=enfants(p); return L.length&&n<4?'<ul>'+L.map(r=>`<li>${txt(r)}${arbre(r.data.id,n+1)}</li>`).join('')+'</ul>':''; };
-      h=enfants('tmnous').map(r=>`<div class="carte"><h3>${txt(r)}</h3>${arbre(r.data.id,1)}</div>`).join('');
+      NOTES={dossier:!!N.tmnous, o:Math.max(0,...enfants('tmnous').map(r=>+r.data.o||0))};
+      h=enfants('tmnous').map(r=>`<div class="carte"><h3>${txt(r)}</h3>${r.data.d?`<p class="note" style="white-space:pre-wrap;margin:0">${esc(r.data.d)}</p>`:''}${arbre(r.data.id,1)}</div>`).join('');
       if(!h) h='<div class="vide"><p>Pas encore de notes communes.</p></div>';
     } else {
       const {data,error}=await sb.from('rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','p:%');
@@ -293,12 +342,12 @@ async function rendreCommun(t){
     }
   }catch(e){ h=`<div class="vide"><p>Pas lu : ${esc((e&&e.message)||e)}</p></div>`; }
   if(TAB!==t) return;
-  const pasOuvert=PART&&!PART.ouvert?`<div class="bandeau">${IC.cle}<span>Pas encore ouvert pour ${esc(autre())}${PART.partage?' · s’ouvre '+esc(Album.quand(PART.partage)):''}</span></div>`:'';
+  const pasOuvert=PART&&!PART.ouvert?`<div class="bandeau">${IC.cle}<span>Pas encore ouvert pour ${esc(autre())}${PART.auto?' · s’ouvrira avec l’album':PART.partage?' · s’ouvre '+esc(Album.quand(PART.partage)):''}</span></div>`:'';
   $vue.innerHTML=`<div class="liste">${pasOuvert}${h}<a class="btn ouvrir-app" href="${lien[0]}">${lien[1]}</a></div>`;
 }
 function vPreparer(){
   return `<div class="vide" style="align-items:stretch;text-align:left"><h2>Préparer ${esc(nomApp())}</h2>
-  <p class="aide">Tu prépares l’album et tu le remplis ; l’autre personne le verra seulement à partir de la date d’ouverture (le 15.12.2026 à 00:00, modifiable ensuite).</p>
+  <p class="aide">Tu prépares l’album et tu le remplis ; l’autre personne le verra seulement à partir de la date d’ouverture (réglable ensuite dans ⚙).</p>
   <div class="deux"><label class="ch">Toi<input id="p-moi" value="Nicolas" autocomplete="off"></label><label class="ch">Avec<input id="p-autre" value="Chloé" autocomplete="off"></label></div>
   <div class="actions"><button class="btn acc" type="button" data-act="preparer">Préparer</button></div><p class="err" id="p-err"></p></div>`;
 }
@@ -547,7 +596,8 @@ function ouvrirRegl(){
       <p class="note">${DROIT.ouvert?'Déjà ouvert : '+esc(autre())+' voit tout.':'Rien n’est visible pour '+esc(autre())+' avant cette date (heure suisse).'}</p>
       <div class="actions"><input type="datetime-local" id="r-quand" value="${esc(zurichLocal(DROIT.ouverture))}" style="border:1px solid var(--line);border-radius:var(--r-s);padding:9px 10px;background:var(--surface-3,var(--surface));color:var(--ink)"><button class="btn" type="button" data-act="r-date">Changer</button></div><p id="r-date-m" class="note"></p></div>
     <div class="bloc"><h3>Ouverture du partage (agenda, notes, projets)</h3><p class="note" id="r-part-m">…</p>
-      <div class="actions"><input type="datetime-local" id="r-part" style="border:1px solid var(--line);border-radius:var(--r-s);padding:9px 10px;background:var(--surface-3,var(--surface));color:var(--ink)"><button class="btn" type="button" data-act="r-part">Ouvrir à cette date</button><button class="btn lien" type="button" data-act="r-part-non">Pas encore</button></div></div>
+      <div class="actions"><input type="datetime-local" id="r-part" style="border:1px solid var(--line);border-radius:var(--r-s);padding:9px 10px;background:var(--surface-3,var(--surface));color:var(--ink)"><button class="btn" type="button" data-act="r-part">Ouvrir à cette date</button><button class="btn lien" type="button" data-act="r-part-non">Pas encore</button></div>
+      <div class="actions"><button class="btn" type="button" data-act="r-part-album" id="r-part-album">Avec l’album</button></div></div>
     <div class="bloc"><h3>Le dévoilement</h3><p class="note aide">Ce que ${esc(autre())} verra en ouvrant l’album la première fois : le papier kraft et le scotch à tirer.</p>
       <div class="actions"><button class="btn" type="button" data-act="r-devoiler">Voir le dévoilement</button></div></div>
     <div class="bloc"><h3>Place utilisée</h3><p class="note" id="r-place">…</p></div>
@@ -562,6 +612,8 @@ function majPartage(err){ const m=$('r-part-m'); if(!m) return;
   if(err){ m.className='err'; m.textContent=err; return; }
   m.className='note';
   if(!PART){ m.textContent='Pas encore installé (supabase/partage.sql à lancer).'; return; }
+  const ba=$('r-part-album'); if(ba) ba.hidden=!!(PART.auto||PART.ouvert);
+  if(PART.auto&&!PART.ouvert){ m.textContent='Avec l’album : s’ouvre pour '+autre()+' juste après le dévoilement (les photos d’abord, puis les onglets). Tu peux aussi choisir une date à la main.'; return; }
   m.textContent=PART.ouvert?'Ouvert depuis '+Album.quand(PART.partage).replace(/^le /,'le ')+' : les onglets Agenda, Notes et Projets sont visibles pour vous deux.':PART.partage?'S’ouvrira '+Album.quand(PART.partage)+' (heure suisse). Rien n’est visible pour '+autre()+' avant.':'Pas encore : rien n’est visible pour '+autre()+'. Les onglets Agenda, Notes et Projets sont là pour toi seul, pour tester.';
   const i=$('r-part'); if(i&&PART.partage&&!i.value) i.value=zurichLocal(PART.partage); }
 async function majPlace(){ const el=$('r-place'); if(!el) return;
@@ -596,7 +648,7 @@ async function essaiVideo(file){
 
 /* ---------- actions ---------- */
 document.addEventListener('click',async e=>{
-  const tb=e.target.closest('#onglets [data-tab]'); if(tb){ TAB=tb.dataset.tab; try{ sessionStorage.setItem('album-onglet',TAB); }catch(x){} majOnglets(); rendre(); return; }
+  const tb=e.target.closest('#onglets [data-tab]'); if(tb){ TAB=tb.dataset.tab; ongletVu(TAB); try{ sessionStorage.setItem('album-onglet',TAB); }catch(x){} majOnglets(); rendre(); return; }
   const o=e.target.closest('[data-ouvrir]'); if(o){ ouvrir(o.dataset.ouvrir); return; }
   const ra=e.target.closest('[data-ret-a]'); if(ra){ FORM.anciens.splice(+ra.dataset.retA,1); const c=$('f-couv'); if(c){ c.innerHTML=''; c.dataset.code=''; } rendrePrevs(); return; }
   const cv=e.target.closest('[data-couv]'); if(cv){ ouvrirCouv(cv.dataset.couv); return; }
@@ -606,7 +658,10 @@ document.addEventListener('click',async e=>{
   if(a==='voile'){ if(e.target===b&&DOWN===b&&!ENVOI) fermer(); return; }
   if(a==='vider'){ if(!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Toucher encore pour vider'; return; } return ouvrirForm(FORM&&FORM.id,true); }
   if(a==='fermer'){ if(!ENVOI) fermer(); return; }
-  if(a==='ajouter') return ouvrirForm(null);
+  if(a==='ajouter'){ if(TAB==='agenda'&&ongletsOk()) return nouvelEvenement(); if(TAB==='notes'&&ongletsOk()) return feuilleNote(); if(TAB==='projets'&&ongletsOk()) return feuilleProjet(); return ouvrirForm(null); }
+  if(a==='n-ok'||a==='p-ok'){ const n=a==='n-ok', t=(n?$('n-t'):$('p-n')).value.trim(), er=$(n?'n-err':'p-err'); if(!t){ er.textContent=n?'Un titre, au moins.':'Un nom, au moins.'; return; }
+    b.disabled=true; try{ if(n) await creerNote(t,$('n-d').value.trim()); else await creerProjet(t,$('p-e').value.trim()); fermer(); rendre(); toast(n?'Note ajoutée':'Projet ajouté'); }
+    catch(x){ b.disabled=false; er.textContent=(x&&x.message)||String(x); } return; }
   if(a==='modifier'&&VIS) return ouvrirForm(VIS.id);
   if(a==='prec') return aller(-1);
   if(a==='suiv') return aller(1);
@@ -625,6 +680,7 @@ document.addEventListener('click',async e=>{
       m.className=okR?'ok':'err'; m.textContent=okR?'Règle en place : Locus peut envoyer et lire les fichiers.':(a==='r-cors-voir'&&d.statut===404?'Pas encore de règle.':'Réponse '+d.statut+' : '+(d.regle||'').slice(0,200)); }
     catch(err){ m.className='err'; m.textContent=err.message; } return; }
   if(a==='r-essai') return $('i-essai').click();
+  if(a==='r-part-album'){ const {data,error}=await sb.rpc('partage_avec_album'); if(error) return majPartage(error.message); PART=data; majOnglets(); majPartage(); rendre(); return; }
   if(a==='r-part'||a==='r-part-non'){ const v=a==='r-part'?$('r-part').value:null; if(a==='r-part'&&!v) return majPartage('Choisis une date et une heure.');
     if(a==='r-part-non'&&!b.dataset.sur){ b.dataset.sur='1'; b.textContent='Toucher encore : refermer le partage'; return; }
     const {data,error}=await sb.rpc('partage_ouvrir',{p_quand:v?new Date(v).toISOString():null}); if(error) return majPartage(error.message);
@@ -643,7 +699,11 @@ document.addEventListener('input',e=>{ if(e.target.id==='f-jour') e.target.datas
 /* le dévoilement : la première fois que l'autre personne ouvre l'album (commun/album.js, album/devoiler.js) */
 const Q=new URLSearchParams(location.search);
 let DEVOILE=null;
-function devoiler(essai,jour){ if(DEVOILE) return DEVOILE; DEVOILE=Devoiler.montrer({jour:jour||new Date().getDate()}).then(()=>{ DEVOILE=null; if(!essai) Album.marquerDevoile(sb,UID); });
+function devoiler(essai,jour){ if(DEVOILE) return DEVOILE; DEVOILE=Devoiler.montrer({jour:jour||new Date().getDate()}).then(async()=>{ DEVOILE=null; if(essai) return;
+    /* le partage « avec l'album » s'ouvre quand la ligne s:album-vu arrive sur le serveur : l'attendre, puis relire le droit,
+       sans recharger ; rester sur les photos ; les onglets apparaissent avec leur point « nouveau » */
+    await Album.marquerDevoile(sb,UID); TAB='souvenirs'; try{ sessionStorage.setItem('album-onglet',TAB); }catch(e){}
+    await tirerPartage(); rendre(); });
   if(Q.has('devoiler')) history.replaceState(null,'',location.pathname); return DEVOILE; }
 const jourOuverture=()=>DROIT&&DROIT.ouverture?+new Intl.DateTimeFormat('fr-CH',{timeZone:'Europe/Zurich',day:'numeric'}).format(new Date(DROIT.ouverture)):new Date().getDate();
 async function entrer(user){
@@ -655,7 +715,7 @@ async function entrer(user){
   if(!DROIT||!DROIT.moi){ ROWS={}; try{ localStorage.removeItem(CK()); }catch(e){} rendre(); return; }
   if(Q.get('devoiler')==='essai'&&DROIT.proprio) devoiler(true,jourOuverture());
   else if(!DEVOILE&&await Album.aDevoiler(sb,UID)) devoiler(false);
-  await tirerPartage(); rendre(); await tirer(); Album.copieAuto(sb,UID,nomApp());
+  await Album.verifierDevoile(sb,UID); await tirerPartage(); rendre(); await tirer(); Album.copieAuto(sb,UID,nomApp());
 }
 async function start(){
   if('serviceWorker' in navigator){ try{ navigator.serviceWorker.register('../sw.js',{scope:'../'}); }catch(e){} }

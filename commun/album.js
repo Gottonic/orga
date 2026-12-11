@@ -150,15 +150,27 @@
      (ligne s:album-vu, à elle) pour ne pas le rejouer sur un autre appareil */
   const KV = (uid) => 'locus-album-vu-' + (uid || '');
   const devoile = (uid) => { const d = droit(uid); return !d || d.proprio || !!lireLS(KV(uid)); };
+  /* KO : la ligne s:album-vu est bien sur le serveur. C'est elle qui ouvre le partage « avec l'album » (supabase/partage.sql,
+     11.12) : tant qu'elle n'y est pas (envoi raté, hors ligne), on la réécrit à chaque chargement. */
+  const KO = (uid) => 'locus-album-vu-ok-' + (uid || '');
   async function aDevoiler(sb, uid) {
     const d = droit(uid); if (!d || d.proprio || !d.ouvert || lireLS(KV(uid))) return false;
-    try { const { data, error } = await sb.from('biblio_rows').select('data,deleted').eq('key', 's:album-vu').maybeSingle();
-      if (!error && data && !data.deleted) { ecrireLS(KV(uid), data.data || { le: true }); return false; } } catch (e) {}
+    try { const { data, error } = await sb.from('biblio_rows').select('data,deleted').eq('user_id', uid).eq('key', 's:album-vu').maybeSingle();
+      if (!error && data && !data.deleted) { ecrireLS(KV(uid), data.data || { le: true }); ecrireLS(KO(uid), 1); return false; } } catch (e) {}
     return true;
   }
-  async function marquerDevoile(sb, uid) {
-    const v = { le: new Date().toISOString() }; ecrireLS(KV(uid), v);
-    try { await sb.from('biblio_rows').upsert({ user_id: uid, key: 's:album-vu', data: v, deleted: false }, { onConflict: 'user_id,key' }); } catch (e) {}
+  async function envoyerVu(sb, uid, v) {
+    try { const { error } = await sb.from('biblio_rows').upsert({ user_id: uid, key: 's:album-vu', data: v, deleted: false }, { onConflict: 'user_id,key' });
+      if (error) throw error; ecrireLS(KO(uid), 1); return true; } catch (e) { ecrireLS(KO(uid), null); return false; }
   }
-  window.Album = { devoile, aDevoiler, marquerDevoile, droit, visible, tirerDroit, quand, nomDe, liens, appeler, copier, copieAuto, etatCopie, texte, place, placeTexte };
+  /* fin du papier kraft : noter et attendre l'écriture ; vrai si elle est sur le serveur */
+  async function marquerDevoile(sb, uid) { const v = { le: new Date().toISOString() }; ecrireLS(KV(uid), v); return envoyerVu(sb, uid, v); }
+  /* au chargement (accueil, album) : vrai si la ligne manquait et vient d'être écrite (relire alors partage_droit) */
+  async function verifierDevoile(sb, uid) {
+    const d = droit(uid), v = lireLS(KV(uid)); if (!sb || !d || d.proprio || !d.ouvert || !v || lireLS(KO(uid)) || !navigator.onLine) return false;
+    try { const { data, error } = await sb.from('biblio_rows').select('key,deleted').eq('user_id', uid).eq('key', 's:album-vu').maybeSingle();
+      if (error) return false; if (data && !data.deleted) { ecrireLS(KO(uid), 1); return false; } } catch (e) { return false; }
+    return envoyerVu(sb, uid, v && v.le ? v : { le: new Date().toISOString() });
+  }
+  window.Album = { devoile, aDevoiler, marquerDevoile, verifierDevoile, droit, visible, tirerDroit, quand, nomDe, liens, appeler, copier, copieAuto, etatCopie, texte, place, placeTexte };
 })();

@@ -950,7 +950,7 @@ async function entrer(user){
   PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); album(); }
 /* l'album à deux : le droit d'y accéder (la base répond null tant qu'il n'est pas ouvert pour la personne), puis la copie sur l'ordinateur */
 function album(){ if(!window.Album||!UID) return; const avant=Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID));
-  Album.tirerDroit(sb,UID).then(async()=>{ if(await Album.aDevoiler(sb,UID)){ location.href='album/?devoiler=1'; return; } if(Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID))!==avant&&$plein.hidden) render(); Album.copieAuto(sb,UID,window.LocusProfil?LocusProfil.nom(prof(),'album'):'TMNOÜS'); }).catch(()=>{}); }
+  Album.tirerDroit(sb,UID).then(async()=>{ if(await Album.aDevoiler(sb,UID)){ location.href='album/?devoiler=1'; return; } Album.verifierDevoile(sb,UID); if(Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID))!==avant&&$plein.hidden) render(); Album.copieAuto(sb,UID,window.LocusProfil?LocusProfil.nom(prof(),'album'):'TMNOÜS'); }).catch(()=>{}); }
 /* ===== Carte « Aujourd'hui » (retours de Chloé du 07.12, point 8 ; réglage Mon Locus › Aujourd'hui : Neutre oui, Village non) =====
    Les tâches du jour et en retard, à cocher, puis les échéances proches : C.duJour(). Cocher passe par C.cocherEl, comme le
    calendrier, l'Admin et l'Établi : une tâche cochée ici l'est partout. Toucher une échéance ouvre la fiche de la tâche. */
