@@ -132,7 +132,14 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 .points i.on{opacity:1}
 .ot-t .pt{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
 .biblio{background:var(--surface);border-radius:var(--r);padding:6px 4px}
-.biblio iframe{display:block;width:100%;border:0;background:transparent;min-height:120px}
+.biblio iframe{display:block;width:100%;border:0;background:transparent;min-height:120px;transition:opacity .15s}
+.biblio iframe.attend{opacity:0}
+.biblio.attend{background:var(--surface) linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 5%,transparent),transparent) 0 0/200% 100% no-repeat;animation:luit 1.2s linear infinite}
+@keyframes luit{from{background-position:150% 0}to{background-position:-50% 0}}
+/* l'onglet Notes : la Bibliothèque reste chargée d'un onglet à l'autre (11.12) ; cachée hors de l'onglet, sans être retirée */
+.notes-cadre{max-width:1600px;margin:0 auto;padding:0 14px calc(110px + env(safe-area-inset-bottom,0px))}
+.notes-cadre.cache{position:absolute;left:-300vw;top:0;width:min(760px,100vw);visibility:hidden;pointer-events:none}
+body.onglet-notes main{padding-bottom:10px}
 .liste{display:flex;flex-direction:column;gap:10px;max-width:760px;margin:0 auto}
 .carte{background:var(--surface);color:var(--ink);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
 .carte h3{margin:0;font:600 15px/1.25 var(--f-body);display:flex;align-items:center;gap:8px}
@@ -184,6 +191,7 @@ iframe.dans.vu{opacity:1;pointer-events:auto}
 <body>
 <header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom" id="nom">TMNOÜS</h1><button class="sync" id="sync" data-sync aria-label="État de la synchronisation">…</button><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button><button class="oh-b" type="button" id="b-regl" data-act="reglages" aria-label="Réglages de l'album" hidden><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/></svg></button></div><nav class="ot" id="onglets" aria-label="Sections" hidden><button class="ot-t" data-tab="souvenirs">Souvenirs</button><button class="ot-t" data-tab="agenda">Agenda</button><button class="ot-t" data-tab="notes">Notes</button><button class="ot-t" data-tab="projets">Projets</button></nav></header>
 <main id="vue"></main>
+<section class="notes-cadre cache" id="notes-cadre" aria-label="Notes communes"><div class="liste"><div class="biblio"><iframe id="biblio" title="Notes communes"></iframe></div><a class="btn ouvrir-app" href="../bibliotheque/">Mes notes</a></div></section>
 <button class="fab" id="fab" type="button" data-act="ajouter" aria-label="Ajouter un souvenir" hidden><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14M3 10h14"/></svg></button>
 <div id="couche"></div>
 <div class="toast" id="toast" hidden></div>
@@ -224,11 +232,16 @@ const ongletsOk=()=>!!(PART&&(PART.ouvert||PART.proprio)&&DROIT&&DROIT.moi);
 const KVU=()=>'album-onglets-vus-'+UID;
 const ongletsVus=()=>{ try{ return JSON.parse(localStorage.getItem(KVU())||'[]'); }catch(e){ return []; } };
 function ongletVu(t){ const L=ongletsVus(); if(!L.includes(t)){ L.push(t); try{ localStorage.setItem(KVU(),JSON.stringify(L)); }catch(e){} } }
-function majOnglets(){ const ok=ongletsOk(); $('onglets').hidden=!ok; if(!ok) TAB='souvenirs';
+function majOnglets(){ const ok=ongletsOk(); $('onglets').hidden=!ok; if(!ok) TAB='souvenirs'; else prechargerNotes();
   const vus=ongletsVus(), points=ok&&PART&&PART.ouvert&&!PART.proprio;
   document.querySelectorAll('#onglets .ot-t').forEach(b=>{ if(b.dataset.tab===TAB) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
     let pt=b.querySelector('.pt'); const montrer=points&&b.dataset.tab!=='souvenirs'&&!vus.includes(b.dataset.tab);
     if(montrer&&!pt){ pt=document.createElement('i'); pt.className='pt'; pt.setAttribute('aria-label','nouveau'); b.appendChild(pt); } else if(!montrer&&pt) pt.remove(); }); }
+/* dès que les onglets sont là, les notes communes se chargent en arrière-plan (un peu plus tard), pour s'ouvrir tout de suite */
+let notesPre=false;
+function prechargerNotes(){ if(notesPre||!ongletsOk()) return; notesPre=true; setTimeout(async()=>{ try{
+  const {data}=await sb.from('biblio_rows').select('key').eq('key','n:tmnous').eq('commun',true).eq('deleted',false).limit(1);
+  NOTES.dossier=!!(data&&data.length); if(NOTES.dossier) biblioCharger(); }catch(e){} },1500); }
 const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const auj=()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const dateFr=j=>{ if(!j) return ''; const d=new Date(j+'T12:00:00'); return d.getDate()+(d.getDate()===1?'er':'')+' '+MOIS[d.getMonth()]+' '+d.getFullYear(); };
@@ -267,6 +280,7 @@ async function chargerImages(racine){
 /* ---------- la vitrine ---------- */
 function rendre(){
   if(!UID) return;
+  if(!(TAB==='notes'&&ongletsOk())) notesCadre(false);
   $('nom').textContent=nomApp(); document.title=nomApp();
   if(!DROIT){ $('fab').hidden=true; $('b-regl').hidden=true; $vue.innerHTML=`<div class="vide"><p>Cette page est vide.</p><a class="btn" href="../">Retour à l’accueil</a></div>`; return; }
   if(DROIT.libre){ $('fab').hidden=true; $('b-regl').hidden=true; $vue.innerHTML=vPreparer(); return; }
@@ -295,12 +309,15 @@ function rendre(){
 }
 /* ---------- agenda, notes et projets communs (lecture ; on modifie dans le calendrier, les Notes et l'Établi) ---------- */
 let CLE_C=null, NOTES={dossier:false,o:0}, BIBH=160;
-addEventListener('message',e=>{ const d=e.data, f=$('biblio'); if(!d||typeof d.biblioH!=='number'||e.origin!==location.origin||!f||f.contentWindow!==e.source) return; BIBH=Math.max(120,Math.ceil(d.biblioH)); f.style.height=BIBH+'px'; biblioPret(f); });
-/* l'iframe reste invisible tant que la Bibliothèque n'a pas dessiné la vue TMNOÜS (sinon on voit sa page classique un instant, 11.12) */
-function biblioPret(f){ if(!f||f.style.visibility!=='hidden') return; let ok=false;
-  try{ const doc=f.contentDocument; ok=!!(doc&&doc.documentElement.classList.contains('seul')&&doc.getElementById('syncd')); }catch(e){ ok=true; }
-  if(ok) f.style.visibility=''; }
-setInterval(()=>{ const f=$('biblio'); if(f&&f.style.visibility==='hidden'){ biblioPret(f); f._t=(f._t||0)+1; if(f._t>12) f.style.visibility=''; } },250); /* filet : visible après 3 s quoi qu'il arrive */
+addEventListener('message',e=>{ const d=e.data, f=$('biblio'); if(!d||e.origin!==location.origin||!f||f.contentWindow!==e.source) return;
+  if(typeof d.biblioH==='number'){ BIBH=Math.max(120,Math.ceil(d.biblioH)); f.style.height=BIBH+'px'; }
+  if(d.biblioPret) biblioMontrer(); });
+/* les notes communes (11.12) : la Bibliothèque est chargée une fois, en arrière-plan, et reste là d'un onglet à l'autre ;
+   elle ne se montre qu'une fois tout relu et ouvert (message biblioPret), pour ne jamais voir sa page classique ni des lignes masquées */
+function biblioMontrer(){ const f=$('biblio'); if(!f) return; clearTimeout(f._t); f.classList.remove('attend'); f.parentNode.classList.remove('attend'); }
+function biblioCharger(){ const f=$('biblio'); if(!f||f.dataset.src) return; f.dataset.src='1'; f.classList.add('attend'); f.parentNode.classList.add('attend'); f.style.height=BIBH+'px';
+  f.src='../bibliotheque/?seul=tmnous&dans=tmnous'; f._t=setTimeout(biblioMontrer,6000); /* filet : visible après 6 s quoi qu'il arrive */ }
+function notesCadre(voir){ const c=$('notes-cadre'); c.classList.toggle('cache',!voir); document.body.classList.toggle('onglet-notes',!!voir); if(voir) biblioCharger(); }
 /* ---------- créer depuis TMNOÜS (11.12) : événement (éditeur du calendrier), note (dossier TMNOÜS des Notes), projet (domaine TMNOÜS) ---------- */
 const charge=src=>new Promise((ok,ko)=>{ if(document.querySelector(`script[src="${src}"]`)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=()=>ok(); s.onerror=()=>ko(new Error('chargement de '+src)); document.head.appendChild(s); });
 let CAL=null, PB=null;
@@ -374,7 +391,7 @@ const JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
 const qui=uid=>Album.nomDe(DROIT,uid)||(PART&&PART.noms&&PART.noms[uid])||'';
 async function rendreCommun(t){
   const lien={agenda:['../calendrier/','Mon calendrier'],notes:['../bibliotheque/','Mes notes'],projets:['../etabli/','Mes projets']}[t];
-  $vue.innerHTML='<div class="liste"><p class="note">…</p></div>';
+  if(t==='notes'&&NOTES.dossier){ notesCadre(true); $vue.innerHTML=''; } else $vue.innerHTML='<div class="liste"><p class="note">…</p></div>';
   let h='';
   try{
     if(t==='agenda'){
@@ -418,7 +435,7 @@ async function rendreCommun(t){
          mêmes fonctions (écrire, imbriquer, zoomer, cocher, masquage commun…) ; sa hauteur suit son contenu (message biblioH) */
       const {data}=await sb.from('biblio_rows').select('key').eq('key','n:tmnous').eq('commun',true).eq('deleted',false).limit(1);
       NOTES.dossier=!!(data&&data.length);
-      h=NOTES.dossier?`<div class="biblio"><iframe id="biblio" src="../bibliotheque/?seul=tmnous&dans=tmnous" title="Notes communes" style="height:${BIBH}px;visibility:hidden"></iframe></div>`
+      h=NOTES.dossier?''
         :'<div class="vide"><p>Ouvre une fois les Notes : le dossier TMNOÜS s’y crée.</p></div>';
     } else {
       const {data,error}=await sb.from('rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','p:%');
@@ -430,7 +447,8 @@ async function rendreCommun(t){
   }catch(e){ h=`<div class="vide"><p>Pas lu : ${esc((e&&e.message)||e)}</p></div>`; }
   if(TAB!==t) return;
   const pasOuvert=PART&&!PART.ouvert?`<div class="bandeau">${IC.cle}<span>Pas encore ouvert pour ${esc(autre())}${PART.auto?' · s’ouvrira avec l’album':PART.partage?' · s’ouvre '+esc(Album.quand(PART.partage)):''}</span></div>`:'';
-  $vue.innerHTML=`<div class="liste">${pasOuvert}${h}<a class="btn ouvrir-app" href="${lien[0]}">${lien[1]}</a></div>`;
+  const notes=t==='notes'&&NOTES.dossier; notesCadre(notes);
+  $vue.innerHTML=notes?(pasOuvert?`<div class="liste">${pasOuvert}</div>`:''):`<div class="liste">${pasOuvert}${h}<a class="btn ouvrir-app" href="${lien[0]}">${lien[1]}</a></div>`;
 }
 function vPreparer(){
   return `<div class="vide" style="align-items:stretch;text-align:left"><h2>Préparer ${esc(nomApp())}</h2>

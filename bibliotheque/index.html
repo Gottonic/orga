@@ -71,6 +71,7 @@ a.chip{color:inherit;text-decoration:none}
 .vues button{border:0;background:none;padding:6px 10px;display:flex;gap:5px;align-items:center;color:var(--ink)}
 .vues button[aria-pressed="true"]{background:var(--bord);color:#FFF6EC}
 .vues .ic{width:15px;height:15px;vertical-align:0}
+.vues-seul{display:flex;justify-content:flex-end;margin:0 0 10px}
 @media (max-width:520px){.vues button span{display:none}}
 h2.titre{align-items:center}
 .pt{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--pc,var(--muted));margin-right:6px;vertical-align:0;flex:none}
@@ -531,7 +532,8 @@ function vProjets(){
    - Arbre : la vue Workflowy, ordre à la main. La vue choisie est gardée sur l'appareil. */
 const VUES=[['postits','Post-its','<rect x="3" y="3" width="6" height="6"/><rect x="11" y="3" width="6" height="6"/><rect x="3" y="11" width="6" height="6"/><rect x="11" y="11" width="6" height="6"/>'],
   ['liste','Liste','<path d="M3 5h14M3 10h14M3 15h14"/>'],['arbre','Arbre','<path d="M4 4h.01M8 4h9M7 10h.01M11 10h6M7 15h.01M11 15h6"/>']];
-function vueNotes(){ try{ const v=localStorage.getItem('biblio-vue'); if(v) return v; }catch(e){} return matchMedia('(pointer:coarse)').matches?'postits':'arbre'; }
+const VKEY=SEUL==='tmnous'?'biblio-vue-tmnous':'biblio-vue'; /* TMNOÜS garde sa propre vue (11.12) */
+function vueNotes(){ try{ const v=localStorage.getItem(VKEY); if(v) return v; }catch(e){} return matchMedia('(pointer:coarse)').matches?'postits':'arbre'; }
 const vuesHtml=()=>{ const v=vueNotes(); return `<span class="vues" role="group" aria-label="Vue">${VUES.map(([k,n,ic])=>`<button type="button" data-act="vue" data-v="${k}" aria-pressed="${v===k}" title="${n}"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true">${ic}</svg><span>${n}</span></button>`).join('')}</span>`; };
 const PASTELS=['#F2C94C','#F4A261','#E5989B','#8ECAE6','#90BE6D','#B392AC','#F28482','#84A59D','#E9C46A','#A0C4FF'];
 const pastel=id=>{ let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))|0; return PASTELS[Math.abs(h)%PASTELS.length]; };
@@ -586,7 +588,7 @@ function dosSheet(id){ const n=N[id]; if(!n) return; const cur=n.col||'';
   $sheet.dataset.col=cur; $scrim.hidden=false; }
 /* corbeille à deux touchers : le premier demande « Supprimer ? » (3 s), le second supprime la note et tout ce qu'elle contient (↶ pour revenir) */
 const corbeille=(id,txt)=>`<button type="button" class="corb${txt?' chip':''}" data-act="noteSuppr" data-id="${id}" aria-label="${txt||'Supprimer la note'}" title="Supprimer la note"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg><span>${txt?esc(txt):''}</span></button>`;
-function noteNouvelle(){ const DS=dossiers(), f=ui.filtre&&ui.filtre!=='tout'?ui.filtre:'notes', d=DS.find(x=>x.k===f)||DOS_NOTES;
+function noteNouvelle(){ const DS=dossiers(), f=ui.filtre&&ui.filtre!=='tout'?ui.filtre:'notes', d=SEUL===TMN?{racine:TMN}:DS.find(x=>x.k===f)||DOS_NOTES;
   couper(); const n=nouvelle(d.racine,ordreDebut(d.racine),''); ui.note=n.id; ui.zoom=null; window.scrollTo(0,0); render();
   const t=document.querySelector('textarea.titreN'); if(t) try{ t.focus(); }catch(e){} }
 function noteFermer(){ const n=N[ui.note]; if(n&&!n.t&&!enfants(n.id,true).length&&n.d==null) supprimer(n); ui.note=null; ui.zoom=null; window.scrollTo(0,0); render(); }
@@ -603,8 +605,16 @@ function vPage(){
   <div class="chips"><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>${vide?'<button class="chip" data-act="modele">+ Plan / À faire / Ressources / Journal</button>':''}${did!=='autres'?`<a class="chip" href="../etabli/#projets" style="text-decoration:none">Domaine dans l’Établi</a>`:''}</div>
   ${editeur(r)}`; }
 /* mode « seul » : les notes d'un projet, montrées dans l'Établi */
+/* TMNOÜS (onglet Notes de l'espace commun, 11.12) : les trois vues des Notes, Post-its, Liste, Arbre, sur le seul dossier TMNOÜS ;
+   une note s'ouvre comme dans les Notes (titre, contenu, dossier, archiver, supprimer) */
+function vTmnous(v){ const K=indexer(), d={k:'l:'+TMN,nom:'TMNOÜS',col:TMN_COL,racine:TMN}, L=toutesNotes(K,[d],'tout');
+  const tete=`${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="row" style="align-items:center"><button class="btn" data-act="noteNew">+ Note</button>${vuesHtml()}</div>`;
+  if(!L.length) return tete+'<p class="note">Pas encore de note ici. « + Note » pour en écrire une.</p>';
+  if(v==='postits') return tete+`<div class="murs">${L.map(x=>`<button class="pi" data-act="noteOuvrir" data-id="${x.n.id}" style="--pc:${pastel(x.n.id)}"><b>${esc(titreDe(x))}</b>${corpsDe(x).length?`<span>${esc(corpsDe(x).slice(0,6).join('\n'))}</span>`:''}<small>${esc(quand(x.m))}</small></button>`).join('')}</div>`;
+  return tete+`<ul class="nliste">${L.map(x=>`<li class="avec-corb"><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button>${corbeille(x.n.id)}</li>`).join('')}</ul>`; }
 function vSeul(){ const vide=!enfants(SEUL).length; setTimeout(annoncerAttente,0);
-  return `${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="chips"${DANS?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}</div>${editeur(SEUL)}`; } /* 08.12 (inventaire, ETA-13) : plus de modèle Plan / À faire / Ressources / Journal dans la fiche projet ; les notes déjà écrites ne changent pas */
+  if(SEUL===TMN){ if(ui.note&&N[ui.note]) return vNote(); const v=vueNotes(); if(v==='postits'||v==='liste') return vTmnous(v); }
+  return `${SEUL===TMN?`<div class="vues-seul">${vuesHtml()}</div>`:''}${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="chips"${DANS?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}</div>${editeur(SEUL)}`; } /* 08.12 (inventaire, ETA-13) : plus de modèle Plan / À faire / Ressources / Journal dans la fiche projet ; les notes déjà écrites ne changent pas */
 function vJournal(){
   const k=ui.wk||(ui.wk=wkKey(new Date())), w=W[k]||{};
   return `<h2 class="titre">Journal</h2>
@@ -699,7 +709,7 @@ function render(){
   document.querySelectorAll('.ot-t').forEach(t=>{ if(t.dataset.tab===ui.tab) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
   $view.innerHTML=SEUL?vSeul():ui.tab==='vide'?vVide():ui.tab==='projets'?vProjets():ui.tab==='journal'?vJournal():vChercher();
   apresRendu(); if(ui.tab==='chercher'&&!ui.focus){ const i=document.getElementById('i-q'); if(i&&document.activeElement!==i&&!ui.q) try{ i.focus(); }catch(e){} } }
-function rootActuel(){ if(SEUL) return SEUL; if(ui.tab==='projets'&&ui.note&&N[ui.note]) return ui.note; return ui.tab==='vide'?'vide':ui.tab==='journal'?'j:'+(ui.wk||wkKey(new Date())):ui.tab==='projets'?(ui.page||'arbre'):null; }
+function rootActuel(){ if(SEUL) return SEUL===TMN&&ui.note&&N[ui.note]?ui.note:SEUL; if(ui.tab==='projets'&&ui.note&&N[ui.note]) return ui.note; return ui.tab==='vide'?'vide':ui.tab==='journal'?'j:'+(ui.wk||wkKey(new Date())):ui.tab==='projets'?(ui.page||'arbre'):null; }
 /* L'adresse ne change pas en changeant d'onglet ou de page : Vivaldi sur Android relit alors la couleur de la barre d'état,
    ignore la balise theme-color et prend une couleur au hasard dans la page. Le #… de l'adresse n'est lu qu'à l'ouverture. */
 function aller(tab,page,zoom){ ui.tab=tab; ui.page=page||null; ui.zoom=zoom||null; ui.note=null; window.scrollTo(0,0); render(); }
@@ -867,7 +877,7 @@ document.addEventListener('click',e=>{
   if(a==='page'){ ui.page=el.dataset.r||null; ui.zoom=null; ui.note=null; window.scrollTo(0,0); render(); return; }
   if(['chSheet','chActiver','chArreter'].includes(a)){ chAction(a,el); return; }
   if(a==='archP'){ ui.archP=!ui.archP; render(); return; }
-  if(a==='vue'){ try{ localStorage.setItem('biblio-vue',el.dataset.v); }catch(err){} ui.zoom=null; if(el.dataset.v==='liste') ui.filtre=null; render(); return; }
+  if(a==='vue'){ try{ localStorage.setItem(VKEY,el.dataset.v); }catch(err){} ui.zoom=null; if(el.dataset.v==='liste') ui.filtre=null; render(); return; }
   if(a==='filtre'){ ui.filtre=el.dataset.f||null; window.scrollTo(0,0); render(); return; }
   if(a==='noteNew'){ noteNouvelle(); return; }
   if(a==='noteSuppr'){ const n=N[id]; if(!n) return;
@@ -935,6 +945,7 @@ async function enter(user){
   const relire=await majPartage();
   await Promise.all([pull(!c||relire),PB.tirer()]); sansEmojisJournal();
   try{ await chPreparer(); }catch(e){} if(!editing()) render(); push();
+  if(DANS) requestAnimationFrame(()=>{ try{ parent.postMessage({biblioPret:true,seul:SEUL},location.origin); }catch(e){} }); /* tout est relu et ouvert : la fenêtre peut se montrer (TMNOÜS, 11.12) */
   { const v=versLocus('bibliotheque'); if(v&&v.id&&N[v.id]){ const b=document.createElement('button'); b.hidden=true; b.dataset.act='aller'; b.dataset.id=v.id; document.body.appendChild(b); b.click(); b.remove(); } }
 }
 document.getElementById('loginForm').addEventListener('submit',async e=>{ e.preventDefault();
