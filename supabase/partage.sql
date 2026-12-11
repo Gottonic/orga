@@ -17,6 +17,9 @@ create index if not exists locus_evenements_commun on public.locus_evenements (j
 
 -- date d'ouverture du partage (vide = fermé ; Nicolas la pose quand il veut)
 alter table public.album_conf add column if not exists partage timestamptz;
+-- partage_auto (11.12) : le partage s'ouvre tout seul au moment où l'autre membre a vu le dévoilement de l'album
+-- (sa ligne biblio_rows s:album-vu, écrite à la fin du papier kraft) : elle tombe d'abord sur les photos, puis le reste apparaît.
+alter table public.album_conf add column if not exists partage_auto boolean not null default false;
 
 -- p : propriétaire de la ligne. Vrai si l'appelant et le propriétaire sont les deux membres et que le partage est ouvert.
 create or replace function public.partage_peut(p uuid) returns boolean
@@ -37,7 +40,8 @@ begin
   if not found or c.proprio is null or c.membre is null then return null; end if;
   if auth.uid() = c.proprio then
     return jsonb_build_object('moi', auth.uid(), 'proprio', true, 'autre', c.membre, 'noms', c.noms,
-      'partage', c.partage, 'ouvert', c.partage is not null and now() >= c.partage);
+      'partage', c.partage, 'ouvert', c.partage is not null and now() >= c.partage,
+      'auto', c.partage_auto and c.partage is null, 'album', c.ouverture);
   end if;
   if auth.uid() = c.membre and c.partage is not null and now() >= c.partage then
     return jsonb_build_object('moi', auth.uid(), 'proprio', false, 'autre', c.proprio, 'noms', c.noms,
@@ -46,14 +50,39 @@ begin
   return null;
 end $$;
 
--- Nicolas pose (ou retire, avec null) la date d'ouverture du partage
+-- Nicolas pose (ou retire, avec null) la date d'ouverture du partage ; une date choisie à la main remplace « avec l'album »
 create or replace function public.partage_ouvrir(p_quand timestamptz) returns jsonb
 language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null or auth.uid() is distinct from (select proprio from public.album_conf where id = 1) then raise exception 'pas permis'; end if;
-  update public.album_conf set partage = p_quand where id = 1;
+  update public.album_conf set partage = p_quand, partage_auto = false where id = 1;
   return public.partage_droit();
 end $$;
+
+-- Nicolas choisit « s'ouvre avec l'album » : date vidée, ouverture au dévoilement (11.12)
+create or replace function public.partage_avec_album() returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or auth.uid() is distinct from (select proprio from public.album_conf where id = 1) then raise exception 'pas permis'; end if;
+  update public.album_conf set partage = null, partage_auto = true where id = 1;
+  return public.partage_droit();
+end $$;
+
+-- le déclencheur : quand l'autre membre note le dévoilement vu (s:album-vu), après l'ouverture de l'album, le partage s'ouvre
+create or replace function public.partage_au_devoilement() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not new.deleted then
+    update public.album_conf c set partage = now()
+     where c.id = 1 and c.partage_auto and c.partage is null
+       and new.user_id = c.membre and now() >= c.ouverture;
+  end if;
+  return new;
+end $$;
+drop trigger if exists biblio_rows_partage_devoilement on public.biblio_rows;
+create trigger biblio_rows_partage_devoilement after insert or update on public.biblio_rows
+  for each row when (new.key = 's:album-vu') execute function public.partage_au_devoilement();
+revoke all on function public.partage_au_devoilement() from public, anon, authenticated;
 
 -- Règles d'accès : ses lignes, plus les lignes communes de l'autre membre une fois le partage ouvert.
 drop policy if exists "lire ses lignes"     on public.rows;
@@ -114,12 +143,14 @@ create trigger rows_partage_garde before update on public.rows for each row exec
 create trigger biblio_rows_partage_garde before update on public.biblio_rows for each row execute function public.partage_garde();
 create trigger locus_evenements_partage_garde before update on public.locus_evenements for each row execute function public.partage_garde();
 
-revoke all on function public.partage_peut(uuid), public.partage_droit(), public.partage_ouvrir(timestamptz) from public, anon;
-grant execute on function public.partage_peut(uuid), public.partage_droit(), public.partage_ouvrir(timestamptz) to authenticated;
+revoke all on function public.partage_peut(uuid), public.partage_droit(), public.partage_ouvrir(timestamptz), public.partage_avec_album() from public, anon;
+grant execute on function public.partage_peut(uuid), public.partage_droit(), public.partage_ouvrir(timestamptz), public.partage_avec_album() to authenticated;
 
 notify pgrst, 'reload schema';
 
 select 'partage prêt' as resultat,
-       case when partage is null then 'fermé (rien ne change pour personne)'
-            else to_char(partage at time zone 'Europe/Zurich', 'DD.MM.YYYY HH24:MI') end as ouverture_du_partage
+       case when partage is null and partage_auto then 'avec l''album : juste après le dévoilement'
+            when partage is null then 'fermé (rien ne change pour personne)'
+            else to_char(partage at time zone 'Europe/Zurich', 'DD.MM.YYYY HH24:MI') end as ouverture_du_partage,
+       to_char(ouverture at time zone 'Europe/Zurich', 'DD.MM.YYYY HH24:MI') as ouverture_de_l_album
 from public.album_conf where id = 1;

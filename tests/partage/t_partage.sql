@@ -66,3 +66,34 @@ select set_config('request.jwt.claim.sub', :'N', false);
 select public.partage_ouvrir(null) is not null as referme;
 select set_config('request.jwt.claim.sub', :'C', false);
 select 'P10 refermé : Chloé ne voit que ses lignes' t, (select count(*) from public.rows where user_id <> :'C') = 0 and (select count(*) from public.locus_evenements) = 0 as ok;
+-- 4. « avec l'album » (11.12) : le partage s'ouvre au dévoilement vu par Chloé, pas avant
+\set ON_ERROR_STOP 0
+select set_config('request.jwt.claim.sub', :'N', false);
+update public.rows set commun = true where key = 'p:voyage';
+select public.album_ouverture(now() + interval '1 day') is not null as album_ferme_demain;
+select 'A1 Nicolas choisit « avec l''album »' t, (public.partage_avec_album())->>'auto' = 'true' as ok;
+select set_config('request.jwt.claim.sub', :'C', false);
+select 'A2 Chloé ne peut pas choisir (erreur attendue)' t; select public.partage_avec_album();
+insert into public.biblio_rows (user_id, key, data) values (:'C', 's:album-vu', '{"le":"x"}')
+  on conflict (user_id, key) do update set data = excluded.data;
+select 'A3 dévoilement noté AVANT l''ouverture de l''album : toujours fermé' t, public.partage_droit() is null and not exists (select 1 from public.rows where key = 'p:voyage') as ok;
+delete from public.biblio_rows where key = 's:album-vu';
+select set_config('request.jwt.claim.sub', :'N', false);
+select public.album_ouverture(now() - interval '1 minute') is not null as album_ouvert;
+select 'A4 album ouvert, pas encore dévoilé : fermé pour Chloé' t, (public.partage_droit())->>'ouvert' = 'false' as ok;
+select set_config('request.jwt.claim.sub', :'C', false);
+select 'A4b Chloé : rien' t, public.partage_droit() is null and not exists (select 1 from public.rows where key = 'p:voyage') and (select count(*) from public.locus_evenements) = 0 as ok;
+select set_config('request.jwt.claim.sub', :'N', false);
+insert into public.biblio_rows (user_id, key, data) values (:'N', 's:album-vu', '{"le":"x"}');
+select 'A5 la ligne de Nicolas ne déclenche rien' t, (public.partage_droit())->>'ouvert' = 'false' as ok;
+select set_config('request.jwt.claim.sub', :'C', false);
+insert into public.biblio_rows (user_id, key, data, deleted) values (:'C', 's:album-vu', '{"le":"x"}', false)
+  on conflict (user_id, key) do update set data = excluded.data, deleted = false;
+select 'A6 Chloé a vu le dévoilement : tout s''ouvre' t, (public.partage_droit())->>'ouvert' = 'true'
+  and exists (select 1 from public.rows where key = 'p:voyage') and (select count(*) from public.locus_evenements) = 1 as ok;
+select set_config('request.jwt.claim.sub', :'N', false);
+select 'A7 Nicolas : ouvert, plus en « auto »' t, (public.partage_droit())->>'ouvert' = 'true' and (public.partage_droit())->>'auto' = 'false' as ok;
+select 'A8 une date à la main remplace « avec l''album »' t, (public.partage_ouvrir(null))->>'ouvert' = 'false' as ok;
+select set_config('request.jwt.claim.sub', :'C', false);
+update public.biblio_rows set data = '{"le":"y"}' where key = 's:album-vu';
+select 'A9 refermé à la main : le dévoilement rejoué ne rouvre pas' t, public.partage_droit() is null as ok;
