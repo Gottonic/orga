@@ -272,7 +272,12 @@ function rendre(){
 }
 /* ---------- agenda, notes et projets communs (lecture ; on modifie dans le calendrier, les Notes et l'Établi) ---------- */
 let CLE_C=null, NOTES={dossier:false,o:0}, BIBH=160;
-addEventListener('message',e=>{ const d=e.data, f=$('biblio'); if(!d||typeof d.biblioH!=='number'||e.origin!==location.origin||!f||f.contentWindow!==e.source) return; BIBH=Math.max(120,Math.ceil(d.biblioH)); f.style.height=BIBH+'px'; });
+addEventListener('message',e=>{ const d=e.data, f=$('biblio'); if(!d||typeof d.biblioH!=='number'||e.origin!==location.origin||!f||f.contentWindow!==e.source) return; BIBH=Math.max(120,Math.ceil(d.biblioH)); f.style.height=BIBH+'px'; biblioPret(f); });
+/* l'iframe reste invisible tant que la Bibliothèque n'a pas dessiné la vue TMNOÜS (sinon on voit sa page classique un instant, 11.12) */
+function biblioPret(f){ if(!f||f.style.visibility!=='hidden') return; let ok=false;
+  try{ const doc=f.contentDocument; ok=!!(doc&&doc.documentElement.classList.contains('seul')&&doc.getElementById('syncd')); }catch(e){ ok=true; }
+  if(ok) f.style.visibility=''; }
+setInterval(()=>{ const f=$('biblio'); if(f&&f.style.visibility==='hidden'){ biblioPret(f); f._t=(f._t||0)+1; if(f._t>12) f.style.visibility=''; } },250); /* filet : visible après 3 s quoi qu'il arrive */
 /* ---------- créer depuis TMNOÜS (11.12) : événement (éditeur du calendrier), note (dossier TMNOÜS des Notes), projet (domaine TMNOÜS) ---------- */
 const charge=src=>new Promise((ok,ko)=>{ if(document.querySelector(`script[src="${src}"]`)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=()=>ok(); s.onerror=()=>ko(new Error('chargement de '+src)); document.head.appendChild(s); });
 let CAL=null, PB=null;
@@ -333,16 +338,21 @@ async function rendreCommun(t){
       const A=auj();
       const {data,error}=await sb.from('locus_evenements').select('user_id,id,jour,jusqu_au,moment,debut,duree_min,titre,lieu,deleted').eq('commun',true).eq('deleted',false).or(`jour.gte.${A},jusqu_au.gte.${A}`).order('jour').order('debut',{nullsFirst:true}).limit(200);
       if(error) throw error; const par={};
-      (data||[]).forEach(e=>{ const j=e.jour<A?A:e.jour; (par[j]=par[j]||[]).push(e); });
+      /* un événement sur plusieurs jours apparaît chaque jour jusqu'à sa fin (retour du 11.12), 90 jours au plus */
+      const plus=(j,n)=>{ const d=new Date(j+'T12:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+      (data||[]).forEach(e=>{ const fin=e.jusqu_au&&e.jusqu_au>e.jour?e.jusqu_au:e.jour; let j=e.jour<A?A:e.jour;
+        for(let n=0;j<=fin&&n<90;n++,j=plus(j,1)) (par[j]=par[j]||[]).push(j===e.jour?{...e,_j:j,_fin:fin}:{...e,debut:null,moment:null,_j:j,_fin:fin}); });
       const MC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
       const court=j=>{ const d=new Date(j+'T12:00:00'); return JOURS[d.getDay()]+' '+d.getDate()+' '+MC[d.getMonth()]; };
-      const demain=(()=>{ const d=new Date(A+'T12:00:00'); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10); })();
+      const demain=plus(A,1);
       const heure=e=>{ if(e.debut){ const h=e.debut.slice(0,5); if(!e.duree_min) return h; const [a,b]=h.split(':').map(Number), m=a*60+b+e.duree_min; return h+'–'+String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
         return e.moment==='matin'?'le matin':e.moment==='aprem'?'l’après-midi':''; };
       Object.values(par).forEach(L=>L.sort((x,y)=>String(x.debut||(x.moment==='aprem'?'12':x.moment==='matin'?'06':'')).localeCompare(String(y.debut||(y.moment==='aprem'?'12':y.moment==='matin'?'06':''))))); /* journée entière d'abord, puis par heure */
       h=Object.keys(par).sort().map(j=>{ const d=new Date(j+'T12:00:00'), quoi=j===A?'Aujourd’hui':j===demain?'Demain':JOURS[d.getDay()].replace('.','');
         return `<div class="jour"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${par[j].map(e=>{
-          const meta=[heure(e), e.jusqu_au&&e.jusqu_au!==e.jour?(e.jour<A?'depuis le '+court(e.jour)+', ':'')+'jusqu’au '+court(e.jusqu_au):'', e.lieu||''].filter(Boolean).join(' · ');
+          const long=e._fin!==e.jour, premier=e._j===e.jour;
+          const plage=!long?'':premier?'jusqu’au '+court(e._fin):e._j===e._fin?'dernier jour':'suite, jusqu’au '+court(e._fin);
+          const meta=[long&&!premier?'':heure(e), plage, e.lieu||''].filter(Boolean).join(' · ');
           return `<div class="ev2"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</div>`; }).join('')}</div></div>`; }).join('');
       if(!h) h='<div class="vide"><p>Rien de prévu ensemble pour l’instant.</p></div>';
     } else if(t==='notes'){
@@ -350,7 +360,7 @@ async function rendreCommun(t){
          mêmes fonctions (écrire, imbriquer, zoomer, cocher, masquage commun…) ; sa hauteur suit son contenu (message biblioH) */
       const {data}=await sb.from('biblio_rows').select('key').eq('key','n:tmnous').eq('commun',true).eq('deleted',false).limit(1);
       NOTES.dossier=!!(data&&data.length);
-      h=NOTES.dossier?`<div class="biblio"><iframe id="biblio" src="../bibliotheque/?seul=tmnous&dans=tmnous" title="Notes communes" style="height:${BIBH}px"></iframe></div>`
+      h=NOTES.dossier?`<div class="biblio"><iframe id="biblio" src="../bibliotheque/?seul=tmnous&dans=tmnous" title="Notes communes" style="height:${BIBH}px;visibility:hidden"></iframe></div>`
         :'<div class="vide"><p>Ouvre une fois les Notes : le dossier TMNOÜS s’y crée.</p></div>';
     } else {
       const {data,error}=await sb.from('rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','p:%');

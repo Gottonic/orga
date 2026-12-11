@@ -329,12 +329,17 @@ def main():
         al_base.put('biblio_rows', 's:chiffre', {'v': 2, 'k': base64.b64encode(os.urandom(32)).decode()})  # la clé personnelle de Nicolas
         pg.reload(); pg.wait_for_selector('.vg'); pg.wait_for_timeout(300)
         verif('1. partage pas encore ouvert : Nicolas voit les onglets pour tester', pg.is_visible('#onglets'))
+        VU = []
+        pg.expose_function('noterVu', lambda v: VU.append(v))
+        pg.evaluate("(()=>{ const ob=new MutationObserver(()=>{ const f=document.getElementById('biblio'); if(!f) return; ob.disconnect(); const t=setInterval(()=>{ if(!f.isConnected){clearInterval(t);return;} if(f.style.visibility!=='hidden'){ const d=f.contentDocument; window.noterVu(!!(d&&d.documentElement.classList.contains('seul')&&d.getElementById('syncd'))); clearInterval(t); } },5); }); ob.observe(document.getElementById('vue'),{childList:true,subtree:true}); })()")
         pg.click('[data-tab="notes"]'); pg.wait_for_selector('#biblio')
         TXT = "(()=>{ const f=document.getElementById('biblio'), d=f&&f.contentDocument; return d&&d.body?d.body.innerText+' '+[...d.querySelectorAll('textarea')].map(t=>t.value).join(' | '):''; })()"
         pg.wait_for_function(TXT + ".includes('Notre liste de films')", timeout=15000)
         verif('1. … avec « Pas encore ouvert pour Chloé »', 'Pas encore ouvert pour Chloé' in pg.inner_text('#vue'), pg.inner_text('#vue')[:200])
         verif('1. Notes : l’éditeur de la Bibliothèque sur le dossier TMNOÜS, note masquée lisible', all(t in pg.evaluate(TXT) for t in ('Notre liste de films', 'Idées de week-ends', 'Gruyère en raquettes')), pg.evaluate(TXT))
         verif('1. Notes : pas de + (l’éditeur a le sien)', not pg.is_visible('#fab'))
+        pg.wait_for_function("document.getElementById('biblio').style.visibility!=='hidden'")
+        verif('1. Notes : l’iframe ne se montre qu’une fois la vue TMNOÜS dessinée (pas de page classique un instant)', VU == [True], VU)
         pg.screenshot(path=os.path.join(CAPT, 'album-18-notes-test.png'))
         pg.click('[data-tab="souvenirs"]'); pg.wait_for_selector('.vg')
         pg.click('#b-regl'); pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')")
@@ -345,7 +350,9 @@ def main():
         verif('1. ouvert : plus de mention « pas encore »', 'Pas encore ouvert' not in pg.inner_text('#vue'))
         pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.jour .ev2')
         verif('1. Agenda commun : l’événement de Chloé, et + pour en ajouter', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30–22:00' in pg.inner_text('#vue') and pg.is_visible('#fab'), pg.inner_text('#vue'))
-        verif('1. Agenda : un événement sur plusieurs jours commencé hier reste affiché aujourd’hui', 'Weekend ensemble' in pg.inner_text('.jour') and 'depuis le' in pg.inner_text('.jour'))
+        J = pg.eval_on_selector_all('.jour', "L=>L.map(x=>x.innerText)")
+        avec = [j for j in J if 'Weekend ensemble' in j]
+        verif('1. Agenda : un événement sur plusieurs jours apparaît chaque jour jusqu’à sa fin (aujourd’hui → +2)', len(avec) == 3 and 'suite, jusqu’au' in avec[0] and 'dernier jour' in avec[2], J)
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
         pg.click('[data-tab="notes"]'); pg.wait_for_function(TXT + ".includes('Gruyère en raquettes')", timeout=15000)
         verif('1. Notes communes : l’arbre du dossier TMNOÜS', 'Idées de week-ends' in pg.evaluate(TXT))
