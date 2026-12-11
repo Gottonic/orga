@@ -114,8 +114,12 @@ class Album:
                 self.part = dict(self.part or {}, moi=UID, proprio=True, partage=q, ouvert=ouvert)
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.part))
             if req.method == 'GET' and p[len('/rest/v1/'):] in self.communs and ('commun', 'eq.true') in parse_qsl(u.query):
-                ok = self.part and self.part.get('ouvert')
-                return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.communs[p[len('/rest/v1/'):]] if ok else []))
+                ok = self.part and (self.part.get('ouvert') or self.part.get('proprio'))
+                L = self.communs[p[len('/rest/v1/'):]] if ok else []
+                f = dict(parse_qsl(u.query)).get('key', '')
+                if f.startswith('like.'): L = [r for r in L if r.get('key', '').startswith(f[5:].rstrip('%'))]
+                elif f.startswith('eq.'): L = [r for r in L if r.get('key') == f[3:]]
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps(L))
             if p == '/rest/v1/rpc/orga_espace':
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps({'base': 9000000, 'tables': {'rows': 100000, 'album_rows': 50000, 'album_conf': 8000}, 'fichiers': {}, 'nb_fichiers': 0, 'le': '2026-12-10T10:00:00Z'}))
             if p == '/rest/v1/rpc/album_installer':
@@ -291,12 +295,26 @@ def main():
         al.communs['biblio_rows'] = [{'user_id': UID, 'key': 'n:a1', 'data': {'id': 'a1', 'p': 'tmnous', 'o': 1, 't': 'Idées de week-ends'}, 'deleted': False},
                                      {'user_id': AUTRE, 'key': 'n:a2', 'data': {'id': 'a2', 'p': 'a1', 'o': 1, 't': 'Gruyère en raquettes'}, 'deleted': False}]
         al.communs['rows'] = [{'user_id': UID, 'key': 'p:c1', 'data': {'id': 'c1', 'name': 'Potager du balcon', 'emoji': '🌱', 'parent': 'tmnous', 'tasks': [{'t': 'Acheter le bois', 'qui': AUTRE}]}, 'deleted': False}]
+        # une note commune masquée avec la clé commune (comme la Bibliothèque : z = iv + texte chiffré de {t, d}, zk 'c')
+        import base64
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        k = os.urandom(32); iv = os.urandom(12)
+        z = base64.b64encode(iv + AESGCM(k).encrypt(iv, json.dumps({'t': 'Notre liste de films'}).encode(), None)).decode()
+        al.communs['biblio_rows'] += [{'user_id': UID, 'key': 'n:a3', 'data': {'id': 'a3', 'p': 'tmnous', 'o': 2, 'z': z, 'zk': 'c'}, 'deleted': False},
+                                      {'user_id': UID, 'key': 's:chiffre-commun', 'data': {'v': 2, 'k': base64.b64encode(k).decode()}, 'deleted': False}]
         pg.reload(); pg.wait_for_selector('.vg'); pg.wait_for_timeout(300)
-        verif('1. partage fermé : pas d’onglets', not pg.is_visible('#onglets'))
+        verif('1. partage pas encore ouvert : Nicolas voit les onglets pour tester', pg.is_visible('#onglets'))
+        pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
+        verif('1. … avec « Pas encore ouvert pour Chloé »', 'Pas encore ouvert pour Chloé' in pg.inner_text('#vue'), pg.inner_text('#vue')[:200])
+        verif('1. Notes : la note masquée avec la clé commune est lisible', 'Notre liste de films' in pg.inner_text('#vue') and 'note masquée' not in pg.inner_text('#vue'), pg.inner_text('#vue'))
+        pg.screenshot(path=os.path.join(CAPT, 'album-18-notes-test.png'))
+        pg.click('[data-tab="souvenirs"]'); pg.wait_for_selector('.vg')
         pg.click('#b-regl'); pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')")
         pg.fill('#r-part', '2026-12-01T09:00'); pg.click('[data-act="r-part"]'); pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Ouvert')")
         pg.click('.feuille .tete [data-act="fermer"]'); pg.wait_for_selector('#onglets:not([hidden])')
         verif('1. partage ouvert : onglets Souvenirs · Agenda · Notes · Projets', pg.inner_text('#onglets').split() == ['Souvenirs', 'Agenda', 'Notes', 'Projets'], pg.inner_text('#onglets'))
+        pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
+        verif('1. ouvert : plus de mention « pas encore »', 'Pas encore ouvert' not in pg.inner_text('#vue'))
         pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.carte .ev')
         verif('1. Agenda commun : l’événement de Chloé', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30' in pg.inner_text('#vue') and not pg.is_visible('#fab'))
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
@@ -307,7 +325,7 @@ def main():
         pg.click('[data-tab="souvenirs"]'); pg.wait_for_selector('.vg')
         pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]')
         pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')"); pg.click('.feuille .tete [data-act="fermer"]'); pg.wait_for_timeout(200)
-        verif('1. « Pas encore » : les onglets disparaissent', not pg.is_visible('#onglets'))
+        verif('1. « Pas encore » : Nicolas garde les onglets (test), avec la mention', pg.is_visible('#onglets'))
         # copie sur l'ordinateur : un dossier OPFS tient lieu de /srv/partage/Locus
         res = pg.evaluate("""async()=>{ const r=await navigator.storage.getDirectory(); Dossier.utiliser(r);
             const B=await Album.copier(sb,UID,{nom:'TMNOÜS'}); const L=await Dossier.lister('TMNOÜS');
