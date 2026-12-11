@@ -121,7 +121,7 @@ class Album:
                 comm = [r for r in L if r.get('commun')]
                 if comm:
                     for r in comm:
-                        self.communs[t] = [x for x in self.communs[t] if not (x.get('key', x.get('id')) == r.get('key', r.get('id')) and x.get('user_id') == r.get('user_id'))] + [dict(r, user_id=r.get('user_id') or UID, deleted=False)]
+                        self.communs[t] = [x for x in self.communs[t] if not (x.get('key', x.get('id')) == r.get('key', r.get('id')) and x.get('user_id') == r.get('user_id'))] + [dict(r, user_id=r.get('user_id') or UID, deleted=bool(r.get('deleted')))]
                     return route.fulfill(status=201, content_type='application/json', body=json.dumps(comm))
             if req.method == 'GET' and ('commun', 'eq.true') in parse_qsl(u.query):
                 self.req_communes.append(p)
@@ -131,9 +131,14 @@ class Album:
                 q = req.post_data_json['p_quand']; ouvert = bool(q) and q < time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime())
                 self.part = dict(self.part or {}, moi=UID, proprio=True, partage=q, ouvert=ouvert)
                 return route.fulfill(status=200, content_type='application/json', body=json.dumps(self.part))
+            # le calendrier lit locus_evenements sans filtre « commun » : la RLS lui rend aussi les lignes communes
+            if req.method == 'GET' and p == '/rest/v1/locus_evenements' and ('commun', 'eq.true') not in parse_qsl(u.query) and self.part:
+                L = [dict(r, commun=True, type=r.get('type', 'rdv')) for r in self.communs['locus_evenements'] if not r.get('deleted')]
+                if 'vnd.pgrst.object' in req.headers.get('accept', ''): L = L[0] if L else None
+                return route.fulfill(status=200, content_type='application/json', body=json.dumps(L))
             if req.method == 'GET' and p[len('/rest/v1/'):] in self.communs and ('commun', 'eq.true') in parse_qsl(u.query):
                 ok = self.part and (self.part.get('ouvert') or self.part.get('proprio'))
-                L = self.communs[p[len('/rest/v1/'):]] if ok else []
+                L = [r for r in self.communs[p[len('/rest/v1/'):]] if not r.get('deleted')] if ok else []
                 f = dict(parse_qsl(u.query)).get('key', '')
                 if f.startswith('like.'): L = [r for r in L if r.get('key', '').startswith(f[5:].rstrip('%'))]
                 elif f.startswith('eq.'): L = [r for r in L if r.get('key') == f[3:]]
@@ -317,7 +322,7 @@ def main():
             {'user_id': UID, 'id': 'e4', 'jour': _j(9), 'titre': 'Brunch avec Sarah', 'deleted': False}]
         al.communs['biblio_rows'] = [{'user_id': UID, 'key': 'n:tmnous', 'data': {'id': 'tmnous', 'p': 'arbre', 'o': 0, 't': 'TMNOÜS', 'dos': 1}, 'deleted': False}, {'user_id': UID, 'key': 'n:a1', 'data': {'id': 'a1', 'p': 'tmnous', 'o': 1, 't': 'Idées de week-ends'}, 'deleted': False},
                                      {'user_id': AUTRE, 'key': 'n:a2', 'data': {'id': 'a2', 'p': 'a1', 'o': 1, 't': 'Gruyère en raquettes'}, 'deleted': False}]
-        al.communs['rows'] = [{'user_id': UID, 'key': 'p:c1', 'data': {'id': 'c1', 'name': 'Potager du balcon', 'emoji': '🌱', 'parent': 'tmnous', 'tasks': [{'t': 'Acheter le bois', 'qui': AUTRE}]}, 'deleted': False}]
+        al.communs['rows'] = [{'user_id': UID, 'key': 'p:c1', 'data': {'id': 'c1', 'name': 'Potager du balcon', 'emoji': '🌱', 'color': '#E59A5C', 'size': 'proj', 'dur': 5, 'imp': 2, 'due': None, 'tags': [], 'weeks': [], 'days': [], 'why': '', 'next': '', 'folder': None, 'nature': 'perso', 'touche': '2026-12-10', 'parent': 'tmnous', 'tasks': [{'t': 'Acheter le bois', 'qui': AUTRE}]}, 'deleted': False}]
         # une note commune masquée avec la clé commune (comme la Bibliothèque : z = iv + texte chiffré de {t, d}, zk 'c')
         import base64
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -326,6 +331,7 @@ def main():
         al.communs['biblio_rows'] += [{'user_id': UID, 'key': 'n:a3', 'data': {'id': 'a3', 'p': 'tmnous', 'o': 2, 'z': z, 'zk': 'c'}, 'deleted': False},
                                       {'user_id': UID, 'key': 's:chiffre-commun', 'data': {'v': 2, 'k': base64.b64encode(k).decode()}, 'deleted': False}]
         for x in al.communs['biblio_rows']: al_base.put('biblio_rows', x['key'], x['data'], commun=True)
+        for x in al.communs['rows']: al_base.put('rows', x['key'], x['data'], commun=True)  # l'Établi lit rows sans filtre : la RLS lui rend les projets communs
         al_base.put('biblio_rows', 's:chiffre', {'v': 2, 'k': base64.b64encode(os.urandom(32)).decode()})  # la clé personnelle de Nicolas
         pg.reload(); pg.wait_for_selector('.vg'); pg.wait_for_timeout(300)
         verif('1. partage pas encore ouvert : Nicolas voit les onglets pour tester', pg.is_visible('#onglets'))
@@ -351,14 +357,36 @@ def main():
         pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.jour .ev2')
         verif('1. Agenda commun : l’événement de Chloé, et + pour en ajouter', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30–22:00' in pg.inner_text('#vue') and pg.is_visible('#fab'), pg.inner_text('#vue'))
         PL = pg.eval_on_selector_all('.plage', "L=>L.map(x=>({t:x.innerText, j:x.querySelectorAll('.jour').length, c:x.querySelectorAll('.jour.creux').length}))")
-        verif('1. Agenda : un événement sur plusieurs jours, une seule fois, dans un cadre qui relie ses jours (aujourd’hui → +2)',
-              len(PL) == 1 and PL[0]['t'].count('Weekend ensemble') == 1 and 'depuis' in PL[0]['t'] and PL[0]['j'] == 3 and PL[0]['c'] == 2 and 'Souper chez Lou' in PL[0]['t'], PL)
+        verif('1. Agenda : un événement sur plusieurs jours, une seule fois, dans un cadre (sans les jours vides)',
+              len(PL) == 1 and PL[0]['t'].count('Weekend ensemble') == 1 and PL[0]['j'] == 1 and PL[0]['c'] == 0 and 'Souper chez Lou' in PL[0]['t'], PL)
+        G = pg.eval_on_selector('.plage .pl-d .jj', "e=>e.innerText")
+        _d = lambda n: str((_dt.date.today() + _dt.timedelta(days=n)).day)
+        verif('1. Agenda : les dates de l’événement long en grand dans son titre', G.replace(' ', '') == _d(-1) + '→' + _d(2), G)
         verif('1. Agenda : les autres jours hors du cadre', 'Brunch avec Sarah' not in PL[0]['t'] and 'Brunch avec Sarah' in pg.inner_text('#vue'))
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
+        # modifier et supprimer depuis TMNOÜS (11.12) : la fiche du calendrier elle-même
+        pg.click('.ev2:has-text("Brunch avec Sarah")'); pg.wait_for_selector('.cal-scrim:not([hidden]) #e-titre', timeout=10000)
+        verif('1. Agenda : toucher un événement ouvre sa fiche du calendrier (Modifier)', 'Modifier' in pg.inner_text('.cal-scrim') and pg.input_value('#e-titre') == 'Brunch avec Sarah')
+        pg.fill('#e-titre', 'Brunch chez Sarah'); pg.click('[data-r="evOk"]')
+        pg.wait_for_function("document.getElementById('vue').innerText.includes('Brunch chez Sarah')", timeout=10000)
+        verif('1. Agenda : modifié, la liste suit', 'Brunch avec Sarah' not in pg.inner_text('#vue'))
+        pg.click('.ev2:has-text("Brunch chez Sarah")'); pg.wait_for_selector('.cal-scrim:not([hidden]) [data-r="evSuppr"]', timeout=10000)
+        pg.click('[data-r="evSuppr"]'); pg.click('[data-r="evSuppr"]')
+        pg.wait_for_function("!document.getElementById('vue').innerText.includes('Brunch chez Sarah')", timeout=10000)
+        verif('1. Agenda : supprimé depuis la fiche, il disparaît', all(r.get('deleted') for r in al.communs['locus_evenements'] if r.get('titre') == 'Brunch chez Sarah'))
+        pg.click('.pl-t'); pg.wait_for_selector('.cal-scrim:not([hidden]) #e-titre', timeout=10000)
+        verif('1. Agenda : le titre du cadre ouvre l’événement long', pg.input_value('#e-titre') == 'Weekend ensemble')
+        pg.click('.cal-scrim [data-r="fermer"]')
         pg.click('[data-tab="notes"]'); pg.wait_for_function(TXT + ".includes('Gruyère en raquettes')", timeout=15000)
         verif('1. Notes communes : l’arbre du dossier TMNOÜS', 'Idées de week-ends' in pg.evaluate(TXT))
         pg.click('[data-tab="projets"]'); pg.wait_for_selector('.carte h3')
         verif('1. Projets communs : projet et tâche « pour qui »', 'Potager du balcon' in pg.inner_text('#vue') and 'Acheter le bois' in pg.inner_text('#vue'))
+        pg.click('.carte[data-p="c1"]'); pg.wait_for_selector('iframe.dans.vu', timeout=15000)
+        fr = pg.frame_locator('iframe.dans')
+        verif('1. Projets : toucher un projet ouvre sa fiche de l’Établi par-dessus', 'Potager du balcon' in fr.locator('#scrim').inner_text(timeout=10000))
+        pg.screenshot(path=os.path.join(CAPT, 'album-20-projet-fiche.png'))
+        fr.locator('#scrim [data-act="close"]').first.click(); pg.wait_for_selector('iframe.dans', state='detached', timeout=10000)
+        verif('1. Projets : fermer la fiche revient dans TMNOÜS', pg.is_visible('.carte[data-p="c1"]'))
         pg.click('[data-tab="souvenirs"]'); pg.wait_for_selector('.vg')
         pg.click('#b-regl'); pg.wait_for_selector('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]'); pg.click('[data-act="r-part-non"]')
         pg.wait_for_function("document.getElementById('r-part-m').textContent.startsWith('Pas encore')"); pg.click('.feuille .tete [data-act="fermer"]'); pg.wait_for_timeout(200)

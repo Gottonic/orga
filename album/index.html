@@ -146,13 +146,29 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 .jm{font:600 11px/1.4 var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3)}
 .jev{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 .jq{font:600 11px/1.2 var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3)}
-.plage{display:flex;flex-direction:column;gap:8px;background:var(--accent-soft);border-radius:var(--r);padding:10px}
-.pl-t{display:flex;flex-direction:column;gap:2px;padding:4px 8px 2px}
-.pl-t b{font-weight:600;font-size:16px;line-height:1.25;color:var(--ink)}
-.pl-t span{font-size:13px;color:var(--ink-2);line-height:1.35}
-.jour.creux{padding:8px 16px;align-items:center}
-.jour.creux .jj{font-size:18px}
-.jour.creux .jd{width:auto;min-width:46px;flex-direction:row;gap:5px;align-items:baseline;padding:0}
+.plage{display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--accent) 30%,var(--surface));border:2px solid color-mix(in srgb,var(--accent) 55%,transparent);border-radius:var(--r);padding:8px}
+.pl-t{display:flex;gap:14px;align-items:center;padding:8px 8px 6px}
+.pl-d{flex:none;min-width:46px;display:flex;flex-direction:column;align-items:center}
+.pl-d .jj{font-size:30px;white-space:nowrap}
+.pl-d .jj i{font-style:normal;font-size:.6em;margin:0 3px;vertical-align:.18em;opacity:.75}
+.pl-x{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pl-x b{font-weight:700;font-size:18px;line-height:1.2;color:var(--ink)}
+.pl-m{font-size:13px;color:var(--ink-2);line-height:1.35}
+.plage .jour{padding:10px 14px;gap:12px}
+.plage .jd{width:34px}
+.plage .jj{font-size:18px}
+.plage .jm{font-size:10px}
+button.ev2,button.pl-t{font:inherit;color:inherit;text-align:left;background:none;border-top:0;border-right:0;border-bottom:0;padding-top:0;padding-right:0;padding-bottom:0;cursor:pointer;width:100%}
+button.pl-t{border-left:0;border-radius:calc(var(--r) - 6px)}
+button.ev2:hover b,button.pl-t:hover b,.carte[data-p]:hover h3{text-decoration:underline;text-underline-offset:3px}
+.carte[data-p]{cursor:pointer}
+.dans-fond{position:fixed;inset:0;z-index:155;background:color-mix(in srgb,var(--ink) 35%,transparent);display:grid;place-items:center}
+.dans-fond.vu{background:transparent;pointer-events:none}
+.dans-fond .att{width:34px;height:34px;border-radius:99px;border:3px solid var(--accent);border-right-color:transparent;animation:tourne .8s linear infinite}
+.dans-fond.vu .att{display:none}
+@keyframes tourne{to{transform:rotate(360deg)}}
+iframe.dans{position:fixed;inset:0;z-index:160;width:100%;height:100%;border:0;background:transparent;opacity:0;pointer-events:none;transition:opacity .12s}
+iframe.dans.vu{opacity:1;pointer-events:auto}
 .ev2{display:flex;flex-direction:column;gap:2px;padding-left:10px;border-left:3px solid var(--accent-soft)}
 .ev2 b{font-weight:600;font-size:15px;line-height:1.25}
 .ev2 span{font-size:13px;color:var(--ink-2);line-height:1.35}
@@ -291,8 +307,31 @@ let CAL=null, PB=null;
 async function moteurs(){
   await charge('../commun/projets.js'); await charge('../commun/calendrier.js');
   if(!PB){ PB=Projets.base(sb,UID); try{ await PB.tirer(); }catch(e){} }
-  if(!CAL){ CAL=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../',ouvrirProjet:()=>{ location.href='../etabli/'; }}); try{ await CAL.lirePartage(); }catch(e){} }
+  if(!CAL){ CAL=Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'../',ouvrirProjet:()=>{ location.href='../etabli/'; }}); try{ await CAL.lirePartage(); }catch(e){}
+    /* l'agenda se redessine quand la fiche du calendrier se ferme (enregistré, supprimé) : tout de suite, puis une fois l'envoi fini */
+    let RT=[]; const relire=()=>{ RT.forEach(clearTimeout); RT=[500,2500].map(ms=>setTimeout(()=>{ if(TAB==='agenda'&&!document.querySelector('.cal-scrim:not([hidden])')) rendre(); },ms)); };
+    CAL.surChangement(relire); new MutationObserver(()=>{ const sc=document.querySelector('.cal-scrim'); if(sc&&!sc._suivi){ sc._suivi=1; new MutationObserver(()=>{ if(sc.hidden) relire(); }).observe(sc,{attributes:true,attributeFilter:['hidden']}); } }).observe(document.body,{childList:true}); }
 }
+/* modifier ou supprimer un événement commun (11.12) : la fiche du calendrier elle-même, mêmes champs et même « Supprimer » */
+async function ouvrirEvenement(id,jour,fin){
+  try{ await moteurs(); if(!CAL.ev(id)) await CAL.charger(jour,fin||jour); }catch(e){ toast('Le calendrier ne se charge pas : '+e.message,5000); return; }
+  if(!CAL.ev(id)){ toast('Événement introuvable (déjà supprimé ?)'); rendre(); return; }
+  CAL.fiche({src:'e',id,jour});
+}
+/* modifier ou supprimer un projet commun (11.12) : la fiche de l'Établi elle-même, ouverte par-dessus TMNOÜS comme depuis l'accueil
+   (etabli/?dans=accueil#p:<id>, commun/cadre.js) ; fermer la fiche revient ici et relit les projets */
+let $etabli=null, $etabliFond=null;
+function ouvrirProjet(id){
+  if($etabli) return;
+  $etabliFond=document.createElement('div'); $etabliFond.className='dans-fond'; $etabliFond.innerHTML='<span class="att" aria-label="Ouverture…"></span>'; document.body.appendChild($etabliFond);
+  const f=document.createElement('iframe'); f.className='dans'; f.title='Établi'; f.src='../etabli/?dans=accueil#p:'+encodeURIComponent(id); document.body.appendChild(f); $etabli=f;
+  document.body.style.overflow='hidden'; f._t=setTimeout(()=>{ f.classList.add('vu'); },9000);
+}
+function fermerProjet(){ if(!$etabli) return; clearTimeout($etabli._t); $etabli.remove(); if($etabliFond) $etabliFond.remove(); $etabli=$etabliFond=null; document.body.style.overflow=''; if(TAB==='projets') rendre(); }
+addEventListener('message',e=>{ const d=e.data; if(!$etabli||e.origin!==location.origin||e.source!==$etabli.contentWindow||!d||d.locus!==1) return;
+  if(d.toast) toast(d.toast);
+  if(d.etat==='pret'){ clearTimeout($etabli._t); $etabli.classList.add('vu'); if($etabliFond) $etabliFond.classList.add('vu'); }
+  if(d.etat==='fermer') fermerProjet(); });
 async function nouvelEvenement(){
   try{ await moteurs(); }catch(e){ toast('Le calendrier ne se charge pas : '+e.message,5000); return; }
   CAL.nouveau({evenement:true,commun:true,jour:auj(),apres:()=>{ if(TAB==='agenda') rendre(); }});
@@ -356,18 +395,21 @@ async function rendreCommun(t){
         return e.moment==='matin'?'le matin':e.moment==='aprem'?'l’après-midi':''; };
       Object.values(par).forEach(L=>L.sort((x,y)=>String(x.debut||(x.moment==='aprem'?'12':x.moment==='matin'?'06':'')).localeCompare(String(y.debut||(y.moment==='aprem'?'12':y.moment==='matin'?'06':''))))); /* journée entière d'abord, puis par heure */
       const carte=j=>{ const d=new Date(j+'T12:00:00'), quoi=j===A?'Aujourd’hui':j===demain?'Demain':JOURS[d.getDay()].replace('.',''), L=par[j]||[];
-        return `<div class="jour${L.length?'':' creux'}"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${L.map(e=>{
+        return `<div class="jour"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${L.map(e=>{
           const meta=[heure(e), e.lieu||''].filter(Boolean).join(' · ');
-          return `<div class="ev2"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</div>`; }).join('')}</div></div>`; };
+          return `<button type="button" class="ev2" data-ev="${esc(e.id)}" data-j="${esc(e.jour)}"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</button>`; }).join('')}</div></div>`; };
       /* les événements longs qui se chevauchent partagent un même cadre */
       LONGS.sort((x,y)=>x._s.localeCompare(y._s)||String(x.jusqu_au).localeCompare(String(y.jusqu_au)));
       const CADRES=[]; LONGS.forEach(e=>{ const c=CADRES[CADRES.length-1]; if(c&&e._s<=c.fin){ c.L.push(e); if(e.jusqu_au>c.fin) c.fin=e.jusqu_au; } else CADRES.push({s:e._s,fin:e.jusqu_au,L:[e]}); });
       CADRES.forEach(c=>{ let n=0; for(let j=c.s;j<=c.fin;j=plus(j,1)) if(++n>90){ c.fin=plus(j,-1); break; } });
       const dans=j=>CADRES.find(c=>j>=c.s&&j<=c.fin);
       const morceaux=[...Object.keys(par).filter(j=>!dans(j)).map(j=>({j,h:carte(j)})),
-        ...CADRES.map(c=>{ let jours=''; for(let j=c.s;j<=c.fin;j=plus(j,1)) jours+=carte(j);
-          const tetes=c.L.map(e=>{ const meta=[e.jour<A?'depuis '+court(e.jour)+', jusqu’au '+court(e.jusqu_au):court(e.jour)+' → '+court(e.jusqu_au), e.jour>=A?heure(e):'', e.lieu||''].filter(Boolean).join(' · ');
-            return `<div class="pl-t"><b>${esc(e.titre||'Sans titre')}</b><span>${esc(meta)}</span></div>`; }).join('');
+        ...CADRES.map(c=>{ let jours=''; for(let j=c.s;j<=c.fin;j=plus(j,1)) if(par[j]) jours+=carte(j); /* seulement les jours où il y a autre chose */
+          /* en tête, les dates en grand (« 19 → 22 », le mois dessous), comme la colonne des jours (retour du 11.12) */
+          const tetes=c.L.map(e=>{ const a=new Date(e.jour+'T12:00:00'), b=new Date(e.jusqu_au+'T12:00:00'), mois=a.getMonth()===b.getMonth()?MC[a.getMonth()]:MC[a.getMonth()]+' – '+MC[b.getMonth()];
+            const quoi=e.jour<=A&&e.jusqu_au>=A?'En cours':e.jour===demain?'Dès demain':JOURS[a.getDay()].replace('.','')+' → '+JOURS[b.getDay()].replace('.','');
+            const meta=[heure(e), e.lieu||''].filter(Boolean).join(' · ');
+            return `<button type="button" class="pl-t" data-ev="${esc(e.id)}" data-j="${esc(e.jour)}" data-fin="${esc(e.jusqu_au)}"><span class="pl-d"><span class="jj">${a.getDate()}<i>→</i>${b.getDate()}</span><span class="jm">${esc(mois)}</span></span><span class="pl-x"><span class="jq">${esc(quoi)}</span><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span class="pl-m">${esc(meta)}</span>`:''}</span></button>`; }).join('');
           return {j:c.s,h:`<div class="plage">${tetes}${jours}</div>`}; })];
       h=morceaux.sort((x,y)=>x.j.localeCompare(y.j)).map(m=>m.h).join('');
       if(!h) h='<div class="vide"><p>Rien de prévu ensemble pour l’instant.</p></div>';
@@ -381,8 +423,8 @@ async function rendreCommun(t){
     } else {
       const {data,error}=await sb.from('rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','p:%');
       if(error) throw error;
-      const P=(data||[]).map(r=>r.data).filter(p=>p&&!p.closed /* toutes les lignes p: communes, sous-projets compris */).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr'));
-      h=P.map(p=>{ const T=(p.tasks||[]).filter(x=>x&&!x.s&&!x.done&&!x.d); return `<div class="carte"><h3>${esc(p.emoji||'')} ${esc(p.name||'Sans nom')}</h3>${T.length?'<ul>'+T.slice(0,6).map(x=>`<li>${esc(x.t||'')}${x.qui?' <span class="q">'+esc((qui(x.qui)||'')[0]||'')+'</span>':''}</li>`).join('')+(T.length>6?`<li>… et ${T.length-6} de plus</li>`:'')+'</ul>':'<span class="note">Pas de tâche ouverte.</span>'}</div>`; }).join('');
+      const P=(data||[]).filter(r=>r.data).map(r=>({...r.data,id:r.data.id||r.key.slice(2)})).filter(p=>!p.closed /* toutes les lignes p: communes, sous-projets compris */).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'fr'));
+      h=P.map(p=>{ const T=(p.tasks||[]).filter(x=>x&&!x.s&&!x.done&&!x.d); return `<div class="carte" data-p="${esc(p.id)}" role="button" tabindex="0"><h3>${esc(p.emoji||'')} ${esc(p.name||'Sans nom')}</h3>${T.length?'<ul>'+T.slice(0,6).map(x=>`<li>${esc(x.t||'')}${x.qui?' <span class="q">'+esc((qui(x.qui)||'')[0]||'')+'</span>':''}</li>`).join('')+(T.length>6?`<li>… et ${T.length-6} de plus</li>`:'')+'</ul>':'<span class="note">Pas de tâche ouverte.</span>'}</div>`; }).join('');
       if(!h) h='<div class="vide"><p>Pas encore de projets communs.</p></div>';
     }
   }catch(e){ h=`<div class="vide"><p>Pas lu : ${esc((e&&e.message)||e)}</p></div>`; }
@@ -695,6 +737,8 @@ async function essaiVideo(file){
 document.addEventListener('click',async e=>{
   const tb=e.target.closest('#onglets [data-tab]'); if(tb){ TAB=tb.dataset.tab; ongletVu(TAB); try{ sessionStorage.setItem('album-onglet',TAB); }catch(x){} majOnglets(); rendre(); return; }
   const o=e.target.closest('[data-ouvrir]'); if(o){ ouvrir(o.dataset.ouvrir); return; }
+  const ev=e.target.closest('[data-ev]'); if(ev){ ouvrirEvenement(ev.dataset.ev,ev.dataset.j,ev.dataset.fin); return; }
+  const pj=e.target.closest('.carte[data-p]'); if(pj){ ouvrirProjet(pj.dataset.p); return; }
   const ra=e.target.closest('[data-ret-a]'); if(ra){ FORM.anciens.splice(+ra.dataset.retA,1); const c=$('f-couv'); if(c){ c.innerHTML=''; c.dataset.code=''; } rendrePrevs(); return; }
   const cv=e.target.closest('[data-couv]'); if(cv){ ouvrirCouv(cv.dataset.couv); return; }
   const cj=e.target.closest('[data-couv-j]'); if(cj){ choisirCouv(+cj.dataset.couvJ); return; }
