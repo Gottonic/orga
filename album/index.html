@@ -138,6 +138,15 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 .carte ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:14px}
 .carte li{margin:2px 0}
 .carte .ev{display:flex;gap:10px;font-size:14px;color:var(--ink-2)}
+.jour{display:flex;gap:14px;background:var(--surface);color:var(--ink);border-radius:var(--r);padding:14px 16px}
+.jd{flex:none;width:46px;display:flex;flex-direction:column;align-items:center;padding-top:2px}
+.jj{font:700 26px/1 var(--f-display);letter-spacing:-.02em;color:var(--accent-ink)}
+.jm{font:600 11px/1.4 var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3)}
+.jev{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.jq{font:600 11px/1.2 var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3)}
+.ev2{display:flex;flex-direction:column;gap:2px;padding-left:10px;border-left:3px solid var(--accent-soft)}
+.ev2 b{font-weight:600;font-size:15px;line-height:1.25}
+.ev2 span{font-size:13px;color:var(--ink-2);line-height:1.35}
 .carte .ev b{color:var(--ink);font-weight:600}
 .carte .ev .h{font:600 12px/1.6 var(--f-mono);color:var(--accent-ink);min-width:44px}
 .ouvrir-app{align-self:center;margin-top:4px}
@@ -315,11 +324,23 @@ async function rendreCommun(t){
   let h='';
   try{
     if(t==='agenda'){
-      const {data,error}=await sb.from('locus_evenements').select('user_id,id,jour,jusqu_au,moment,debut,titre,lieu,deleted').eq('commun',true).eq('deleted',false).gte('jour',auj()).order('jour').order('debut',{nullsFirst:true}).limit(200);
+      /* agenda (retour du 11.12 : plus lisible) : un bloc par jour, la date à gauche (grand chiffre), les événements à droite ;
+         sous le titre, en petit : l'heure (ou matin, après-midi), la durée, le lieu ; un événement sur plusieurs jours garde sa
+         plage (« jusqu'au mar. 22 déc. ») et reste affiché tant qu'il n'est pas fini */
+      const A=auj();
+      const {data,error}=await sb.from('locus_evenements').select('user_id,id,jour,jusqu_au,moment,debut,duree_min,titre,lieu,deleted').eq('commun',true).eq('deleted',false).or(`jour.gte.${A},jusqu_au.gte.${A}`).order('jour').order('debut',{nullsFirst:true}).limit(200);
       if(error) throw error; const par={};
-      (data||[]).forEach(e=>{ (par[e.jour]=par[e.jour]||[]).push(e); });
-      h=Object.keys(par).map(j=>{ const d=new Date(j+'T12:00:00');
-        return `<div class="carte"><h3>${esc(JOURS[d.getDay()]+' '+dateFr(j))}</h3>${par[j].map(e=>`<div class="ev"><span class="h">${esc(e.debut?e.debut.slice(0,5):e.moment==='matin'?'matin':e.moment==='aprem'?'aprèm':'')}</span><span><b>${esc(e.titre||'Sans titre')}</b>${e.lieu?' · '+esc(e.lieu):''}${e.jusqu_au&&e.jusqu_au!==e.jour?' · jusqu’au '+esc(dateFr(e.jusqu_au)):''}</span></div>`).join('')}</div>`; }).join('');
+      (data||[]).forEach(e=>{ const j=e.jour<A?A:e.jour; (par[j]=par[j]||[]).push(e); });
+      const MC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
+      const court=j=>{ const d=new Date(j+'T12:00:00'); return JOURS[d.getDay()]+' '+d.getDate()+' '+MC[d.getMonth()]; };
+      const demain=(()=>{ const d=new Date(A+'T12:00:00'); d.setDate(d.getDate()+1); return d.toISOString().slice(0,10); })();
+      const heure=e=>{ if(e.debut){ const h=e.debut.slice(0,5); if(!e.duree_min) return h; const [a,b]=h.split(':').map(Number), m=a*60+b+e.duree_min; return h+'–'+String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
+        return e.moment==='matin'?'le matin':e.moment==='aprem'?'l’après-midi':''; };
+      Object.values(par).forEach(L=>L.sort((x,y)=>String(x.debut||(x.moment==='aprem'?'12':x.moment==='matin'?'06':'')).localeCompare(String(y.debut||(y.moment==='aprem'?'12':y.moment==='matin'?'06':''))))); /* journée entière d'abord, puis par heure */
+      h=Object.keys(par).sort().map(j=>{ const d=new Date(j+'T12:00:00'), quoi=j===A?'Aujourd’hui':j===demain?'Demain':JOURS[d.getDay()].replace('.','');
+        return `<div class="jour"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${par[j].map(e=>{
+          const meta=[heure(e), e.jusqu_au&&e.jusqu_au!==e.jour?(e.jour<A?'depuis le '+court(e.jour)+', ':'')+'jusqu’au '+court(e.jusqu_au):'', e.lieu||''].filter(Boolean).join(' · ');
+          return `<div class="ev2"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</div>`; }).join('')}</div></div>`; }).join('');
       if(!h) h='<div class="vide"><p>Rien de prévu ensemble pour l’instant.</p></div>';
     } else if(t==='notes'){
       const {data,error}=await sb.from('biblio_rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','n:%');

@@ -309,7 +309,12 @@ def main():
         pg.click('.feuille [data-act="fermer"]')
         # le partage (agenda, notes, projets) : onglets seulement une fois ouvert
         al.part = {'moi': UID, 'proprio': True, 'autre': AUTRE, 'noms': {UID: 'Nicolas', AUTRE: 'Chloé'}, 'partage': None, 'ouvert': False}
-        al.communs['locus_evenements'] = [{'user_id': AUTRE, 'id': 'e1', 'jour': time.strftime('%Y-%m-%d'), 'debut': '19:30:00', 'titre': 'Souper chez Lou', 'lieu': 'Fribourg', 'deleted': False}]
+        import datetime as _dt
+        _j = lambda n: (_dt.date.today() + _dt.timedelta(days=n)).isoformat()
+        al.communs['locus_evenements'] = [{'user_id': AUTRE, 'id': 'e1', 'jour': _j(0), 'debut': '19:30:00', 'duree_min': 150, 'titre': 'Souper chez Lou', 'lieu': 'Fribourg', 'deleted': False},
+            {'user_id': UID, 'id': 'e2', 'jour': _j(-1), 'jusqu_au': _j(2), 'titre': 'Weekend ensemble', 'deleted': False},
+            {'user_id': UID, 'id': 'e3', 'jour': _j(8), 'moment': 'aprem', 'titre': 'Fête Eaux-Vives 27', 'deleted': False},
+            {'user_id': UID, 'id': 'e4', 'jour': _j(9), 'titre': 'Brunch avec Sarah', 'deleted': False}]
         al.communs['biblio_rows'] = [{'user_id': UID, 'key': 'n:tmnous', 'data': {'id': 'tmnous', 'p': 'arbre', 'o': 0, 't': 'TMNOÜS', 'dos': 1}, 'deleted': False}, {'user_id': UID, 'key': 'n:a1', 'data': {'id': 'a1', 'p': 'tmnous', 'o': 1, 't': 'Idées de week-ends'}, 'deleted': False},
                                      {'user_id': AUTRE, 'key': 'n:a2', 'data': {'id': 'a2', 'p': 'a1', 'o': 1, 't': 'Gruyère en raquettes'}, 'deleted': False}]
         al.communs['rows'] = [{'user_id': UID, 'key': 'p:c1', 'data': {'id': 'c1', 'name': 'Potager du balcon', 'emoji': '🌱', 'parent': 'tmnous', 'tasks': [{'t': 'Acheter le bois', 'qui': AUTRE}]}, 'deleted': False}]
@@ -333,8 +338,9 @@ def main():
         verif('1. partage ouvert : onglets Souvenirs · Agenda · Notes · Projets', pg.inner_text('#onglets').split() == ['Souvenirs', 'Agenda', 'Notes', 'Projets'], pg.inner_text('#onglets'))
         pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
         verif('1. ouvert : plus de mention « pas encore »', 'Pas encore ouvert' not in pg.inner_text('#vue'))
-        pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.carte .ev')
-        verif('1. Agenda commun : l’événement de Chloé, et + pour en ajouter', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30' in pg.inner_text('#vue') and pg.is_visible('#fab'))
+        pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.jour .ev2')
+        verif('1. Agenda commun : l’événement de Chloé, et + pour en ajouter', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30–22:00' in pg.inner_text('#vue') and pg.is_visible('#fab'), pg.inner_text('#vue'))
+        verif('1. Agenda : un événement sur plusieurs jours commencé hier reste affiché aujourd’hui', 'Weekend ensemble' in pg.inner_text('.jour') and 'depuis le' in pg.inner_text('.jour'))
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
         pg.click('[data-tab="notes"]'); pg.wait_for_selector('.carte h3')
         verif('1. Notes communes : l’arbre du dossier TMNOÜS', 'Idées de week-ends' in pg.inner_text('#vue') and 'Gruyère en raquettes' in pg.inner_text('#vue'))
@@ -474,7 +480,7 @@ def main():
                 verif('4a. … et les onglets apparus sans recharger, avec un point « nouveau »', pg.is_visible('#onglets') and pg.evaluate("window.__sansRecharger===1") and pg.evaluate("document.querySelectorAll('#onglets .pt').length") == 3)
                 verif('4a. rien ne couvre les photos', pg.evaluate("(()=>{ const r=document.querySelector('.vg').getBoundingClientRect(); const e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2); return !!e.closest('.vg'); })()"))
                 pg.screenshot(path=os.path.join(CAPT, 'album-21-chloe-apres-devoilement.png'))
-                pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.carte .ev')
+                pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.jour .ev2')
                 verif('4a. premier toucher : le point de l’onglet disparaît, l’agenda commun est là', pg.evaluate("document.querySelectorAll('#onglets .pt').length") == 2 and 'Souper chez Lou' in pg.inner_text('#vue'))
                 pg.reload(); pg.wait_for_selector('#onglets:not([hidden])')
                 verif('4a. rechargé : le point d’Agenda reste parti', pg.evaluate("[...document.querySelectorAll('#onglets .pt')].map(p=>p.parentNode.dataset.tab).sort().join()") == 'notes,projets')
