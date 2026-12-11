@@ -3140,7 +3140,7 @@ async function pull(full){
   try{
     const since=full?null:lastPull; let changed=false, maxTs=lastPull, from=0;
     for(;;){
-      const lire=cols=>{ let q=sb.from('rows').select(cols).order('updated_at',{ascending:true}).range(from,from+999); if(since) q=q.gte('updated_at',since); return q; };
+      const lire=cols=>{ let q=sb.from('rows').select(cols).order('updated_at',{ascending:true}).range(from,from+999); if(since) q=q.gte('updated_at',Projets.recul(since)); return q; }; /* une minute de recul (11.12) */
       let {data,error}=await lire(COL===false?'key,data,deleted,updated_at':'key,data,deleted,updated_at,user_id,commun');
       if(error&&COL!==false&&/commun/.test(error.message||'')){ COL=false; ({data,error}=await lire('key,data,deleted,updated_at')); } else if(!error&&COL!==false) COL=true;
       if(error) throw error;

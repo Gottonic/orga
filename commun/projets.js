@@ -215,6 +215,9 @@
   /* Le domaine commun, créé seulement par le propriétaire du partage (Nicolas), avec sa clé fixe. */
   const domaineCommun = () => nouveauDomaine({ id: TMNOUS, name: 'TMNOÜS', emoji: '🤍', color: '#E59A5C', epingle: true, epO: 0 }); /* couleur de données : abricot du lieu TMNOÜS */
 
+  /* lecture « depuis » : on relit une minute de plus, pour ne jamais rater une ligne écrite au même moment sur un autre appareil
+     (l'heure de la base est celle du début de l'écriture, pas de sa fin) (11.12) */
+  const recul = (t) => { const d = Date.parse(t); return isNaN(d) ? t : new Date(d - 60000).toISOString(); };
   /* Lire et écrire les projets (et les domaines) depuis une autre app que l'Établi (la Mine…) : même table
      `rows`, lignes `p:<id>` et `d:<id>`, copie locale `locus-projets-<utilisateur>`, envoi dès que le réseau le permet.
      L'Établi reçoit ces changements à sa prochaine synchro. */
@@ -231,6 +234,12 @@
     const domaines = () => Object.keys(st.prev).filter((k) => k.startsWith('d:')).map((k) => lire(st.prev[k])).filter(Boolean);
     const domaine = (id) => (id ? lire(st.prev['d:' + id]) : null);
     const prevenir = () => ecoute.forEach((f) => { try { f(); } catch (e) {} });
+    /* envoyer avant que l'app passe en arrière-plan ou soit fermée (sur téléphone, elle peut être tuée ensuite) ; au retour du réseau aussi (11.12) */
+    try {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') pousser(); });
+      addEventListener('pagehide', () => pousser());
+      addEventListener('online', () => { tirer().then(() => pousser()); });
+    } catch (e) {}
     let droitP = null;
     async function tirer(tout) {
       if (!sb || !navigator.onLine) return false;
@@ -245,7 +254,7 @@
         for (const motif of ['p:%', 'd:%']) {
           let de = 0;
           for (;;) {
-            const lireRows = (cols) => { let q = sb.from('rows').select(cols).like('key', motif).order('updated_at', { ascending: true }).range(de, de + 999); if (depuisLe) q = q.gte('updated_at', depuisLe); return q; };
+            const lireRows = (cols) => { let q = sb.from('rows').select(cols).like('key', motif).order('updated_at', { ascending: true }).range(de, de + 999); if (depuisLe) q = q.gte('updated_at', recul(depuisLe)); return q; };
             let { data, error } = await lireRows(col === false ? 'key,data,deleted,updated_at' : 'key,data,deleted,updated_at,user_id,commun');
             if (error && col !== false && /commun/.test(error.message || '')) { col = false; ({ data, error } = await lireRows('key,data,deleted,updated_at')); }
             else if (!error && col !== false) col = true;
@@ -262,7 +271,9 @@
             if (!data || data.length < 1000) break; de += 1000;
           }
         }
-        st.last = max; erreur = ''; garder(); if (ch) prevenir(); return true;
+        st.last = max; erreur = ''; garder(); if (ch) prevenir();
+        if (st.dirty.length) pousser(); /* changements restés sur l'appareil (app fermée avant l'envoi) : repartir tout de suite (11.12) */
+        return true;
       } catch (e) { erreur = (e && e.message) || String(e); return false; }
     }
     async function pousser() {
@@ -288,5 +299,5 @@
     return { liste, get, domaines, domaine, tirer, pousser, ecrire, proprio, commun, oublierAutres, surChangement: (f) => ecoute.push(f), erreur: () => erreur, enAttente: () => st.dirty.length, pret: () => !!st.last || Object.keys(st.prev).length > 0 };
   }
 
-  window.Projets = { ETATS, FINS, DORT_JOURS, AUTRES, etat, nature, parentDe, enfants, racinePro, parentPossible, estInfini, estMini, estDomaine, estSection, trierTaches, tachesSeules, niveau, estEtape, finBranche, aSections, depuisSections, ranger, cocher, etapeUne, jx, priorites, TMNOUS, communDe, droit, domaineCommun, places, derniereActivite, dort, depuis, lundi, nouveau, nouveauDomaine, autres, base };
+  window.Projets = { recul, ETATS, FINS, DORT_JOURS, AUTRES, etat, nature, parentDe, enfants, racinePro, parentPossible, estInfini, estMini, estDomaine, estSection, trierTaches, tachesSeules, niveau, estEtape, finBranche, aSections, depuisSections, ranger, cocher, etapeUne, jx, priorites, TMNOUS, communDe, droit, domaineCommun, places, derniereActivite, dort, depuis, lundi, nouveau, nouveauDomaine, autres, base };
 })();
