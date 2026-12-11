@@ -2,7 +2,7 @@
 <html lang="fr" data-lieu="bibliotheque">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>La Bibliothèque</title>
 <meta name="theme-color" content="#5E1F2A">
 <meta name="mobile-web-app-capable" content="yes">
@@ -743,9 +743,16 @@ function barreHote(){ if(HB&&HB.isConnected) return HB; let pd; try{ pd=window.p
   const stop=e=>e.preventDefault(); HB.addEventListener('pointerdown',stop); HB.addEventListener('mousedown',stop);
   HB.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const o=$outils.querySelector(`[data-tool="${b.dataset.tool}"]`); if(o) o.click(); });
   pd.body.appendChild(HB); return HB; }
-function montrerOutils(on){ if(DANS){ const h=on?barreHote():HB; if(h){ h.style.display=on?'flex':'none'; placerOutils(); } $outils.hidden=true; return; }
-  $outils.hidden=!on; if(on) placerOutils(); }
-[window.visualViewport,(()=>{ try{ return window.parent!==window?window.parent.visualViewport:null; }catch(e){ return null; } })()].forEach(v=>{ if(v){ v.addEventListener('resize',placerOutils); v.addEventListener('scroll',placerOutils); } });
+/* 11.12 (2) : la barre suivait le clavier avec un temps de retard (les évènements du visualViewport arrivent par à-coups
+   pendant l'animation). Sur Android (Chrome, Vivaldi), interactive-widget=resizes-content dans la balise viewport (Bibliothèque
+   et Établi) : la page elle-même rétrécit avec le clavier, la barre en bas bouge avec lui, sans JavaScript (vvBas vaut alors 0).
+   Ailleurs (iPhone) : pendant 900 ms après un changement, on la replace à chaque image. */
+let suivreJusque=0;
+function suivreClavier(){ const go=!suivreJusque; suivreJusque=performance.now()+900; if(!go) return;
+  const pas=()=>{ placerOutils(); if(performance.now()<suivreJusque) requestAnimationFrame(pas); else suivreJusque=0; }; requestAnimationFrame(pas); }
+function montrerOutils(on){ if(DANS){ const h=on?barreHote():HB; if(h){ h.style.display=on?'flex':'none'; placerOutils(); if(on) suivreClavier(); } $outils.hidden=true; return; }
+  $outils.hidden=!on; if(on){ placerOutils(); suivreClavier(); } }
+[window.visualViewport,(()=>{ try{ return window.parent!==window?window.parent.visualViewport:null; }catch(e){ return null; } })()].forEach(v=>{ if(v){ v.addEventListener('resize',()=>{ placerOutils(); suivreClavier(); }); v.addEventListener('scroll',placerOutils); } });
 addEventListener('pagehide',()=>{ if(HB){ HB.remove(); HB=null; } });
 $outils.addEventListener('pointerdown',e=>e.preventDefault());
 $outils.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const a=b.dataset.tool;
