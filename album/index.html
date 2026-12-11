@@ -310,7 +310,7 @@ async function dechiffrerNote(d,cle){ const u=b64d(d.z), x=JSON.parse(new TextDe
 const JOURS=['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'];
 const qui=uid=>Album.nomDe(DROIT,uid)||(PART&&PART.noms&&PART.noms[uid])||'';
 async function rendreCommun(t){
-  const lien={agenda:['../calendrier/','Ouvrir le calendrier'],notes:['../bibliotheque/','Ouvrir les Notes'],projets:['../etabli/','Ouvrir l’Établi']}[t];
+  const lien={agenda:['../calendrier/','Mon calendrier'],notes:['../bibliotheque/','Mes notes'],projets:['../etabli/','Mes projets']}[t];
   $vue.innerHTML='<div class="liste"><p class="note">…</p></div>';
   let h='';
   try{
