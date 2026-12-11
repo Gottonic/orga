@@ -120,7 +120,7 @@ html.seul,html.seul body{background:var(--surface);color:var(--text);--muted:var
 html.seul main{margin:0 auto;border-radius:0;min-height:100vh;padding-top:10px}
 html.dans,html.dans body{background:transparent!important;height:auto;min-height:0}
 html.dans main{min-height:0;margin:0;padding:0 0 2px;background:transparent;max-width:none}
-html.dans .outils{position:static;border-radius:12px;margin-top:6px;padding:6px}
+html.dans .outils{display:none!important}
 html.dans .login{position:static;background:transparent;padding:0}
 .fil{display:flex;gap:4px;flex-wrap:wrap;font-size:.88rem;color:var(--muted)}
 .fil button{border:0;background:none;padding:0;color:var(--bord);font-weight:600}
@@ -721,9 +721,32 @@ function outil(a,id){ const n=N[id]; if(!n) return; const t=document.querySelect
   else if(a==='arch'){ const now=!n.a; sousArbre(id).forEach(k=>{ const x=N[k]; if(now) x.a=today(); else delete x.a; ecrireN(x); }); toast(now?'Ligne archivée (Lignes archivées pour la revoir)':'Ligne ressortie des archives'); const nx=suivante(id)||precedente(id); refaire(nx?nx.id:null); }
   else if(a==='del'){ const nb=sousArbre(id).length; if(nb>1&&!confirm('Supprimer cette ligne et ses '+(nb-1)+' sous-lignes ?')) return; const pr=precedente(id); supprimer(n); refaire(pr?pr.id:null); } }
 let dernier=null;
-document.addEventListener('focusin',e=>{ const t=e.target; if(t.classList&&t.classList.contains('ti')){ dernier=t.dataset.id||t.dataset.nid; document.body.classList.add('edit'); $outils.hidden=false; } });
+document.addEventListener('focusin',e=>{ const t=e.target; if(t.classList&&t.classList.contains('ti')){ dernier=t.dataset.id||t.dataset.nid; document.body.classList.add('edit'); montrerOutils(true); } });
 document.addEventListener('focusout',e=>{ const t0=e.target; if(t0.classList&&t0.classList.contains('ti')&&t0.dataset.id){ const n=N[t0.dataset.id], lk=t0.parentNode&&t0.parentNode.querySelector('.lk'); if(n&&lk){ const go=lk.querySelector('.go'); lk.innerHTML=liens(n.t); if(go) lk.appendChild(go); } }
-  setTimeout(()=>{ if(!editing()&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#outils'))){ document.body.classList.remove('edit'); $outils.hidden=true; } },150); });
+  setTimeout(()=>{ if(!editing()&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#outils'))){ document.body.classList.remove('edit'); montrerOutils(false); } },150); });
+/* 11.12 (demande de Nicolas) : la barre d'outils est collée au-dessus du clavier du téléphone, pas tout en bas de la page.
+   Le clavier ne réduit que la partie visible (visualViewport) : on pose la barre sur son bord bas.
+   Dans la fiche de l'Établi (?dans=), la Bibliothèque est un cadre haut comme ses notes : la barre est alors dessinée dans la page
+   de l'Établi (même origine), au-dessus de son clavier, et chaque bouton y appelle le bouton caché d'ici. */
+let HB=null;
+function vvBas(w){ const v=w.visualViewport; return v?Math.max(0,Math.round(w.innerHeight-(v.offsetTop+v.height))):0; }
+function placerOutils(){ if(HB){ if(!window.frameElement||!window.frameElement.isConnected){ HB.remove(); HB=null; return; } HB.style.bottom=vvBas(window.parent)+'px'; HB.style.paddingBottom=vvBas(window.parent)?'6px':'calc(6px + env(safe-area-inset-bottom,0px))'; return; }
+  const b=vvBas(window); $outils.style.bottom=b+'px'; $outils.style.paddingBottom=b?'6px':''; }
+function barreHote(){ if(HB&&HB.isConnected) return HB; let pd; try{ pd=window.parent.document; }catch(e){ return null; } if(!pd||pd===document) return null;
+  const cs=getComputedStyle(document.documentElement), v=x=>cs.getPropertyValue(x).trim(), bt=$outils.querySelector('button'), bcs=bt?getComputedStyle(bt):null;
+  HB=pd.createElement('div'); HB.id='biblio-outils'; HB.setAttribute('role','toolbar'); HB.setAttribute('aria-label','Outils des notes');
+  HB.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;padding:6px 8px;box-shadow:0 -2px 10px rgba(0,0,0,.12);background:'+(v('--head')||'#5E1F2A');
+  HB.innerHTML=$outils.innerHTML;
+  HB.querySelectorAll('button').forEach(b=>{ b.style.cssText='border:0;border-radius:10px;min-width:42px;height:40px;padding:0 8px;display:grid;place-items:center;flex:none;background:'+(bcs?bcs.backgroundColor:'#7A2E3A')+';color:'+(bcs?bcs.color:'#fff');
+    if(b.classList.contains('dos-b')||b.classList.contains('emo-b')) b.style.display='none'; });
+  HB.querySelectorAll('svg').forEach(x=>{ x.setAttribute('width','20'); x.setAttribute('height','20'); x.style.cssText='fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round'; });
+  const stop=e=>e.preventDefault(); HB.addEventListener('pointerdown',stop); HB.addEventListener('mousedown',stop);
+  HB.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const o=$outils.querySelector(`[data-tool="${b.dataset.tool}"]`); if(o) o.click(); });
+  pd.body.appendChild(HB); return HB; }
+function montrerOutils(on){ if(DANS){ const h=on?barreHote():HB; if(h){ h.style.display=on?'flex':'none'; placerOutils(); } $outils.hidden=true; return; }
+  $outils.hidden=!on; if(on) placerOutils(); }
+[window.visualViewport,(()=>{ try{ return window.parent!==window?window.parent.visualViewport:null; }catch(e){ return null; } })()].forEach(v=>{ if(v){ v.addEventListener('resize',placerOutils); v.addEventListener('scroll',placerOutils); } });
+addEventListener('pagehide',()=>{ if(HB){ HB.remove(); HB=null; } });
 $outils.addEventListener('pointerdown',e=>e.preventDefault());
 $outils.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const a=b.dataset.tool;
   if(a==='undo'){ annuler(false); return; } if(a==='emoji'){ emojis(); return; } if(dernier) outil(a,dernier); });
