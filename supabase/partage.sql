@@ -143,6 +143,24 @@ create trigger rows_partage_garde before update on public.rows for each row exec
 create trigger biblio_rows_partage_garde before update on public.biblio_rows for each row execute function public.partage_garde();
 create trigger locus_evenements_partage_garde before update on public.locus_evenements for each row execute function public.partage_garde();
 
+-- Locus : correctif de synchro (11.12.2026). Quand un envoi groupé mélange des lignes avec et sans le champ « commun »,
+-- l'API met « null » dans celles qui ne l'ont pas, et la base refusait tout l'envoi. Désormais : null = garder la valeur d'avant
+-- (une ligne nouvelle sans le champ reste à null, lu comme « pas commun » partout).
+create or replace function public.commun_par_defaut() returns trigger language plpgsql as $$
+begin
+  if new.commun is null then new.commun := old.commun; end if;
+  return new;
+end $$;
+alter table public.rows             alter column commun drop not null;
+alter table public.biblio_rows      alter column commun drop not null;
+alter table public.locus_evenements alter column commun drop not null;
+drop trigger if exists rows_commun_defaut on public.rows;
+drop trigger if exists biblio_rows_commun_defaut on public.biblio_rows;
+drop trigger if exists locus_evenements_commun_defaut on public.locus_evenements;
+create trigger rows_commun_defaut             before update on public.rows             for each row execute function public.commun_par_defaut();
+create trigger biblio_rows_commun_defaut      before update on public.biblio_rows      for each row execute function public.commun_par_defaut();
+create trigger locus_evenements_commun_defaut before update on public.locus_evenements for each row execute function public.commun_par_defaut();
+
 revoke all on function public.partage_peut(uuid), public.partage_droit(), public.partage_ouvrir(timestamptz), public.partage_avec_album() from public, anon;
 grant execute on function public.partage_peut(uuid), public.partage_droit(), public.partage_ouvrir(timestamptz), public.partage_avec_album() to authenticated;
 
