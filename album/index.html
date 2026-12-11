@@ -131,6 +131,8 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 .points i{width:6px;height:6px;border-radius:50%;background:var(--surface);opacity:.3}
 .points i.on{opacity:1}
 .ot-t .pt{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
+.biblio{background:var(--surface);border-radius:var(--r);padding:6px 4px}
+.biblio iframe{display:block;width:100%;border:0;background:transparent;min-height:120px}
 .liste{display:flex;flex-direction:column;gap:10px;max-width:760px;margin:0 auto}
 .carte{background:var(--surface);color:var(--ink);border-radius:var(--r);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
 .carte h3{margin:0;font:600 15px/1.25 var(--f-body);display:flex;align-items:center;gap:8px}
@@ -246,7 +248,7 @@ function rendre(){
   if(!DROIT){ $('fab').hidden=true; $('b-regl').hidden=true; $vue.innerHTML=`<div class="vide"><p>Cette page est vide.</p><a class="btn" href="../">Retour à l’accueil</a></div>`; return; }
   if(DROIT.libre){ $('fab').hidden=true; $('b-regl').hidden=true; $vue.innerHTML=vPreparer(); return; }
   $('b-regl').hidden=!DROIT.proprio;
-  if(TAB!=='souvenirs'&&ongletsOk()){ $('fab').hidden=false; $('fab').setAttribute('aria-label',{agenda:'Ajouter un événement commun',notes:'Ajouter une note commune',projets:'Ajouter un projet commun'}[TAB]); return rendreCommun(TAB); }
+  if(TAB!=='souvenirs'&&ongletsOk()){ $('fab').hidden=TAB==='notes'; $('fab').setAttribute('aria-label',{agenda:'Ajouter un événement commun',notes:'Ajouter une note commune',projets:'Ajouter un projet commun'}[TAB]); return rendreCommun(TAB); }
   $('fab').setAttribute('aria-label','Ajouter un souvenir');
   $('fab').hidden=false;
   let h='';
@@ -269,7 +271,8 @@ function rendre(){
   $vue.innerHTML=h; chargerImages($vue);
 }
 /* ---------- agenda, notes et projets communs (lecture ; on modifie dans le calendrier, les Notes et l'Établi) ---------- */
-let CLE_C=null, NOTES={dossier:false,o:0};
+let CLE_C=null, NOTES={dossier:false,o:0}, BIBH=160;
+addEventListener('message',e=>{ const d=e.data, f=$('biblio'); if(!d||typeof d.biblioH!=='number'||e.origin!==location.origin||!f||f.contentWindow!==e.source) return; BIBH=Math.max(120,Math.ceil(d.biblioH)); f.style.height=BIBH+'px'; });
 /* ---------- créer depuis TMNOÜS (11.12) : événement (éditeur du calendrier), note (dossier TMNOÜS des Notes), projet (domaine TMNOÜS) ---------- */
 const charge=src=>new Promise((ok,ko)=>{ if(document.querySelector(`script[src="${src}"]`)) return ok(); const s=document.createElement('script'); s.src=src; s.onload=()=>ok(); s.onerror=()=>ko(new Error('chargement de '+src)); document.head.appendChild(s); });
 let CAL=null, PB=null;
@@ -343,17 +346,12 @@ async function rendreCommun(t){
           return `<div class="ev2"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</div>`; }).join('')}</div></div>`; }).join('');
       if(!h) h='<div class="vide"><p>Rien de prévu ensemble pour l’instant.</p></div>';
     } else if(t==='notes'){
-      const {data,error}=await sb.from('biblio_rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','n:%');
-      if(error) throw error; const N={};
-      /* notes masquées avec la clé commune (s:chiffre-commun, zk:'c'), comme dans la Bibliothèque */
-      const cle=await cleCommune();
-      for(const r of (data||[])){ if(r.data&&r.data.z&&r.data.zk==='c'&&cle){ try{ r.data=await dechiffrerNote(r.data,cle); }catch(e){} } if(r.data&&r.data.id) N[r.data.id]=r; }
-      const enfants=p=>Object.values(N).filter(r=>r.data.p===p&&!r.data.a).sort((a,b)=>(a.data.o||0)-(b.data.o||0));
-      const txt=r=>r.data.z?'<i>note masquée</i>':esc(r.data.t||'');
-      const arbre=(p,n)=>{ const L=enfants(p); return L.length&&n<4?'<ul>'+L.map(r=>`<li>${txt(r)}${arbre(r.data.id,n+1)}</li>`).join('')+'</ul>':''; };
-      NOTES={dossier:!!N.tmnous, o:Math.max(0,...enfants('tmnous').map(r=>+r.data.o||0))};
-      h=enfants('tmnous').map(r=>`<div class="carte"><h3>${txt(r)}</h3>${r.data.d?`<p class="note" style="white-space:pre-wrap;margin:0">${esc(r.data.d)}</p>`:''}${arbre(r.data.id,1)}</div>`).join('');
-      if(!h) h='<div class="vide"><p>Pas encore de notes communes.</p></div>';
+      /* l'éditeur de la Bibliothèque lui-même, montré seul sur le dossier TMNOÜS (bibliotheque/?seul=tmnous, retour du 11.12) :
+         mêmes fonctions (écrire, imbriquer, zoomer, cocher, masquage commun…) ; sa hauteur suit son contenu (message biblioH) */
+      const {data}=await sb.from('biblio_rows').select('key').eq('key','n:tmnous').eq('commun',true).eq('deleted',false).limit(1);
+      NOTES.dossier=!!(data&&data.length);
+      h=NOTES.dossier?`<div class="biblio"><iframe id="biblio" src="../bibliotheque/?seul=tmnous&dans=tmnous" title="Notes communes" style="height:${BIBH}px"></iframe></div>`
+        :'<div class="vide"><p>Ouvre une fois les Notes : le dossier TMNOÜS s’y crée.</p></div>';
     } else {
       const {data,error}=await sb.from('rows').select('user_id,key,data,deleted').eq('commun',true).eq('deleted',false).like('key','p:%');
       if(error) throw error;

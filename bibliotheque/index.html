@@ -227,7 +227,7 @@ let N={}, W={}, REG={}; /* lignes, semaines, réglages */
 let prev={}, dirty=new Set(), lastPull=null, pushing=false, pushTimer=null, syncErr='';
 const CK=()=>'biblio-cache-'+UID;
 /* SEUL : la racine montrée seule (bibliotheque/?seul=p:<id>, dans la fenêtre de notes de l'Établi) */
-const SEUL=(()=>{ try{ const v=new URLSearchParams(location.search).get('seul'); return v&&/^[pd]:/.test(v)?v:null; }catch(e){ return null; } })();
+const SEUL=(()=>{ try{ const v=new URLSearchParams(location.search).get('seul'); return v&&(/^[pd]:/.test(v)||v==='tmnous')?v:null; }catch(e){ return null; } })(); /* tmnous : le dossier commun, montré seul dans l'onglet Notes de TMNOÜS (11.12) */
 if(SEUL) document.documentElement.classList.add('seul');
 /* DANS : montrée dans la fiche du projet de l'Établi (&dans=fiche) : fond transparent, hauteur au contenu, envoyée à l'Établi */
 const DANS=!!SEUL&&window.parent!==window&&/[?&]dans=/.test(location.search);
