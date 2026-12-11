@@ -240,16 +240,16 @@
     /* P-09 (inventaire du 08.12) : répétitions. options.repete = { f: 'jour' | 'semaine' | '2semaines' | 'mois', fin?: 'AAAA-MM-JJ',
        sauf?: [jours] } ; la ligne garde son premier jour (jour) ; chaque occurrence est montrée ce jour-là. Glisser une occurrence
        la sort de la série (une copie à part, son jour ajouté à sauf). Modifier dans la fiche change toute la série. */
-    const REP = ['jour', 'semaine', '2semaines', 'mois'];
+    const REP = ['jour', 'semaine', '2semaines', 'mois', 'an'];
     const repeteDe = (r) => { const x = r && r.options && r.options.repete; return x && REP.includes(x.f) && !r.modele ? x : null; };
     function tombe(r, rp, d) {
       if (d < r.jour || (rp.fin && d > rp.fin) || (rp.sauf || []).includes(d)) return false;
       const n = ecart(r.jour, d);
-      return rp.f === 'jour' ? true : rp.f === 'semaine' ? n % 7 === 0 : rp.f === '2semaines' ? n % 14 === 0 : parse(d).getDate() === parse(r.jour).getDate();
+      return rp.f === 'jour' ? true : rp.f === 'semaine' ? n % 7 === 0 : rp.f === '2semaines' ? n % 14 === 0 : rp.f === 'an' ? d.slice(5) === r.jour.slice(5) : parse(d).getDate() === parse(r.jour).getDate();
     }
     /* tous les éléments entre deux dates (incluses) ; ceux « toute la semaine » ont sem = '<semaine>' et pas de jour */
-    function elements(d0, d1) {
-      const out = [], ks = semainesEntre(d0, d1), dans = (d) => d >= d0 && d <= d1;
+    function elements(d0, d1, o2) {
+      o2 = o2 || {}; const out = [], ks = semainesEntre(d0, d1), dans = (d) => d >= d0 && d <= d1;
       const P_ = PB ? PB.liste().filter((p) => !p.closed) : [];
       P_.forEach((p) => {
         const titre = ((p.emoji || '') + ' ' + (p.name || '')).trim(), coul = p.color || null;
@@ -284,10 +284,13 @@
       });
       Object.values(S.EV).forEach((r) => {
         if (r.deleted) return; const rp = repeteDe(r), f = rp ? (rp.fin && rp.fin < d1 ? rp.fin : d1) : r.jusqu_au || r.jour, multi = !rp && f > r.jour;
+        const ag = r.commun ? null : agendaDe(r); if (ag && ag.cache && !o2.tout) return;
         for (let d = rp && r.jour < d0 ? d0 : r.jour; d <= f; d = plusJ(d, 1)) {
           if (!dans(d) || (rp && !tombe(r, rp, d))) continue;
           const lie = !!r.modele && r.modele_role !== 'ancre', pid = r.lien && r.lien.projet, pj = pid && PB ? PB.get(pid) : null;
-          out.push(el({ src: 'e', id: r.id, jour: d, projet: pid || null, titre: (pj && pj.emoji ? pj.emoji + ' ' : '') + (r.titre || TYPE_N[r.type] || 'Événement'), type: r.type, coul: r.couleur || TYPE_C[r.type] || null,
+          /* plusieurs jours à une heure (11.12) : « 18:00 » le premier jour, « → 16:00 » le dernier */
+          const hm = multi && r.debut ? (d === r.jour ? hCourt(r.debut) + ' ' : d === f && r.options && r.options.fin ? '→ ' + hCourt(r.options.fin) + ' ' : '') : '';
+          out.push(el({ src: 'e', id: r.id, jour: d, projet: pid || null, titre: hm + (pj && pj.emoji ? pj.emoji + ' ' : '') + (r.titre || (ag && ag.nom) || TYPE_N[r.type] || 'Événement'), type: r.type, agenda: ag ? ag.id : null, coul: r.couleur || (ag && ag.couleur) || TYPE_C[r.type] || null,
             moment: multi ? null : r.debut ? null : r.moment || null, debut: multi ? null : r.debut || null, min: r.duree_min || DUREE.e, row: r, multi, lieu: r.lieu, options: r.options || {},
             lie, ancre: r.modele && r.modele_role === 'ancre', etiquettes: (r.options && r.options.etiquettes) || [], repete: rp ? rp.f : null, commun: !!r.commun, de: r.commun && r.user_id && r.user_id !== uid ? nomDe(r.user_id) : undefined }));
         }
@@ -335,6 +338,20 @@
        ou sur le mois (celui qui contient le jeudi de la semaine). Comptent : les événements d'un type, ou portant une
        étiquette, et les séances de la Forge (forge: true). Les éléments liés d'un modèle (train, repas…) ne comptent pas. */
     const profil = () => (window.LocusProfil ? LocusProfil.lire(uid) : {}) || {};
+    /* agendas privés (11.12, décision de Nicolas : les types deviennent des agendas) : profil.agendas = [{ id, nom, couleur, type,
+       rap?: [min avant], cache? }] ; `type` = le comportement gardé (admin : tuile de l'accueil ; job : « déclaré » ; conge : règles ;
+       rdv / activite : aucun). Sans liste dans le profil : un agenda par type (mêmes noms et couleurs qu'avant).
+       Un événement porte son agenda dans options.agenda ; sans lui (ou agenda retiré) : celui de son type. */
+    const AG_TYPES = ['rdv', 'activite', 'job', 'conge', 'admin'];
+    const agendasDefaut = () => TYPES.filter((t) => AG_TYPES.includes(t[0])).map(([k, l, c]) => ({ id: k, nom: l, couleur: c, type: k }));
+    const agendasPriv = () => { const L = profil().agendas; return Array.isArray(L) && L.length ? L.filter((a) => a && a.id) : agendasDefaut(); };
+    function agendaDe(r) {
+      const L = agendasPriv(), a = r && r.options && r.options.agenda, ty = (r && r.type) || 'rdv';
+      return L.find((x) => x.id === a) || L.find((x) => x.id === ty) || L.find((x) => x.type === ty) || L[0];
+    }
+    const rapAgenda = (ag) => (ag && Array.isArray(ag.rap) ? ag.rap.slice() : rapDefaut(ag ? ag.type : 'rdv'));
+    /* ce qui change à l'écran pour un compte Neutre attend le 15.12 (rien de visible chez Chloé avant) */
+    const neuf = () => profil().style !== 'neutre' || auj() >= '2026-12-15';
     async function enregistrerProfil(champs) {
       if (!window.LocusProfil) return false; const p = Object.assign({}, LocusProfil.lire(uid), champs);
       const ok = await LocusProfil.enregistrer(sb, uid, p); prevenir(); return ok;
@@ -477,7 +494,7 @@
     }
     async function poserR(x, c, q) {
       const r = x.regle || {}, ty = (r.types && r.types[0]) || 'activite';
-      await ecrireEv({ type: ty, titre: r.nom || TYPE_N[ty], jour: c.jour, moment: q.moment, debut: q.debut, duree_min: q.debut ? x.min : null, options: (r.etiquettes || []).length ? { etiquettes: r.etiquettes.slice() } : {}, rappels: rapDefaut(ty) });
+      await ecrireEv({ type: ty, titre: r.nom || TYPE_N[ty], jour: c.jour, moment: q.moment, debut: q.debut, duree_min: q.debut ? x.min : null, options: Object.assign((r.etiquettes || []).length ? { etiquettes: r.etiquettes.slice() } : {}, { agenda: agendaDe({ type: ty }).id }), rappels: rapAgenda(agendaDe({ type: ty })) });
     }
     /* enlever un élément de son jour (ou de sa semaine) ; les événements se suppriment depuis leur fiche */
     async function oter(x) {
@@ -703,7 +720,7 @@
     return {
       charger, chargerProton: (d0, d1) => chargerProton(d0, d1, true), elements, evDuProjet, aPlacer, elProjet, poser, oter, regler, enregistrerEv, supprimerEv, sauterOcc, repeteDe, changerEcheance, nouvelleTache, cocherTache, vider,
       surChangement: (f) => ecoute.push(f), prevenir, ev: (id) => S.EV[id] || null, tache: (id) => S.T[id] || null, coulCal,
-      h: (N) => S.H[N] || {}, taches: () => S.T, partage: () => PD, nomDe, ligneCommune, lirePartage, pourMoi, conges, congeLe, rapDefaut, ajouterConge, retirerConge, agenda, agendas: () => (S.PX && S.PX.cals) || [], listeTaches: (el, q) => { styles(); listeTaches(el, q); }, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
+      h: (N) => S.H[N] || {}, taches: () => S.T, partage: () => PD, nomDe, ligneCommune, agendasPriv, agendaDe, rapAgenda, neuf, lirePartage, pourMoi, conges, congeLe, rapDefaut, ajouterConge, retirerConge, agenda, agendas: () => (S.PX && S.PX.cals) || [], listeTaches: (el, q) => { styles(); listeTaches(el, q); }, creerTache, modifierTache, duJour, cocherEl, tachesLignes, deLigne, ligneDe, compter, bulles, org, setOrg, evenementsDuProjet: evDuProjet, cocherTacheProjet, projet: (id) => (PB ? PB.get(id) : null), profil, enregistrerProfil, creerModele, chaineDe: (m) => Object.values(S.EV).filter((r) => r.modele === m && !r.deleted), projets: () => (PB ? PB.liste().filter((p) => !p.closed) : []), opts: o,
       etat: () => ({ erreur, evAbsent, proton: S.PX, protonEnCours: pxEn, attente: attente().length, forge: !!forge() }),
     };
   }
@@ -721,7 +738,7 @@
       $s.appendChild($f); document.body.appendChild($s);
       $s.addEventListener('pointerdown', (e) => { pose = e.target; });
       $s.addEventListener('click', (e) => { if (e.target === $s && pose === $s) fermer(); });
-      $f.addEventListener('click', clic); $f.addEventListener('change', change);
+      $f.addEventListener('click', clic); $f.addEventListener('change', change); $f.addEventListener('input', (e) => { if (e.target && e.target.id === 'q-heure') change(e); });
       $f.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'e-titre') { e.preventDefault(); evOk(); }
         if (e.key === 'Enter' && e.target.id === 'tq-t') { e.preventDefault(); tqOk(); }
@@ -874,6 +891,10 @@
       const pb = PB0(), pLie = R.lien && R.lien.projet && pb ? (pb.get ? pb.get(R.lien.projet) : (pb.liste() || []).find((p) => p.id === R.lien.projet)) : null; /* événement lié à un projet (02.12) */
       const rp0 = C.repeteDe(R);
       AGD = r ? !!r.commun : !!ctx.commun;
+      AGS = R.type === 'projet' || R.type === 'tache' ? null : (C.agendaDe(R) || {}).id || null;
+      const ags = C.agendasPriv(), NEUF = C.neuf();
+      /* l'heure de fin (11.12) : celle de options.fin (plusieurs jours, ou après minuit), sinon début + durée */
+      const fin0 = (R.options && R.options.fin) || (() => { const [hh, mm] = String(R.debut || ctx.debut || '09:00').split(':').map(Number), t = (hh * 60 + mm + (R.duree_min || 60)) % 1440; return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); })();
       const op = R.options || {}, m = R.debut ? 'heure' : R.moment || (r ? 'jour' : ctx.debut ? 'heure' : ctx.moment ? ctx.moment : ctx.jour ? 'jour' : 'heure');
       const projets = C.projets().filter((p) => p.size !== 'perm').sort((a, b) => String(a.name).localeCompare(String(b.name), 'fr'));
       const durees = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480];
@@ -881,21 +902,25 @@
       ETIQ = new Set(op.etiquettes || []);
       const sugg = [...new Set([...(pr.regles || []).flatMap((x) => x.etiquettes || []), 'sport', 'temps libre', ...ETIQ])];
       const chaine = r && r.modele ? C.chaineDe(r.modele).filter((y) => y.modele_role !== 'ancre').sort((a, b) => (a.jour + a.debut < b.jour + b.debut ? -1 : 1)) : [];
-      ouvrirF(tete(r ? 'Modifier' : 'Nouveau', r ? esc(r.modele_role === 'ancre' ? 'Modèle · ' + (TYPE_N[r.type] || '') : TYPE_N[r.type] || '') : 'dans le calendrier')
+      ouvrirF(tete(r ? 'Modifier' : 'Nouveau', r ? esc((r.modele_role === 'ancre' ? 'Modèle · ' : '') + (r.type === 'projet' || r.type === 'tache' ? TYPE_N[r.type] : (C.agendaDe(r) || {}).nom || TYPE_N[r.type] || '')) : 'dans le calendrier')
         + (!r && modeles.length ? `<div class="champ" id="e-mod-c"><span class="lbl">Modèle</span><div class="choix">${modeles.map((m2) => `<button type="button" data-modele="${esc(m2.id)}" aria-pressed="false">${esc(m2.nom)}</button>`).join('')}<button type="button" data-r="modeles" style="border:0;text-decoration:underline">Régler les modèles</button></div></div>` : '')
         + (!r && !modeles.length ? '<div class="pied" style="justify-content:flex-start;margin:0"><button type="button" class="xb" data-r="modeles">Modèles (UMA…)</button></div>' : '')
         + agendaChamp(r)
         + (chaine.length ? `<p class="note" id="e-chaine">Avec : ${chaine.map((y) => esc(y.titre) + ' ' + (y.jour !== r.jour ? '(veille) ' : '') + hCourt(y.debut)).join(' · ')}. Déplacer ou supprimer l’ensemble se fait ici.</p>` : '')
         + (r && r.type === 'admin' ? `<div class="pied" style="justify-content:flex-start;margin:0">${lien(base + 'admin/?jour=' + encodeURIComponent(r.jour), 'Ouvrir l’Admin', 'pri')}</div>` : '')
-        + `<div class="choix" id="e-type" role="group" aria-label="Type">${TYPES.filter(([k]) => (k === 'tache' ? R.type === 'tache' : r || pLie ? k !== 'projet' || k === R.type : true)).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('')}</div>`
+        /* les pastilles = les agendas (11.12) ; « Projet » (placer un projet) et l'ancienne « Tâche » restent à part */
+        + `<div class="choix" id="e-type" role="group" aria-label="Agenda">${ags.map((a) => `<button type="button" data-pag="${esc(a.id)}" aria-pressed="${AGS === a.id}" style="--c:${esc(a.couleur || TYPE_C[a.type] || 'var(--ink-3)')}"><i class="pt"></i>${esc(a.nom)}</button>`).join('')}`
+          + TYPES.filter(([k]) => (k === 'tache' ? R.type === 'tache' : k === 'projet' && (r || pLie ? R.type === 'projet' : true))).map(([k, l, c]) => `<button type="button" data-type="${k}" aria-pressed="${R.type === k}" style="--c:${c}"><i class="pt"></i>${l}</button>`).join('') + `</div>`
         + (absent ? '<p class="note" id="e-absent">Pour les activités, jobs et rendez-vous : lance d’abord supabase/calendrier.sql dans Supabase. Projet et tâche marchent déjà.</p>' : '')
         + `<div class="champ" id="e-projet-c" hidden><span class="lbl">Projet</span><select class="in" id="e-projet"><option value="">— un bloc libre (titre ci-dessous)</option>${projets.map((p) => `<option value="${esc(p.id)}">${esc(((p.emoji || '') + ' ' + p.name).trim())}</option>`).join('')}</select><span class="note aide">Un projet de l’Établi se place comme dans la routine (son jour, sa demi-journée ou son heure).</span></div>`
         + `<div class="champ" id="e-titre-c"><span class="lbl">Titre</span><input class="in" id="e-titre" value="${esc(R.titre || '')}" placeholder="Dentiste, cours de parkour…" autocomplete="off" enterkeyhint="done"></div>`
         + `<div class="champ"><span class="lbl">Jour</span><div class="rang"><input class="in" type="date" id="e-jour" value="${esc(R.jour)}" style="flex:0 1 170px"><label class="coche" id="e-plus-c" style="font-size:13.5px"><input type="checkbox" id="e-plus" ${R.jusqu_au ? 'checked' : ''}> plusieurs jours</label></div>
           <div class="rang" id="e-jusqu-c"${R.jusqu_au ? '' : ' hidden'}><span class="note">jusqu’au</span><input class="in" type="date" id="e-jusqu" value="${esc(R.jusqu_au || R.jour)}" style="flex:0 1 170px"></div></div>`
         + `<div class="champ"><span class="lbl">Quand</span><div class="choix" id="q-mom">${MOMS.map(([k, l]) => `<button type="button" data-q="${k}" aria-pressed="${m === k}">${l}</button>`).join('')}</div>
-          <div class="rang" id="q-h"${m === 'heure' ? '' : ' hidden'}><input class="in" type="time" id="q-heure" value="${esc(R.debut || ctx.debut || '09:00')}" step="900" aria-label="Heure" style="flex:0 1 130px"><select class="in" id="e-duree" aria-label="Durée" style="flex:0 1 130px">${durees.map((d) => `<option value="${d}"${(R.duree_min || 60) === d ? ' selected' : ''}>${fmtMin(d)}</option>`).join('')}</select></div></div>`
-        + `<div class="champ" id="e-rep-c"><span class="lbl">Répéter</span><div class="rang"><select class="in" id="e-rep" style="flex:0 1 220px">${[['', 'Non'], ['jour', 'Chaque jour'], ['semaine', 'Chaque semaine'], ['2semaines', 'Toutes les 2 semaines'], ['mois', 'Chaque mois']].map(([k, l]) => `<option value="${k}"${(rp0 ? rp0.f : '') === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <div class="rang" id="q-h"${m === 'heure' ? '' : ' hidden'}><input class="in" type="time" id="q-heure" value="${esc(R.debut || ctx.debut || '09:00')}" step="900" aria-label="Début" style="flex:0 1 130px">${NEUF
+            ? `<span class="rang" id="e-duree" style="flex:0 1 auto;gap:6px"><span class="note">à</span><input class="in" type="time" id="e-fin" value="${esc(fin0)}" step="900" aria-label="Fin" style="flex:0 1 130px"></span>`
+            : `<select class="in" id="e-duree" aria-label="Durée" style="flex:0 1 130px">${durees.map((d) => `<option value="${d}"${(R.duree_min || 60) === d ? ' selected' : ''}>${fmtMin(d)}</option>`).join('')}</select>`}</div></div>`
+        + `<div class="champ" id="e-rep-c"><span class="lbl">Répéter</span><div class="rang"><select class="in" id="e-rep" style="flex:0 1 220px">${[['', 'Non'], ['jour', 'Chaque jour'], ['semaine', 'Chaque semaine'], ['2semaines', 'Toutes les 2 semaines'], ['mois', 'Chaque mois']].concat(NEUF || (rp0 && rp0.f === 'an') ? [['an', 'Chaque année']] : []).map(([k, l]) => `<option value="${k}"${(rp0 ? rp0.f : '') === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
             <span class="note" id="e-rep-f-c"${rp0 ? '' : ' hidden'}>jusqu’au</span><input class="in" type="date" id="e-rep-f" value="${esc((rp0 && rp0.fin) || '')}" aria-label="Jusqu’au (facultatif)" style="flex:0 1 170px"${rp0 ? '' : ' hidden'}></div>
             ${OCC ? `<span class="note">Ce jour-là fait partie d’une série qui commence le ${esc(dateL(R.jour))} : ce que tu changes ici vaut pour toute la série.</span>` : ''}</div>`
         + `<div class="champ" id="e-etiq-c"><span class="lbl">Étiquettes</span><div class="choix" id="e-etiq">${sugg.map((t) => `<button type="button" data-etiq="${esc(t)}" aria-pressed="${ETIQ.has(t)}">${esc(t)}</button>`).join('')}</div><input class="in" id="e-etiq-n" placeholder="Une autre étiquette (Entrée)" autocomplete="off" style="height:36px;font-size:14px"><span class="note aide">Elles comptent dans les règles de la semaine (sport, temps libre…).</span></div>`
@@ -910,10 +935,10 @@
             <div class="rang"><span class="note" style="width:92px">Préparation</span><input class="in" type="number" min="0" step="5" id="e-prepa" value="${op.prepa_min || ''}" placeholder="0" style="flex:0 1 90px"><span class="note">min (avant)</span></div></div></details>`
         + `<div class="champ" id="e-note-c"><span class="lbl">Note</span><textarea class="in" id="e-note" rows="2">${esc(R.note || '')}</textarea></div>`
         + `<div class="pied">${OCC ? '<button class="btn dang gauche" type="button" data-r="occSuppr">Supprimer ce jour-là</button>' : ''}${r ? `<button class="btn dang${OCC ? '' : ' gauche'}" type="button" data-r="evSuppr">${chaine.length ? 'Supprimer tout' : OCC ? 'Supprimer la série' : 'Supprimer'}</button>` : ''}<button class="btn" type="button" data-r="fermer">Annuler</button><button class="btn pri" type="button" data-r="evOk">Enregistrer</button></div>`);
-      RAP = Array.isArray(R.rappels) ? R.rappels.slice() : r ? [] : C.rapDefaut(R.type); RAPAUTO = !r && !Array.isArray(R.rappels); vRap(); notifEtat();
+      RAP = Array.isArray(R.rappels) ? R.rappels.slice() : r ? [] : C.rapAgenda(C.agendaDe(R)); RAPAUTO = !r && !Array.isArray(R.rappels); vRap(); notifEtat();
       MOD = null; majForm(); if (!r) setTimeout(() => { const t = $('e-titre'); if (t) t.focus(); }, 60);
     }
-    let MOD = null, ETIQ = new Set(), RAP = [], RAPAUTO = false, OCC = null, AGD = false;
+    let MOD = null, ETIQ = new Set(), RAP = [], RAPAUTO = false, OCC = null, AGD = false, AGS = null;
     /* les rappels (02.12) : une liste de minutes avant le début, envoyés par la fonction Supabase « rappels » (supabase/rappels.sql) */
     const rapL = (m) => (m <= 0 ? 'à l’heure' : m % 1440 === 0 ? (m / 1440) + (m === 1440 ? ' jour' : ' jours') + ' avant' : m % 60 === 0 ? (m / 60) + ' h avant' : m > 60 ? Math.floor(m / 60) + ' h ' + pad(m % 60) + ' avant' : m + ' min avant');
     function vRap() { const z = $('e-rap'); if (!z) return; RAP = [...new Set(RAP)].sort((a, b) => b - a); z.innerHTML = RAP.map((m, i) => `<button type="button" data-rap="${i}" aria-pressed="true" title="Enlever">🔔 ${esc(rapL(m))} ✕</button>`).join('') || '<span class="note">aucun</span>'; }
@@ -957,20 +982,33 @@
       if (pj) { const x = C.elProjet(pj); fermer(); if (x) await C.poser(x, Object.assign({ jour }, q)); return; }
       if (!t) { toast('Il faut un titre'); $('e-titre').focus(); return; }
       if (R.type === 'tache' && !R.id) { fermer(); await C.nouvelleTache(t, jour, q); toast('Tâche ajoutée'); return; }
-      const plus = $('e-plus').checked ? $('e-jusqu').value : null;
+      let plus = $('e-plus').checked ? $('e-jusqu').value : null;
+      /* fin (11.12) : le même jour = une durée ; avant le début = après minuit (lendemain) ; plusieurs jours = options.fin */
+      const fe = $('e-fin'), toM = (h) => { const [a, b] = String(h || '').split(':').map(Number); return a * 60 + (b || 0); };
+      let duree = q.debut && !fe ? +$('e-duree').value : null, finH = null;
+      if (q.debut && fe) { const f = fe.value || q.debut, dm = toM(f) - toM(q.debut);
+        if (plus && plus > jour) finH = f; else if (dm > 0) duree = Math.max(5, dm); else if (!$('e-rep-c').hidden && $('e-rep').value) duree = Math.min(1440, dm + 1440); else { plus = plusJ(jour, 1); finH = f; } }
       const n = (v) => { const x = Math.max(0, Math.round(+v || 0)); return x || undefined; };
       const li = $('e-lien').value; R.lien = li ? Object.assign({}, R.lien || {}, { projet: li }) : null;
       const opt = Object.assign({}, R.options || {}, { declare: R.type === 'job' && $('e-decl').checked ? true : undefined, trajet_min: n($('e-trajet').value), prepa_min: n($('e-prepa').value), etiquettes: ETIQ.size ? [...ETIQ] : undefined });
       const rv = $('e-rep-c').hidden ? '' : $('e-rep').value, rpa = C.repeteDe(R);
       opt.repete = rv ? Object.assign({ f: rv }, $('e-rep-f').value && $('e-rep-f').value >= jour ? { fin: $('e-rep-f').value } : {}, rpa && rpa.sauf && rpa.sauf.length ? { sauf: rpa.sauf.filter((d) => d >= jour) } : {}) : undefined;
+      opt.fin = finH || undefined; opt.agenda = AGS || undefined;
       Object.keys(opt).forEach((x) => { if (opt[x] === undefined) delete opt[x]; });
-      const r = Object.assign({}, R, { rappels: RAP.length ? RAP.slice() : null, titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? +$('e-duree').value : R.duree_min || null,
+      const r = Object.assign({}, R, { rappels: RAP.length ? RAP.slice() : null, titre: t, jour, jusqu_au: plus && plus > jour ? plus : null, moment: q.moment, debut: q.debut, duree_min: q.debut ? duree : R.duree_min || null,
         lieu: $('e-lieu').value.trim() || null, note: $('e-note').value.trim() || null, options: opt });
       if ($('e-ag') && !$('e-ag-c').hidden) r.commun = AGD;
       fermer(); const id = await C.enregistrerEv(r); if (id) { toast(R.id ? 'Modifié' : 'Ajouté'); if (!R.id) apres({ id }); }
     }
     async function clic(e) {
       const b = e.target.closest('button'); if (!b) return;
+      { const w = b.closest('[data-pa]'), id = w && w.dataset.pa;
+        if (b.hasAttribute('data-pa-del')) { PADEL = id; ficheAgendas(); return; }
+        if (b.hasAttribute('data-pa-non')) { PADEL = null; ficheAgendas(); return; }
+        if (b.hasAttribute('data-pa-oui')) { PADEL = null; await changerAgendas((A) => { const i = A.findIndex((a) => a.id === id); if (i >= 0 && A.length > 1) A.splice(i, 1); }); return; }
+        if (b.dataset.paCoul) { await changerAgendas((A) => { const a = A.find((x) => x.id === id); if (a) a.couleur = b.dataset.paCoul; }); return; }
+        if (b.hasAttribute('data-pa-plus')) { const nom = ($('pa-nom').value || '').trim(); if (!nom) { toast('Donne-lui un nom'); return; }
+          await changerAgendas((A) => A.push({ id: 'a' + Date.now().toString(36), nom, couleur: COUL_CAL[A.length % COUL_CAL.length], type: 'rdv' })); return; } }
       if (b.dataset.agDel) { AGDEL = b.dataset.agDel; ficheAgendas(); return; }
       if (b.hasAttribute('data-ag-non')) { AGDEL = null; ficheAgendas(); return; }
       if (b.dataset.agOui) { AGDEL = null; await C.agenda('retirer', { id: b.dataset.agOui }); toast('Agenda retiré'); ficheAgendas(); return; }
@@ -982,12 +1020,14 @@
       if (b.dataset.rtPlus) { const k = b.dataset.rtPlus, z = b.closest('[data-rt]'), n = Math.round(+z.querySelector('[data-rt-n]').value), u = +z.querySelector('[data-rt-u]').value || 1;
         if (!(n >= 0)) { toast('Un nombre, 0 ou plus'); return; } RT.types[k] = [...new Set((RT.types[k] || []).concat([n * u]))]; ficheRappels(); return; }
       if (b.hasAttribute('data-rt-ok')) { /* rappelTaches: undefined = retiré du profil (JSON) */
-        const q = { rappelsType: RT.types, rappelTaches: $('rt-on').checked ? { h: $('rt-h').value || '08:00' } : undefined };
+        const q = { agendas: C.agendasPriv().map((a) => Object.assign({}, a, { rap: (RT.types[a.id] || []).slice() })), rappelTaches: $('rt-on').checked ? { h: $('rt-h').value || '08:00' } : undefined };
         RT = null; fermer(); if (await C.enregistrerProfil(q)) toast('Rappels enregistrés'); return; }
       if (b.dataset.cgDel) { if (await C.retirerConge(b.dataset.cgDel)) ficheConges(); return; }
       if (b.hasAttribute('data-cg-plus')) { const d0 = $('cg-s').value, d1 = $('cg-e').value; if (!d0) { toast('Choisis au moins le premier jour'); return; }
         if (await C.ajouterConge(d0, d1, $('cg-l').value)) { toast('Ajouté'); ficheConges(); } return; }
-      if (b.dataset.type) { R.type = b.dataset.type; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); if (RAPAUTO) { RAP = C.rapDefaut(R.type); vRap(); } majForm(); return; }
+      if (b.dataset.pag) { const a = C.agendasPriv().find((x) => x.id === b.dataset.pag); if (!a) return; AGS = a.id; R.type = a.type || 'rdv';
+        b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); if (RAPAUTO) { RAP = C.rapAgenda(a); vRap(); } majForm(); return; }
+      if (b.dataset.type) { R.type = b.dataset.type; AGS = null; b.parentElement.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); if (RAPAUTO) { RAP = C.rapDefaut(R.type); vRap(); } majForm(); return; }
       if (b.dataset.modele) { const on = b.getAttribute('aria-pressed') !== 'true'; b.parentElement.querySelectorAll('[data-modele]').forEach((x) => x.setAttribute('aria-pressed', String(on && x === b)));
         MOD = on ? (C.profil().modeles || []).find((x) => x.id === b.dataset.modele) : null;
         if (MOD) { $f.querySelectorAll('#q-mom button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.q === 'heure'))); $('q-heure').value = MOD.debut || '08:30'; }
@@ -1026,8 +1066,16 @@
     }
     function change(e) {
       if (e.target.id === 'rt-on') { RT.taches = e.target.checked ? { h: ($('rt-h') && $('rt-h').value) || '08:00' } : null; const c = $('rt-h-c'); if (c) c.hidden = !e.target.checked; return; }
+      { const w = e.target.closest && e.target.closest('[data-pa]'), id = w && w.dataset.pa;
+        if (w && e.target.hasAttribute('data-pa-nom')) { const v = e.target.value.trim(); if (v) changerAgendas((A) => { const a = A.find((x) => x.id === id); if (a) a.nom = v; }); return; }
+        if (w && e.target.hasAttribute('data-pa-vu')) { const v = e.target.checked; changerAgendas((A) => { const a = A.find((x) => x.id === id); if (a) { if (v) delete a.cache; else a.cache = true; } }); return; }
+        if (w && e.target.hasAttribute('data-pa-type')) { const v = e.target.value; changerAgendas((A) => { const a = A.find((x) => x.id === id); if (a) a.type = v; }); return; } }
       if (e.target.dataset && e.target.dataset.agNom) { const v = e.target.value.trim(); if (v) C.agenda('changer', { id: e.target.dataset.agNom, champs: { nom: v } }); return; }
       const el = e.target;
+      /* comme Google : changer le début déplace la fin d'autant (la durée reste) */
+      if (el.id === 'q-heure' && $('e-fin')) { const toM = (h) => { const [x, y] = String(h || '').split(':').map(Number); return x * 60 + (y || 0); }, fe = $('e-fin');
+        const avant = el.dataset.avant || el.defaultValue || el.value, du = (toM(fe.value) - toM(avant) + 1440) % 1440 || 60, t = (toM(el.value) + du) % 1440;
+        fe.value = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); el.dataset.avant = el.value; return; }
       if (el.id === 'e-rep') { const on = !!el.value; $('e-rep-f').hidden = !on; $('e-rep-f-c').hidden = !on; return; }
       if (el.id === 'e-plus') { const rc = $('e-rep-c'); if (rc && el.checked) { rc.hidden = true; $('e-rep').value = ''; } else if (rc) majForm(); }
       if (el.id === 't-fait' && X) { C.cocherTache(X.id, el.checked); return; }
@@ -1045,9 +1093,24 @@
     let RG = null, MD = null;
     /* Agendas et congés (inventaire du 08.12, repris du Planning de l'Établi) */
     let AGDEL = null;
+    /* mes agendas (11.12) : nom, couleur, rôle (type), affiché ou non ; enregistrés tout de suite dans le profil */
+    const ROLES = [['rdv', 'Sans rôle'], ['admin', 'Admin (tuile de l’accueil)'], ['job', 'Job (« déclaré »)'], ['conge', 'Congé']];
+    let PADEL = null;
+    function mesAgendas() {
+      const A = C.agendasPriv();
+      return `<span class="lbl">Mes agendas</span>` + A.map((a) => `<div class="ag" data-pa="${esc(a.id)}" style="--c:${esc(a.couleur || TYPE_C[a.type] || 'var(--ink-3)')}">
+          <div class="rang"><i class="ag-p"></i><input class="in" data-pa-nom value="${esc(a.nom)}" aria-label="Nom de l’agenda" autocomplete="off" style="flex:1">
+            <label class="coche" style="font-size:13px"><input type="checkbox" data-pa-vu ${a.cache ? '' : 'checked'}> affiché</label>${A.length > 1 ? `<button type="button" class="xb" data-pa-del aria-label="Retirer ${esc(a.nom)}">✕</button>` : ''}</div>`
+        + (PADEL === a.id ? `<div class="rang"><span class="note">Retirer <b>${esc(a.nom)}</b> ? Ses événements restent, dans l’agenda de leur type.</span><button type="button" class="xb" data-pa-non>Annuler</button><button type="button" class="btn dang" data-pa-oui>Retirer</button></div>` : '')
+        + `<div class="rang"><select class="in" data-pa-type aria-label="Rôle" style="flex:0 1 240px">${ROLES.concat(a.type === 'activite' ? [['activite', 'Sans rôle (activité)']] : []).map(([k, l]) => `<option value="${k}"${(a.type || 'rdv') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+          <div class="choix ag-c">${COUL_CAL.concat(['#7EA6D8', '#B8B4AE']).map((k) => `<button type="button" data-pa-coul="${k}" aria-label="Couleur ${k}" aria-pressed="${String(a.couleur || '').toUpperCase() === k}" style="--k:${k}"></button>`).join('')}</div></div>`).join('')
+        + `<div class="rang"><input class="in" id="pa-nom" placeholder="Nouvel agenda (Perso, Travail…)" autocomplete="off" style="flex:1"><button type="button" class="xb" data-pa-plus>Ajouter</button></div>`;
+    }
+    async function changerAgendas(fn) { const A = C.agendasPriv().map((a) => Object.assign({}, a)); fn(A); await C.enregistrerProfil({ agendas: A }); ficheAgendas(); }
     function ficheAgendas() {
       const L = C.agendas(), P = C.etat().proton || {};
-      ouvrirF(tete('Agendas', '<span class="aide">les calendriers Proton lus par Locus</span>')
+      ouvrirF(tete('Agendas', C.neuf() ? '<span class="aide">tes agendas, et les calendriers Proton lus en attendant l’import</span>' : '<span class="aide">les calendriers Proton lus par Locus</span>')
+        + (C.neuf() ? mesAgendas() + '<span class="lbl" style="margin-top:12px">Calendriers Proton</span>' : '')
         + (P.err ? `<p class="note" style="color:var(--bad)">${esc(P.err)}</p>` : '')
         + (L.length ? L.map((c) => `<div class="ag" data-ag="${esc(c.id)}" style="--c:${esc(C.coulCal(c.id))}"><div class="rang"><i class="ag-p"></i><input class="in" data-ag-nom="${esc(c.id)}" value="${esc(c.nom)}" aria-label="Nom de l’agenda" autocomplete="off" style="flex:1"><button type="button" class="xb" data-ag-del="${esc(c.id)}" aria-label="Retirer ${esc(c.nom)}">✕</button></div>`
           + (AGDEL === c.id ? `<div class="rang"><span class="note">Ne plus lire <b>${esc(c.nom)}</b> ? Il reste dans Proton.</span><button type="button" class="xb" data-ag-non>Annuler</button><button type="button" class="btn dang" data-ag-oui="${esc(c.id)}">Retirer</button></div>` : '')
@@ -1060,13 +1123,13 @@
     let RT = null;
     const TYPES_RAP = TYPES.filter((t) => t[0] !== 'projet' && t[0] !== 'tache');
     function ficheRappels() {
-      const pr = C.profil(); if (!RT) RT = { types: JSON.parse(JSON.stringify(pr.rappelsType || {})), taches: pr.rappelTaches ? Object.assign({}, pr.rappelTaches) : null };
+      const pr = C.profil(), AGR = C.agendasPriv(); if (!RT) RT = { types: Object.fromEntries(AGR.map((a) => [a.id, C.rapAgenda(a)])), taches: pr.rappelTaches ? Object.assign({}, pr.rappelTaches) : null };
       ouvrirF(tete('Rappels', '<span class="aide">ce que Locus propose d’office</span>')
         + `<div class="champ"><span class="lbl">Tâches du jour</span><div class="rang"><label class="coche"><input type="checkbox" id="rt-on" ${RT.taches ? 'checked' : ''}> Un rappel le matin, avec les tâches prévues ce jour-là</label></div>
             <div class="rang"${RT.taches ? '' : ' hidden'} id="rt-h-c"><span class="note">à</span><input class="in" type="time" id="rt-h" value="${esc((RT.taches && RT.taches.h) || '08:00')}" step="300" style="flex:0 1 130px"></div>
             <span class="note aide">Une seule notification, pas une par tâche. Rien quand aucune tâche n’a ce jour.</span></div>`
-        + `<span class="lbl">Par type d’événement</span><span class="note aide">Un nouvel événement de ce type reçoit ces rappels ; on peut toujours les changer dans sa fiche.</span>`
-        + TYPES_RAP.map(([k, l]) => { const L = (RT.types[k] || []).slice().sort((a, b) => b - a);
+        + (C.neuf() ? `<span class="lbl">Par agenda</span><span class="note aide">Un nouvel événement de cet agenda reçoit ces rappels ; on peut toujours les changer dans sa fiche.</span>` : `<span class="lbl">Par type d’événement</span><span class="note aide">Un nouvel événement de ce type reçoit ces rappels ; on peut toujours les changer dans sa fiche.</span>`)
+        + AGR.map((a) => [a.id, a.nom]).map(([k, l]) => { const L = (RT.types[k] || []).slice().sort((a, b) => b - a);
           return `<div class="champ rt-t" data-rt="${k}"><span class="note"><b>${esc(l)}</b></span><div class="choix">${L.map((m) => `<button type="button" data-rt-x="${k}" data-m="${m}" aria-pressed="true" title="Enlever">🔔 ${esc(rapL(m))} ✕</button>`).join('') || '<span class="note">aucun</span>'}</div>
             <div class="rang"><input class="in" type="number" min="0" step="1" data-rt-n value="30" aria-label="Combien" style="flex:0 1 80px"><select class="in" data-rt-u aria-label="Unité" style="flex:0 1 120px"><option value="1">minutes</option><option value="60">heures</option><option value="1440">jours</option></select><span class="note">avant</span><button type="button" class="xb" data-rt-plus="${k}">Ajouter</button></div></div>`; }).join('')
         + `<p class="note" id="e-rap-etat"></p>`
@@ -1174,7 +1237,9 @@
 .cal-el.fait .t{text-decoration:line-through;opacity:.6}
 .cal-el.imp{--c:var(--bad);font-weight:700}
 .cal-el.flou{outline:1.5px dashed color-mix(in srgb,var(--c) 60%,var(--ink));outline-offset:-2px}
-.cal [data-cal-drag]{touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
+.cal [data-cal-drag]{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab}
+.cal-tenir [data-cal-drag]{touch-action:pan-x pan-y}
+.cal [data-cal-drag].cal-tenu{transform:scale(1.04);box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 25%,transparent);transition:transform .12s,box-shadow .12s}
 .cal-sem{display:flex;gap:8px;align-items:center;background:var(--surface);color:var(--ink);border-radius:12px;padding:6px 8px;min-height:38px}
 .cal-sem .lab{font:600 10.5px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);flex:none;width:70px}
 .cal-sem .cal-chips{flex:1}
@@ -1582,7 +1647,7 @@
     const pxParMin = (row) => { const p = row || root.querySelector('[data-piste]'); if (!p) return 0.3; const r = p.getBoundingClientRect(); return (vert(p) ? r.height : r.width) / (PLAGE * 60); };
     function cibleSous(x, y) { const t = document.elementFromPoint(x, y), r = t && t.closest && t.closest('[data-cal-depot]'); return r && root.contains(r) ? r : null; }
     function minuteSous(row, x, decal, y) { const r = row.getBoundingClientRect(); let mn = vert(row) ? H0 * 60 + (y - r.top) / r.height * PLAGE * 60 - (decal || 0) : H0 * 60 + (x - r.left) / r.width * PLAGE * 60 - (decal || 0); mn = Math.round(mn / 30) * 30; return Math.min(Math.max(mn, H0 * 60), H1 * 60 - 30); }
-    function fin() { if (!GL) return; if (GL.fant) GL.fant.remove(); if (GL.row) GL.row.classList.remove('cal-cible'); if (GL.src) GL.src.style.opacity = ''; cancelAnimationFrame(GL.raf); root.classList.remove('glisse'); GL = null; }
+    function fin() { if (!GL) return; clearTimeout(GL.t); if (GL.src) GL.src.classList.remove('cal-tenu'); if (GL.fant) GL.fant.remove(); if (GL.row) GL.row.classList.remove('cal-cible'); if (GL.src) GL.src.style.opacity = ''; cancelAnimationFrame(GL.raf); root.classList.remove('glisse'); GL = null; }
     function decrire(row, mn) {
       if (!row) return GL.x0 != null && !GL.el.tray && GL.el.src !== 'e' && GL.el.src !== 'x' ? 'enlever' : '…';
       if (row.dataset.sem) return 'toute la semaine';
@@ -1625,16 +1690,22 @@
         GL.a = GL.a0; GL.b = GL.b0; GL.fant = fantome('', x.coul); GL.fant.style.padding = '0'; GL.fant.style.boxShadow = 'none'; GL.fant.style.background = 'none'; redim(); return; }
       let decal = 0; if (s.dataset.a != null) { const r = s.getBoundingClientRect(), pi = s.closest('[data-piste]'); decal = Math.round((vert(pi) ? e.clientY - r.top : e.clientX - r.left) / pxParMin(pi)); }
       GL = { src: s, el: x, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false, decal, dur: x.min || 60 };
+      /* au doigt (11.12, demande de Nicolas) : rester appuyé TENIR ms avant de pouvoir déplacer ; bouger avant = faire défiler */
+      if ((e.pointerType === 'touch' || e.pointerType === 'pen') && root.classList.contains('cal-tenir')) {
+        GL.tenir = true; const g = GL;
+        g.t = setTimeout(() => { if (GL !== g || !g.tenir) return; g.tenir = false; g.arme = true; s.classList.add('cal-tenu'); try { if (navigator.vibrate) navigator.vibrate(15); } catch (er) {} }, TENIR);
+      }
     }
     function bouge(e) {
       if (!GL) return; GL.x = e.clientX; GL.y = e.clientY;
       if (GL.bord) { e.preventDefault(); redim(); return; }
-      if (!GL.on) { if (Math.hypot(GL.x - GL.x0, GL.y - GL.y0) < 6) return; GL.on = true; root.classList.add('glisse'); GL.fant = fantome(GL.el.titre, GL.el.coul); GL.src.style.opacity = '.35'; GL.raf = requestAnimationFrame(defiler); }
+      if (GL.tenir) { if (Math.hypot(GL.x - GL.x0, GL.y - GL.y0) > 8) fin(); return; } /* le doigt a bougé trop tôt : on laisse défiler */
+      if (!GL.on) { if (Math.hypot(GL.x - GL.x0, GL.y - GL.y0) < (GL.arme ? 3 : 6)) return; GL.on = true; root.classList.add('glisse'); GL.fant = fantome(GL.el.titre, GL.el.coul); GL.src.style.opacity = '.35'; GL.raf = requestAnimationFrame(defiler); }
       e.preventDefault(); bouger();
     }
     async function haut() {
       if (!GL) return; const g = GL;
-      if (!g.on) { fin(); return; }
+      if (!g.on) { if (g.arme) { AVALE = true; setTimeout(() => { AVALE = false; }, 80); } fin(); return; }
       AVALE = true; setTimeout(() => { AVALE = false; }, 80);
       if (g.bord) { fin(); if (g.a === g.a0 && g.b === g.b0) { dessiner(); return; } await C.regler(g.el, hhmm(g.a), g.b - g.a); dessiner(); return; }
       bouger(); const row = g.row, mn = g.min, x = g.el; fin();
@@ -1662,6 +1733,12 @@
       V.o.vide({ jour: r.dataset.jour, moment: r.dataset.moment || null });
     }
     const tog = (e) => { const d = e.target.closest && e.target.closest('[data-cal-det]'); if (d) V.ouvert[d.dataset.calDet] = d.open; };
+    const TENIR = 450; /* ms : comme l'appui long d'Android et d'iOS (environ 0,4 à 0,5 s) */
+    /* une fois l'élément « pris », le doigt ne fait plus défiler la page (touchmove encore annulable : rien n'a défilé) */
+    const tmove = (e) => { if (GL && (GL.arme || GL.on)) e.preventDefault(); };
+    const ctxm = (e) => { if (GL && (GL.tenir || GL.arme || GL.on) && e.target.closest && e.target.closest('[data-cal-drag]')) e.preventDefault(); };
+    window.addEventListener('touchmove', tmove, { passive: false }); root.addEventListener('contextmenu', ctxm);
+    root.classList.toggle('cal-tenir', C.neuf()); /* Neutre : à partir du 15.12 */
     root.addEventListener('pointerdown', bas);
     window.addEventListener('pointermove', bouge, { passive: false });
     window.addEventListener('pointerup', haut);
@@ -1669,7 +1746,7 @@
     root.addEventListener('click', clic, true);
     root.addEventListener('toggle', tog, true);
     dessiner();
-    return { dessiner, regler, opts: V.o, detruire() { root.removeEventListener('pointerdown', bas); window.removeEventListener('pointermove', bouge); window.removeEventListener('pointerup', haut); window.removeEventListener('pointercancel', fin); root.removeEventListener('click', clic, true); root.removeEventListener('toggle', tog, true); } };
+    return { dessiner, regler, opts: V.o, detruire() { root.removeEventListener('pointerdown', bas); window.removeEventListener('pointermove', bouge); window.removeEventListener('pointerup', haut); window.removeEventListener('pointercancel', fin); window.removeEventListener('touchmove', tmove); root.removeEventListener('contextmenu', ctxm); root.removeEventListener('click', clic, true); root.removeEventListener('toggle', tog, true); } };
   }
 
   window.Calendrier = { creer: creerAvecApi, TYPES, TYPE_N, TYPE_C, MOMENT_H, MOMENT_L, JOURS, MOIS, MOIS_L, wkKey, wkNum, plusJ, parse, iso, jIdx, enMin, hhmm, hCourt, momentDe, fmtMin, clair, esc };

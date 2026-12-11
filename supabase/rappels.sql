@@ -9,6 +9,7 @@
 -- 08.12 (inventaire, P-01) : aussi les tâches qui ont un jour (dans les tasks des projets et des domaines, table rows),
 -- en une seule notification le matin de ce jour, à l'heure choisie dans le calendrier (« Rappels » › « Tâches du jour » :
 -- profil rappelTaches = { h: '08:00' } dans biblio_rows s:profil). Coupé tant que ce réglage n'est pas posé.
+-- 11.12 : les événements répétés sonnent à chaque occurrence (plus seulement la première).
 -- Relancer ce fichier en entier ne casse rien (tout est « if not exists » ou « or replace »).
 
 create extension if not exists pgcrypto with schema extensions;
@@ -39,13 +40,33 @@ language plpgsql stable security definer set search_path = public, extensions as
 begin
   if cle is null or cle is distinct from (select c.cle from public.locus_rappels_conf c where c.id = 1) then raise exception 'clé inconnue'; end if;
   return coalesce((
-    with ev as (
-      select e.user_id, e.id, e.titre, e.type, e.lieu, e.jour, e.debut, e.moment,
-             ((e.jour + coalesce(e.debut, case e.moment when 'aprem' then time '13:30' else time '08:00' end)) at time zone 'Europe/Zurich') as t0,
-             (r.value #>> '{}')::integer as avant
+    with ev0 as (
+      select e.*, (r.value #>> '{}')::integer as avant, e.options->'repete' as rp
       from public.locus_evenements e
       cross join lateral jsonb_array_elements(case when jsonb_typeof(e.rappels) = 'array' then e.rappels else '[]'::jsonb end) r
-      where not e.deleted and e.jour >= current_date - 1 and (r.value #>> '{}') ~ '^[0-9]{1,6}$'
+      where not e.deleted and (r.value #>> '{}') ~ '^[0-9]{1,6}$'
+        and (e.jour >= current_date - 1 or (jsonb_typeof(e.options->'repete') = 'object' and e.modele is null))
+    ), ev as (
+      -- 11.12 : une répétition (options.repete : jour, semaine, 2semaines, mois, an ; fin ; sauf) sonne à chaque occurrence ;
+      -- les jours regardés vont d'hier à aujourd'hui + le délai du rappel (en jours) + 1
+      select e.user_id, e.id, e.titre, e.type, e.lieu, d.dj as jour, e.debut, e.moment,
+             ((d.dj + coalesce(e.debut, case e.moment when 'aprem' then time '13:30' else time '08:00' end)) at time zone 'Europe/Zurich') as t0,
+             e.avant
+      from ev0 e
+      cross join lateral (
+        select g::date as dj from generate_series(greatest(e.jour, current_date - 1), current_date + 1 + e.avant / 1440, interval '1 day') g
+      ) d
+      where (e.rp is null or jsonb_typeof(e.rp) <> 'object' or e.modele is not null) and d.dj = e.jour
+         or (jsonb_typeof(e.rp) = 'object' and e.modele is null
+             and d.dj <= coalesce(nullif(e.rp->>'fin', '')::date, d.dj)
+             and not coalesce(e.rp->'sauf' ? d.dj::text, false)
+             and case e.rp->>'f'
+                   when 'jour' then true
+                   when 'semaine' then (d.dj - e.jour) % 7 = 0
+                   when '2semaines' then (d.dj - e.jour) % 14 = 0
+                   when 'mois' then extract(day from d.dj) = extract(day from e.jour)
+                   when 'an' then to_char(d.dj, 'MM-DD') = to_char(e.jour, 'MM-DD')
+                   else false end)
     ), prof as (
       select b.user_id, coalesce(nullif(b.data->'rappelTaches'->>'h', ''), '08:00')::time as h
       from public.biblio_rows b
