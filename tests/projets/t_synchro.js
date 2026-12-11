@@ -5,7 +5,7 @@ global.localStorage = { getItem: (k) => (k in L ? L[k] : null), setItem: (k, v) 
 global.document = { visibilityState: 'visible', addEventListener: (t, f) => { (ev[t] = ev[t] || []).push(f); } };
 global.addEventListener = (t, f) => { (ev[t] = ev[t] || []).push(f); };
 require('../../commun/projets.js');
-const U = 'u1', serveur = {}; let envois = 0, depuis = [];
+let horloge = 0; const U = 'u1', serveur = {}; let envois = 0, depuis = [];
 function sb() {
   return {
     rpc: async () => ({ data: { moi: U, proprio: true, ouvert: false }, error: null }),
@@ -13,7 +13,8 @@ function sb() {
       const q = { _gte: null, select() { return q; }, like(c, m) { q._m = m.slice(0, 2); return q; }, order() { return q; }, range() { return q; },
         gte(c, v) { q._gte = v; depuis.push(v); return q; },
         then(res) { const d = Object.values(serveur).filter((r) => r.key.startsWith(q._m) && (!q._gte || r.updated_at >= q._gte)); res({ data: d, error: null }); },
-        upsert: async (rows) => { envois++; rows.forEach((r) => { serveur[r.key] = Object.assign({}, r, { updated_at: new Date().toISOString() }); }); return { error: null }; } };
+        upsert: (rows) => { envois++; const t = new Date(Date.now() + (horloge += 1000)).toISOString(); rows.forEach((r) => { serveur[r.key] = Object.assign({}, r, { updated_at: t }); });
+          const res = { error: null, data: rows.map((r) => ({ key: r.key, updated_at: t })) }; return { select: async () => res, then: (f) => f(res) }; } };
       return q;
     },
   };
@@ -35,4 +36,29 @@ const ok = (n, c) => { console.log((c ? 'ok  ' : 'ÉCHEC ') + n); if (!c) proces
   serveur['p:c'] = { key: 'p:c', data: { id: 'c', name: 'Écrit au même moment ailleurs' }, deleted: false, updated_at: new Date(Date.parse(dernier) - 5000).toISOString(), user_id: U, commun: false };
   depuis = []; await B.tirer();
   ok('S4 une ligne datée juste avant la dernière lecture arrive quand même', !!B.get('c') && depuis.length > 0);
+})();
+(async () => {
+  await new Promise((r) => setTimeout(r, 300));
+  // conflit : une vieille copie restée sur l'appareil ne doit pas écraser une version plus récente faite ailleurs
+  const U2 = 'u2'; const t0 = '2026-12-10T08:00:00.000Z';
+  serveur['p:x'] = { key: 'p:x', data: { id: 'x', name: 'Projet', tasks: [{ t: 'ajoutée sur Linux' }] }, deleted: false, updated_at: '2026-12-11T09:00:00.000Z', user_id: U2, commun: false };
+  L['locus-projets-' + U2] = JSON.stringify({ prev: { 'p:x': JSON.stringify({ id: 'x', name: 'Projet', tasks: [] }), 'p:n': JSON.stringify({ id: 'n', name: 'Nouveau' }) }, dirty: ['p:x', 'p:n'], last: t0, own: {} });
+  const sb2 = sb(); sb2.rpc = async () => ({ data: null, error: null });
+  const B2 = Projets.base(sb2, U2); await B2.tirer(); await new Promise((r) => setTimeout(r, 50));
+  ok('S5 la version plus récente de la base gagne sur la vieille copie', serveur['p:x'].data.tasks.length === 1 && B2.get('x').tasks.length === 1);
+  ok('S6 le nouveau projet resté en attente part quand même', !!serveur['p:n'] && B2.enAttente() === 0);
+  ok('S7 la vieille copie est gardée à part', JSON.parse(L['locus-projets-conflits'] || '[]').some((c) => c.cle === 'p:x'));
+  // un changement normal (fait après la dernière lecture) part bien
+  B2.ecrire({ id: 'x', name: 'Projet', tasks: [{ t: 'ajoutée sur Linux' }, { t: 'ajoutée ici' }] }); await B2.pousser();
+  ok('S8 un changement récent part normalement', serveur['p:x'].data.tasks.length === 2);
+})();
+(async () => {
+  await new Promise((r) => setTimeout(r, 600));
+  // deux changements de suite sur le même projet, avec une lecture entre deux : le second n'est pas pris pour un conflit
+  const U3 = 'u3'; L['locus-projets-' + U3] = JSON.stringify({ prev: {}, dirty: [], last: '2026-12-11T00:00:00.000Z', own: {} });
+  const sb3 = sb(); sb3.rpc = async () => ({ data: null, error: null });
+  const B3 = Projets.base(sb3, U3);
+  B3.ecrire({ id: 'y', name: 'v1' }); await B3.pousser();
+  B3.ecrire({ id: 'y', name: 'v2' }); await B3.tirer(); await B3.pousser();
+  ok('S9 mon propre envoi précédent n\'est pas un conflit', serveur['p:y'].data.name === 'v2' && B3.get('y').name === 'v2');
 })();

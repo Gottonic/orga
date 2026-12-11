@@ -264,7 +264,14 @@
               const u = r.user_id || uid, o = st.own[r.key];
               if (u !== uid && (!r.commun || (o && o.u === uid))) return; /* jamais une ligne privée de l'autre, ni par-dessus une des miennes */
               st.own[r.key] = { u, c: !!r.commun };
-              if (st.dirty.includes(r.key)) return;
+              if (st.dirty.includes(r.key)) {
+                /* conflit (11.12) : la ligne a changé ailleurs après la copie sur laquelle mon changement s'appuie → la version de la base
+                   gagne (elle ne doit jamais être écrasée par une vieille copie) ; mon changement est gardé à part, dans locus-projets-conflits */
+                const b0 = (st.base && st.base[r.key]) || st.last;
+                if (!b0 || r.updated_at <= b0) return;
+                try { const C = JSON.parse(localStorage.getItem('locus-projets-conflits') || '[]'); C.push({ cle: r.key, mien: st.prev[r.key] || null, le: new Date().toISOString() }); localStorage.setItem('locus-projets-conflits', JSON.stringify(C.slice(-50))); } catch (e) {}
+                st.dirty = st.dirty.filter((k) => k !== r.key); if (st.base) delete st.base[r.key];
+              }
               if (r.deleted || r.data == null) { if (r.key in st.prev) { delete st.prev[r.key]; ch = true; } }
               else { const v = JSON.stringify(r.data); if (st.prev[r.key] !== v) { st.prev[r.key] = v; ch = true; } }
             });
@@ -283,14 +290,15 @@
         const r = k in st.prev ? { user_id: u, key: k, data: JSON.parse(st.prev[k]), deleted: false } : { user_id: u, key: k, data: null, deleted: true };
         if (col && aDroit) { r.commun = u !== uid ? true : (k in st.prev ? communDe(k, st.prev) : !!(o && o.c)); } return r; });
       try {
-        const { error } = await sb.from('rows').upsert(rows, { onConflict: 'user_id,key' }); if (error) throw error;
-        st.dirty = st.dirty.filter((k) => !(keys.includes(k) && st.prev[k] === sent[k])); erreur = ''; garder();
+        const { data: lu, error } = await sb.from('rows').upsert(rows, { onConflict: 'user_id,key' }).select('key,updated_at'); if (error) throw error;
+        if (!st.vu) st.vu = {}; (lu || []).forEach((r) => { if (r && r.key) st.vu[r.key] = r.updated_at; }); /* l'heure de mes propres envois : pas un conflit */
+        st.dirty = st.dirty.filter((k) => !(keys.includes(k) && st.prev[k] === sent[k])); if (st.base) keys.forEach((k) => { if (!st.dirty.includes(k)) delete st.base[k]; }); erreur = ''; garder();
       } catch (e) { erreur = (e && e.message) || String(e); clearTimeout(minuterie); minuterie = setTimeout(pousser, 15000); envoi = false; return; }
       envoi = false; if (st.dirty.length) { clearTimeout(minuterie); minuterie = setTimeout(pousser, 300); }
     }
     function ecrire(p) {
       if (!p || !p.id) return; const k = (estDomaine(p) ? 'd:' : 'p:') + p.id;
-      st.prev[k] = JSON.stringify(p); if (!st.dirty.includes(k)) st.dirty.push(k);
+      st.prev[k] = JSON.stringify(p); if (!st.dirty.includes(k)) { st.dirty.push(k); if (!st.base) st.base = {}; const v = st.vu && st.vu[k]; st.base[k] = v && (!st.last || v > st.last) ? v : st.last; }
       garder(); prevenir(); clearTimeout(minuterie); minuterie = setTimeout(pousser, 600);
     }
     /* ne garder que ses lignes (partage fermé ou retiré) */
