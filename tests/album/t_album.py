@@ -350,9 +350,10 @@ def main():
         verif('1. ouvert : plus de mention « pas encore »', 'Pas encore ouvert' not in pg.inner_text('#vue'))
         pg.click('[data-tab="agenda"]'); pg.wait_for_selector('.jour .ev2')
         verif('1. Agenda commun : l’événement de Chloé, et + pour en ajouter', 'Souper chez Lou' in pg.inner_text('#vue') and '19:30–22:00' in pg.inner_text('#vue') and pg.is_visible('#fab'), pg.inner_text('#vue'))
-        J = pg.eval_on_selector_all('.jour', "L=>L.map(x=>x.innerText)")
-        avec = [j for j in J if 'Weekend ensemble' in j]
-        verif('1. Agenda : un événement sur plusieurs jours apparaît chaque jour jusqu’à sa fin (aujourd’hui → +2)', len(avec) == 3 and 'suite, jusqu’au' in avec[0] and 'dernier jour' in avec[2], J)
+        PL = pg.eval_on_selector_all('.plage', "L=>L.map(x=>({t:x.innerText, j:x.querySelectorAll('.jour').length, c:x.querySelectorAll('.jour.creux').length}))")
+        verif('1. Agenda : un événement sur plusieurs jours, une seule fois, dans un cadre qui relie ses jours (aujourd’hui → +2)',
+              len(PL) == 1 and PL[0]['t'].count('Weekend ensemble') == 1 and 'depuis' in PL[0]['t'] and PL[0]['j'] == 3 and PL[0]['c'] == 2 and 'Souper chez Lou' in PL[0]['t'], PL)
+        verif('1. Agenda : les autres jours hors du cadre', 'Brunch avec Sarah' not in PL[0]['t'] and 'Brunch avec Sarah' in pg.inner_text('#vue'))
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
         pg.click('[data-tab="notes"]'); pg.wait_for_function(TXT + ".includes('Gruyère en raquettes')", timeout=15000)
         verif('1. Notes communes : l’arbre du dossier TMNOÜS', 'Idées de week-ends' in pg.evaluate(TXT))

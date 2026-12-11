@@ -146,6 +146,13 @@ code{font:400 13px/1.3 var(--f-mono);background:var(--surface-2);padding:1px 5px
 .jm{font:600 11px/1.4 var(--f-mono);text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3)}
 .jev{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
 .jq{font:600 11px/1.2 var(--f-mono);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3)}
+.plage{display:flex;flex-direction:column;gap:8px;background:var(--accent-soft);border-radius:var(--r);padding:10px}
+.pl-t{display:flex;flex-direction:column;gap:2px;padding:4px 8px 2px}
+.pl-t b{font-weight:600;font-size:16px;line-height:1.25;color:var(--ink)}
+.pl-t span{font-size:13px;color:var(--ink-2);line-height:1.35}
+.jour.creux{padding:8px 16px;align-items:center}
+.jour.creux .jj{font-size:18px}
+.jour.creux .jd{width:auto;min-width:46px;flex-direction:row;gap:5px;align-items:baseline;padding:0}
 .ev2{display:flex;flex-direction:column;gap:2px;padding-left:10px;border-left:3px solid var(--accent-soft)}
 .ev2 b{font-weight:600;font-size:15px;line-height:1.25}
 .ev2 span{font-size:13px;color:var(--ink-2);line-height:1.35}
@@ -337,23 +344,32 @@ async function rendreCommun(t){
          plage (« jusqu'au mar. 22 déc. ») et reste affiché tant qu'il n'est pas fini */
       const A=auj();
       const {data,error}=await sb.from('locus_evenements').select('user_id,id,jour,jusqu_au,moment,debut,duree_min,titre,lieu,deleted').eq('commun',true).eq('deleted',false).or(`jour.gte.${A},jusqu_au.gte.${A}`).order('jour').order('debut',{nullsFirst:true}).limit(200);
-      if(error) throw error; const par={};
-      /* un événement sur plusieurs jours apparaît chaque jour jusqu'à sa fin (retour du 11.12), 90 jours au plus */
+      if(error) throw error; const par={}, LONGS=[];
+      /* un événement sur plusieurs jours (retour du 11.12) : montré une seule fois, comme un cadre teinté qui entoure tous ses
+         jours (les jours vides compris, en petit) ; les événements d'un seul jour gardent leur carte, dans le cadre s'ils y tombent */
       const plus=(j,n)=>{ const d=new Date(j+'T12:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
-      (data||[]).forEach(e=>{ const fin=e.jusqu_au&&e.jusqu_au>e.jour?e.jusqu_au:e.jour; let j=e.jour<A?A:e.jour;
-        for(let n=0;j<=fin&&n<90;n++,j=plus(j,1)) (par[j]=par[j]||[]).push(j===e.jour?{...e,_j:j,_fin:fin}:{...e,debut:null,moment:null,_j:j,_fin:fin}); });
+      (data||[]).forEach(e=>{ if(e.jusqu_au&&e.jusqu_au>e.jour) LONGS.push({...e,_s:e.jour<A?A:e.jour}); else (par[e.jour]=par[e.jour]||[]).push(e); });
       const MC=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
       const court=j=>{ const d=new Date(j+'T12:00:00'); return JOURS[d.getDay()]+' '+d.getDate()+' '+MC[d.getMonth()]; };
       const demain=plus(A,1);
       const heure=e=>{ if(e.debut){ const h=e.debut.slice(0,5); if(!e.duree_min) return h; const [a,b]=h.split(':').map(Number), m=a*60+b+e.duree_min; return h+'–'+String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
         return e.moment==='matin'?'le matin':e.moment==='aprem'?'l’après-midi':''; };
       Object.values(par).forEach(L=>L.sort((x,y)=>String(x.debut||(x.moment==='aprem'?'12':x.moment==='matin'?'06':'')).localeCompare(String(y.debut||(y.moment==='aprem'?'12':y.moment==='matin'?'06':''))))); /* journée entière d'abord, puis par heure */
-      h=Object.keys(par).sort().map(j=>{ const d=new Date(j+'T12:00:00'), quoi=j===A?'Aujourd’hui':j===demain?'Demain':JOURS[d.getDay()].replace('.','');
-        return `<div class="jour"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${par[j].map(e=>{
-          const long=e._fin!==e.jour, premier=e._j===e.jour;
-          const plage=!long?'':premier?'jusqu’au '+court(e._fin):e._j===e._fin?'dernier jour':'suite, jusqu’au '+court(e._fin);
-          const meta=[long&&!premier?'':heure(e), plage, e.lieu||''].filter(Boolean).join(' · ');
-          return `<div class="ev2"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</div>`; }).join('')}</div></div>`; }).join('');
+      const carte=j=>{ const d=new Date(j+'T12:00:00'), quoi=j===A?'Aujourd’hui':j===demain?'Demain':JOURS[d.getDay()].replace('.',''), L=par[j]||[];
+        return `<div class="jour${L.length?'':' creux'}"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${L.map(e=>{
+          const meta=[heure(e), e.lieu||''].filter(Boolean).join(' · ');
+          return `<div class="ev2"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</div>`; }).join('')}</div></div>`; };
+      /* les événements longs qui se chevauchent partagent un même cadre */
+      LONGS.sort((x,y)=>x._s.localeCompare(y._s)||String(x.jusqu_au).localeCompare(String(y.jusqu_au)));
+      const CADRES=[]; LONGS.forEach(e=>{ const c=CADRES[CADRES.length-1]; if(c&&e._s<=c.fin){ c.L.push(e); if(e.jusqu_au>c.fin) c.fin=e.jusqu_au; } else CADRES.push({s:e._s,fin:e.jusqu_au,L:[e]}); });
+      CADRES.forEach(c=>{ let n=0; for(let j=c.s;j<=c.fin;j=plus(j,1)) if(++n>90){ c.fin=plus(j,-1); break; } });
+      const dans=j=>CADRES.find(c=>j>=c.s&&j<=c.fin);
+      const morceaux=[...Object.keys(par).filter(j=>!dans(j)).map(j=>({j,h:carte(j)})),
+        ...CADRES.map(c=>{ let jours=''; for(let j=c.s;j<=c.fin;j=plus(j,1)) jours+=carte(j);
+          const tetes=c.L.map(e=>{ const meta=[e.jour<A?'depuis '+court(e.jour)+', jusqu’au '+court(e.jusqu_au):court(e.jour)+' → '+court(e.jusqu_au), e.jour>=A?heure(e):'', e.lieu||''].filter(Boolean).join(' · ');
+            return `<div class="pl-t"><b>${esc(e.titre||'Sans titre')}</b><span>${esc(meta)}</span></div>`; }).join('');
+          return {j:c.s,h:`<div class="plage">${tetes}${jours}</div>`}; })];
+      h=morceaux.sort((x,y)=>x.j.localeCompare(y.j)).map(m=>m.h).join('');
       if(!h) h='<div class="vide"><p>Rien de prévu ensemble pour l’instant.</p></div>';
     } else if(t==='notes'){
       /* l'éditeur de la Bibliothèque lui-même, montré seul sur le dossier TMNOÜS (bibliotheque/?seul=tmnous, retour du 11.12) :
