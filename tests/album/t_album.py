@@ -385,6 +385,8 @@ def main():
         G = pg.eval_on_selector('.plage .pl-d .jj', "e=>e.innerText")
         _d = lambda n: str((_dt.date.today() + _dt.timedelta(days=n)).day)
         verif('1. Agenda : les dates de l’événement long en grand dans son titre', G.replace(' ', '') == _d(-1) + '→' + _d(2), G)
+        JM = pg.eval_on_selector_all('.jour .jd .jm', "L=>L.map(x=>x.textContent)"); JQ = pg.eval_on_selector_all('.jour .jq', "L=>L.map(x=>x.textContent)")
+        verif('1. Agenda : le jour de la semaine sous le chiffre, le mois au-dessus des titres', all(x.lower().rstrip('.') in ('lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim') for x in JM) and all(any(m in q for m in ('déc.', 'janv.', 'nov.')) for q in JQ) and 'Aujourd’hui' in JQ[0] and '→' in pg.inner_text('.pl-d .jm'), (JM, JQ))
         verif('1. Agenda : les autres jours hors du cadre', 'Brunch avec Sarah' not in PL[0]['t'] and 'Brunch avec Sarah' in pg.inner_text('#vue'))
         pg.screenshot(path=os.path.join(CAPT, 'album-17-agenda.png'))
         # modifier et supprimer depuis TMNOÜS (11.12) : la fiche du calendrier elle-même

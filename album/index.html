@@ -411,8 +411,10 @@ async function rendreCommun(t){
       const heure=e=>{ if(e.debut){ const h=e.debut.slice(0,5); if(!e.duree_min) return h; const [a,b]=h.split(':').map(Number), m=a*60+b+e.duree_min; return h+'–'+String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
         return e.moment==='matin'?'le matin':e.moment==='aprem'?'l’après-midi':''; };
       Object.values(par).forEach(L=>L.sort((x,y)=>String(x.debut||(x.moment==='aprem'?'12':x.moment==='matin'?'06':'')).localeCompare(String(y.debut||(y.moment==='aprem'?'12':y.moment==='matin'?'06':''))))); /* journée entière d'abord, puis par heure */
-      const carte=j=>{ const d=new Date(j+'T12:00:00'), quoi=j===A?'Aujourd’hui':j===demain?'Demain':JOURS[d.getDay()].replace('.',''), L=par[j]||[];
-        return `<div class="jour"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(MC[d.getMonth()])}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${L.map(e=>{
+      /* le jour de la semaine sous le chiffre, le mois au-dessus des titres (retour du 11.12) */
+      const js=d=>JOURS[d.getDay()].replace('.','');
+      const carte=j=>{ const d=new Date(j+'T12:00:00'), quoi=[j===A?'Aujourd’hui':j===demain?'Demain':'', MC[d.getMonth()]].filter(Boolean).join(' · '), L=par[j]||[];
+        return `<div class="jour"><div class="jd"><span class="jj">${d.getDate()}</span><span class="jm">${esc(js(d))}</span></div><div class="jev"><div class="jq">${esc(quoi)}</div>${L.map(e=>{
           const meta=[heure(e), e.lieu||''].filter(Boolean).join(' · ');
           return `<button type="button" class="ev2" data-ev="${esc(e.id)}" data-j="${esc(e.jour)}"><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span>${esc(meta)}</span>`:''}</button>`; }).join('')}</div></div>`; };
       /* les événements longs qui se chevauchent partagent un même cadre */
@@ -424,9 +426,9 @@ async function rendreCommun(t){
         ...CADRES.map(c=>{ let jours=''; for(let j=c.s;j<=c.fin;j=plus(j,1)) if(par[j]) jours+=carte(j); /* seulement les jours où il y a autre chose */
           /* en tête, les dates en grand (« 19 → 22 », le mois dessous), comme la colonne des jours (retour du 11.12) */
           const tetes=c.L.map(e=>{ const a=new Date(e.jour+'T12:00:00'), b=new Date(e.jusqu_au+'T12:00:00'), mois=a.getMonth()===b.getMonth()?MC[a.getMonth()]:MC[a.getMonth()]+' – '+MC[b.getMonth()];
-            const quoi=e.jour<=A&&e.jusqu_au>=A?'En cours':e.jour===demain?'Dès demain':JOURS[a.getDay()].replace('.','')+' → '+JOURS[b.getDay()].replace('.','');
+            const quoi=[e.jour<=A&&e.jusqu_au>=A?'En cours':e.jour===demain?'Dès demain':'', mois].filter(Boolean).join(' · ');
             const meta=[heure(e), e.lieu||''].filter(Boolean).join(' · ');
-            return `<button type="button" class="pl-t" data-ev="${esc(e.id)}" data-j="${esc(e.jour)}" data-fin="${esc(e.jusqu_au)}"><span class="pl-d"><span class="jj">${a.getDate()}<i>→</i>${b.getDate()}</span><span class="jm">${esc(mois)}</span></span><span class="pl-x"><span class="jq">${esc(quoi)}</span><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span class="pl-m">${esc(meta)}</span>`:''}</span></button>`; }).join('');
+            return `<button type="button" class="pl-t" data-ev="${esc(e.id)}" data-j="${esc(e.jour)}" data-fin="${esc(e.jusqu_au)}"><span class="pl-d"><span class="jj">${a.getDate()}<i>→</i>${b.getDate()}</span><span class="jm">${esc(js(a))} → ${esc(js(b))}</span></span><span class="pl-x"><span class="jq">${esc(quoi)}</span><b>${esc(e.titre||'Sans titre')}</b>${meta?`<span class="pl-m">${esc(meta)}</span>`:''}</span></button>`; }).join('');
           return {j:c.s,h:`<div class="plage">${tetes}${jours}</div>`}; })];
       h=morceaux.sort((x,y)=>x.j.localeCompare(y.j)).map(m=>m.h).join('');
       if(!h) h='<div class="vide"><p>Rien de prévu ensemble pour l’instant.</p></div>';
