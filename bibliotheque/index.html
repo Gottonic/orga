@@ -111,6 +111,12 @@ h2.titre{align-items:center}
 .corb.chip{border:1px solid var(--line2);padding:5px 10px}
 .corb.sur{color:#fff;background:var(--bad);border-radius:10px}
 .corb.sur span:empty::after{content:'Supprimer ?';font:600 .8rem var(--body)}
+.ln.sel{background:color-mix(in srgb,var(--bord) 18%,transparent);border-radius:6px}
+.ln.sel>textarea,.ln.sel .lk{background:transparent}
+.selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:32;display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--head);color:var(--on-page,#fff);border-radius:14px;box-shadow:0 6px 24px rgba(40,10,16,.3);max-width:96vw;overflow-x:auto}
+.selbar b{font:600 .85rem var(--body);padding:0 6px;white-space:nowrap}
+.selbar button{border:0;background:var(--bordeaux);color:inherit;border-radius:10px;min-width:38px;height:36px;padding:0 10px;font:600 .85rem var(--body);white-space:nowrap}
+.selbar button.sur{background:var(--bad)}
 .syncd{color:var(--bad);font-size:.82rem;margin:0 0 6px}
 .chpied{margin-top:8px;text-align:center}
 .sansdos .dos-b{display:none}
@@ -484,6 +490,7 @@ function editeur(root){
     ||`<p class="vide">${SEUL&&root===SEUL?'Écris tes notes ici…':'Vide. Touche ici pour écrire.'}</p>`)+`</div>`;
   return h; }
 function apresRendu(){
+  majSel();
   $view.querySelectorAll('textarea.ti,textarea.titreN').forEach(autoH);
   if(ui.focus){ const t=ui.focus.note?$view.querySelector(`textarea[data-nid="${ui.focus.id}"]`):$view.querySelector(`textarea[data-id="${ui.focus.id}"]`);
     if(t){ try{ t.focus({preventScroll:false}); const c=ui.focus.caret==null?t.value.length:Math.min(ui.focus.caret,t.value.length); t.setSelectionRange(c,c); }catch(e){} } ui.focus=null; } }
@@ -731,6 +738,53 @@ function outil(a,id){ const n=N[id]; if(!n) return; const t=document.querySelect
   else if(a==='arch'){ const now=!n.a; sousArbre(id).forEach(k=>{ const x=N[k]; if(now) x.a=today(); else delete x.a; ecrireN(x); }); toast(now?'Ligne archivée (Lignes archivées pour la revoir)':'Ligne ressortie des archives'); const nx=suivante(id)||precedente(id); refaire(nx?nx.id:null); }
   else if(a==='del'){ const nb=sousArbre(id).length; if(nb>1&&!confirm('Supprimer cette ligne et ses '+(nb-1)+' sous-lignes ?')) return; const pr=precedente(id); supprimer(n); refaire(pr?pr.id:null); } }
 let dernier=null;
+/* =============================== Plusieurs lignes à la fois (13.12, ampoule de Nicolas) ===============================
+   À la souris, dans toutes les vues qui montrent l'éditeur (Arbre, note ouverte, fiche de projet) : glisser d'une ligne à une autre,
+   Maj+clic pour une plage (depuis la ligne en cours ou le dernier clic), Ctrl+clic (⌘ sur Mac) pour ajouter ou retirer une ligne.
+   Puis, ensemble : ↑ ↓ (Alt+↑/↓), ⇥ ⇤ (Tab, Maj+Tab), archiver, supprimer (Suppr) ; Échap ou un clic ailleurs annule.
+   Une ligne choisie emporte ses sous-lignes ; une action = un seul pas d'annulation (↶ / Ctrl+Z). */
+const SEL={ids:new Set(),ancre:null,glisse:null,bloque:false};
+const lignesDom=()=>[...$view.querySelectorAll('.ol .ln[data-id]')].map(e=>e.dataset.id).filter(id=>N[id]);
+function plage(a,b){ const L=lignesDom(), i=L.indexOf(a), j=L.indexOf(b); if(i<0||j<0) return [b]; return i<j?L.slice(i,j+1):L.slice(j,i+1); }
+function hautsSel(){ return lignesDom().filter(id=>{ if(!SEL.ids.has(id)) return false; let p=N[id].p, k=0; while(N[p]&&k++<80){ if(SEL.ids.has(p)) return false; p=N[p].p; } return true; }); }
+function majSel(){ const L=new Set(lignesDom()); [...SEL.ids].forEach(id=>{ if(!L.has(id)) SEL.ids.delete(id); });
+  $view.querySelectorAll('.ln[data-id]').forEach(e=>e.classList.toggle('sel',SEL.ids.has(e.dataset.id)));
+  let b=document.getElementById('selbar'); if(!SEL.ids.size){ if(b) b.hidden=true; return; }
+  if(!b){ b=document.createElement('div'); b.id='selbar'; b.className='selbar'; b.setAttribute('role','toolbar');
+    b.innerHTML=`<b id="selnb"></b>${[['up','↑','Monter (Alt+↑)'],['down','↓','Descendre (Alt+↓)'],['out','⇤','Remonter d’un niveau (Maj+Tab)'],['in','⇥','Ranger dessous (Tab)']].map(([a,t,l])=>`<button type="button" data-sel="${a}" title="${l}" aria-label="${l}">${t}</button>`).join('')}<button type="button" data-sel="arch">Archiver</button><button type="button" data-sel="del">Supprimer</button><button type="button" data-sel="fin" title="Annuler la sélection (Échap)" aria-label="Annuler la sélection">✕</button>`;
+    b.addEventListener('mousedown',e=>e.preventDefault());
+    b.addEventListener('click',e=>{ const x=e.target.closest('[data-sel]'); if(!x) return; const a=x.dataset.sel;
+      if(a==='del'&&!x.dataset.sur){ x.dataset.sur='1'; x.textContent='Supprimer ?'; x.classList.add('sur'); setTimeout(()=>{ if(x.isConnected){ delete x.dataset.sur; x.textContent='Supprimer'; x.classList.remove('sur'); } },3000); return; }
+      selAction(a); });
+    document.body.appendChild(b); }
+  const n=SEL.ids.size; document.getElementById('selnb').textContent=n+' ligne'+(n>1?'s':''); b.hidden=false; }
+function viderSel(){ if(!SEL.ids.size&&!SEL.ancre) return; SEL.ids.clear(); SEL.ancre=null; majSel(); }
+function selAction(a){ if(a==='fin'){ viderSel(); return; } const H=hautsSel(); if(!H.length) return; couper();
+  if(a==='arch'){ const now=H.some(id=>!N[id].a); H.forEach(id=>sousArbre(id).forEach(k=>{ const x=N[k]; if(!x) return; if(now) x.a=today(); else delete x.a; ecrireN(x); })); couper(); viderSel(); render(); toast(H.length+' ligne'+(H.length>1?'s':'')+(now?' archivée':' ressortie')+(H.length>1?'s':'')+(now?' (↶ pour annuler)':'')); return; }
+  if(a==='del'){ H.forEach(id=>{ if(N[id]) supprimer(N[id]); }); couper(); viderSel(); render(); toast(H.length+' ligne'+(H.length>1?'s supprimées':' supprimée')+' (↶ pour annuler)'); return; }
+  if(a==='in'){ for(const id of H) if(!indenter(N[id])) break; }
+  else if(a==='out'){ for(const id of [...H].reverse()) desindenter(N[id]); }
+  else if(a==='up'){ for(const id of H) if(!bouger(N[id],-1)) break; }
+  else if(a==='down'){ for(const id of [...H].reverse()) if(!bouger(N[id],1)) break; }
+  couper(); render(); }
+const lnDe=t=>{ const l=t&&t.closest&&t.closest('.ol .ln[data-id]'); return l&&N[l.dataset.id]?l.dataset.id:null; };
+const souris=e=>!e.pointerType||e.pointerType==='mouse';
+document.addEventListener('pointerdown',e=>{ if(!souris(e)||e.button!==0) return; if(e.target.closest('#selbar')) return;
+  const id=lnDe(e.target), mod=e.ctrlKey||e.metaKey;
+  if(id&&(e.shiftKey||mod)){ e.preventDefault(); SEL.bloque=true; const a=document.activeElement, cur=a&&a.classList&&a.classList.contains('ti')?a.dataset.id:null;
+    if(e.shiftKey){ const de=SEL.ancre||cur||dernier||id; SEL.ids=new Set(plage(de,id)); SEL.ancre=de; }
+    else { if(!SEL.ids.size&&cur&&cur!==id) SEL.ids.add(cur); if(SEL.ids.has(id)) SEL.ids.delete(id); else SEL.ids.add(id); SEL.ancre=id; }
+    if(a&&a.blur&&a!==document.body) a.blur(); majSel(); return; }
+  viderSel(); if(id) SEL.glisse={de:id,actif:false}; },true);
+document.addEventListener('pointermove',e=>{ const g=SEL.glisse; if(!g||!souris(e)||!(e.buttons&1)) return; const el=document.elementFromPoint(e.clientX,e.clientY), id=lnDe(el);
+  if(!id||(id===g.de&&!g.actif)) return; if(!g.actif){ g.actif=true; const a=document.activeElement; if(a&&a.blur&&a!==document.body) a.blur(); }
+  try{ getSelection().removeAllRanges(); }catch(x){} SEL.ids=new Set(plage(g.de,id)); SEL.ancre=g.de; majSel(); e.preventDefault(); },true);
+document.addEventListener('pointerup',()=>{ if(SEL.glisse&&SEL.glisse.actif) SEL.bloque=true; SEL.glisse=null; },true);
+document.addEventListener('click',e=>{ if(SEL.bloque){ SEL.bloque=false; if(!e.target.closest('#selbar')){ e.preventDefault(); e.stopPropagation(); } } },true);
+document.addEventListener('keydown',e=>{ if(!SEL.ids.size) return; const t=e.target; if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName||'')) return;
+  const k=e.key, go=a=>{ e.preventDefault(); selAction(a); };
+  if(k==='Escape') return go('fin'); if(k==='Delete'||k==='Backspace') return go('del');
+  if(k==='Tab') return go(e.shiftKey?'out':'in'); if(e.altKey&&k==='ArrowUp') return go('up'); if(e.altKey&&k==='ArrowDown') return go('down'); });
 document.addEventListener('focusin',e=>{ const t=e.target; if(t.classList&&t.classList.contains('ti')){ dernier=t.dataset.id||t.dataset.nid; document.body.classList.add('edit'); montrerOutils(true); } });
 document.addEventListener('focusout',e=>{ const t0=e.target; if(t0.classList&&t0.classList.contains('ti')&&t0.dataset.id){ const n=N[t0.dataset.id], lk=t0.parentNode&&t0.parentNode.querySelector('.lk'); if(n&&lk){ const go=lk.querySelector('.go'); lk.innerHTML=liens(n.t); if(go) lk.appendChild(go); } }
   setTimeout(()=>{ if(!editing()&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#outils'))){ document.body.classList.remove('edit'); montrerOutils(false); } },150); });
@@ -740,8 +794,20 @@ document.addEventListener('focusout',e=>{ const t0=e.target; if(t0.classList&&t0
    de l'Établi (même origine), au-dessus de son clavier, et chaque bouton y appelle le bouton caché d'ici. */
 let HB=null;
 function vvBas(w){ const v=w.visualViewport; return v?Math.max(0,Math.round(w.innerHeight-(v.offsetTop+v.height))):0; }
-function placerOutils(){ if(HB){ if(!window.frameElement||!window.frameElement.isConnected){ HB.remove(); HB=null; return; } HB.style.bottom=vvBas(window.parent)+'px'; HB.style.paddingBottom=vvBas(window.parent)?'6px':'calc(6px + env(safe-area-inset-bottom,0px))'; return; }
-  const b=vvBas(window); $outils.style.bottom=b+'px'; $outils.style.paddingBottom=b?'6px':''; }
+function placerOutils(){ if(HB){ if(!window.frameElement||!window.frameElement.isConnected){ HB.remove(); HB=null; return; } HB.style.bottom=vvBas(window.parent)+'px'; HB.style.paddingBottom=vvBas(window.parent)?'6px':'calc(6px + env(safe-area-inset-bottom,0px))'; reserverPlace(); return; }
+  const b=vvBas(window); $outils.style.bottom=b+'px'; $outils.style.paddingBottom=b?'6px':''; reserverPlace(); }
+/* 13.12 (ampoule de Nicolas) : la barre ne cache jamais le bas d'une note. Quand elle est visible, la page garde en bas une place
+   de sa hauteur (padding du body, scroll-padding), et la ligne en cours remonte au-dessus de la barre si elle passe dessous.
+   Dans la fiche de l'Établi, c'est le cadre qui reçoit cette marge, et le conteneur qui défile dans l'Établi qui remonte. */
+function reserverPlace(){ const vis=!$outils.hidden&&!DANS, h=vis?Math.ceil($outils.getBoundingClientRect().height)+vvBas(window)+16:0;
+  $view.style.paddingBottom=h?(h+28)+'px':''; document.documentElement.style.scrollPaddingBottom=h?h+'px':'';
+  if(HB&&window.frameElement){ const on=HB.style.display!=='none'; window.frameElement.style.marginBottom=on?(Math.ceil(HB.getBoundingClientRect().height)+16)+'px':''; } }
+function scrollerParent(el,dy){ const w=window.parent; let p=el.parentElement;
+  while(p&&p!==w.document.body&&p!==w.document.documentElement){ const st=w.getComputedStyle(p); if(/(auto|scroll)/.test(st.overflowY)&&p.scrollHeight>p.clientHeight){ p.scrollTop+=dy; return; } p=p.parentElement; }
+  w.scrollBy(0,dy); }
+function garderVisible(){ const a=document.activeElement; if(!a||!a.classList||!(a.classList.contains('ti')||a.classList.contains('titreN'))) return; const r=a.getBoundingClientRect();
+  if(HB&&window.frameElement){ if(HB.style.display==='none') return; const bas=window.frameElement.getBoundingClientRect().top+r.bottom, haut=HB.getBoundingClientRect().top-8; if(bas>haut) scrollerParent(window.frameElement,Math.ceil(bas-haut)); return; }
+  if($outils.hidden) return; const haut=$outils.getBoundingClientRect().top-8; if(r.bottom>haut) window.scrollBy(0,Math.ceil(r.bottom-haut)); }
 function barreHote(){ if(HB&&HB.isConnected) return HB; let pd; try{ pd=window.parent.document; }catch(e){ return null; } if(!pd||pd===document) return null;
   const cs=getComputedStyle(document.documentElement), v=x=>cs.getPropertyValue(x).trim(), bt=$outils.querySelector('button'), bcs=bt?getComputedStyle(bt):null;
   HB=pd.createElement('div'); HB.id='biblio-outils'; HB.setAttribute('role','toolbar'); HB.setAttribute('aria-label','Outils des notes');
@@ -760,8 +826,8 @@ function barreHote(){ if(HB&&HB.isConnected) return HB; let pd; try{ pd=window.p
 let suivreJusque=0;
 function suivreClavier(){ const go=!suivreJusque; suivreJusque=performance.now()+900; if(!go) return;
   const pas=()=>{ placerOutils(); if(performance.now()<suivreJusque) requestAnimationFrame(pas); else suivreJusque=0; }; requestAnimationFrame(pas); }
-function montrerOutils(on){ if(DANS){ const h=on?barreHote():HB; if(h){ h.style.display=on?'flex':'none'; placerOutils(); if(on) suivreClavier(); } $outils.hidden=true; return; }
-  $outils.hidden=!on; if(on){ placerOutils(); suivreClavier(); } }
+function montrerOutils(on){ if(DANS){ const h=on?barreHote():HB; if(h){ h.style.display=on?'flex':'none'; placerOutils(); if(on){ suivreClavier(); requestAnimationFrame(garderVisible); } } $outils.hidden=true; return; }
+  $outils.hidden=!on; placerOutils(); if(on){ suivreClavier(); requestAnimationFrame(garderVisible); } }
 [window.visualViewport,(()=>{ try{ return window.parent!==window?window.parent.visualViewport:null; }catch(e){ return null; } })()].forEach(v=>{ if(v){ v.addEventListener('resize',()=>{ placerOutils(); suivreClavier(); }); v.addEventListener('scroll',placerOutils); } });
 addEventListener('pagehide',()=>{ if(HB){ HB.remove(); HB=null; } });
 $outils.addEventListener('pointerdown',e=>e.preventDefault());
@@ -790,7 +856,7 @@ async function emojis(){ let b=document.getElementById('emojis'); if(b){ b.remov
   try{ await chargerEmojis(); }catch(e){ b.querySelector('.liste').innerHTML='<p class="rien">Émojis indisponibles hors ligne pour l’instant.</p>'; return; }
   if(b.isConnected) b.querySelector('.liste').innerHTML=emojisListe(''); }
 document.addEventListener('focusout',()=>setTimeout(()=>{ const b=document.getElementById('emojis'), a=document.activeElement; if(b&&!editing()&&!(a&&b.contains(a))) b.remove(); },200));
-document.addEventListener('input',e=>{ const t=e.target;
+document.addEventListener('input',e=>{ const t=e.target; if(t.classList&&(t.classList.contains('ti')||t.classList.contains('titreN'))) requestAnimationFrame(garderVisible);
   if(t.classList&&t.classList.contains('ti')){ const c=t.dataset.id||'d'+t.dataset.nid; if(HIST.cle!==c){ couper(); HIST.cle=c; } }
   if(t.classList&&t.classList.contains('ti')){ autoH(t); if(t.dataset.nid){ const n=N[t.dataset.nid]; if(n){ n.d=t.value; ecrireN(n); } return; }
     const n=N[t.dataset.id]; if(n){ if(t.value.includes('\n')){ /* collage de plusieurs lignes : une ligne chacune */ const parts=t.value.split(/\n+/); n.t=parts.shift(); ecrireN(n); let o=n.o, last=n; parts.forEach(x=>{ if(!x.trim()) return; const s=enfants(n.p,true).find(y=>y.o>o); const m=nouvelle(n.p,s?(o+s.o)/2:o+1,x.trim()); o=m.o; last=m; }); refaire(last.id); return; } n.t=t.value; ecrireN(n); } return; }
