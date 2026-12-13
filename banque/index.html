@@ -1693,6 +1693,8 @@ function fusionnerSaisie(s,x){
   if(s.gdt) x.gdt=s.gdt;
   if(s.docs&&s.docs.length){ x.docs=[...new Set((x.docs||[]).concat(s.docs))]; s.docs.forEach(id=>{ if(S.docs[id]) S.docs[id].tx=x.id; }); delete s.docs; }
   if(s.mine&&!x.mine) x.mine=s.mine;
+  if(s.projet&&!x.projet) x.projet=s.projet;  /* sinon la dépense quitte « Argent et heures » de l'Établi (13.12) */
+  x.fusion=[...new Set((x.fusion||[]).concat(s.id))];  /* ids des saisies absorbées : la Mine reporte ce qu'elle savait d'elles (13.12) */
   if(s.commun){ x.commun=s.commun; x.cmMaj=s.cmMaj; const cc=S.tx['cc-'+s.commun]; if(cc) cc.lien=x.id; }
   x.saisie=avant; x.rapproche=today();
   delete S.tx[s.id]; }
