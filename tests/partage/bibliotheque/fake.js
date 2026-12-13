@@ -16,7 +16,11 @@
     auth:{ getSession:async()=>({data:{session:sess}}), getUser:async()=>({data:{user:sess.user}}), onAuthStateChange(){ return {data:{subscription:{unsubscribe(){}}}}; },
       signInWithPassword:async()=>({data:{user:sess.user,session:sess}}), signOut:async()=>({}) },
     from:builder, rpc:async(n,a)=>JSON.parse(await window.srv(JSON.stringify({op:'rpc',name:n,args:a||{},me:sess.user.id}))),
-    storage:{from:()=>({upload:async()=>({}),download:async()=>({}),remove:async()=>({}),createSignedUrl:async()=>({data:null})})},
+    storage:{from:(bk)=>{ const S=async o=>JSON.parse(await window.srv(JSON.stringify(Object.assign({op:'storage',bucket:bk,me:sess.user.id},o))));
+      const b64=async bl=>{ const a=new Uint8Array(await bl.arrayBuffer()); let s=''; for(const x of a) s+=String.fromCharCode(x); return btoa(s); };
+      return { upload:async(path,bl,o)=>S({act:'up',path,body:await b64(bl),upsert:!!(o&&o.upsert)}),
+        download:async(path)=>{ const r=await S({act:'down',path}); if(r.error) return r; return {data:new Blob([Uint8Array.from(atob(r.data),c=>c.charCodeAt(0))],{type:'application/octet-stream'}),error:null}; },
+        remove:async(paths)=>S({act:'rm',paths}), createSignedUrl:async()=>({data:null}) }; }},
     channel(){ const c={on(){ return c; },subscribe(){ return c; }}; return c; }, removeChannel(){}
   }; }};
 })();

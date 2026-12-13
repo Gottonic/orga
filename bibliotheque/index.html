@@ -117,6 +117,10 @@ h2.titre{align-items:center}
 .selbar b{font:600 .85rem var(--body);padding:0 6px;white-space:nowrap}
 .selbar button{border:0;background:var(--bordeaux);color:inherit;border-radius:10px;min-width:38px;height:36px;padding:0 10px;font:600 .85rem var(--body);white-space:nowrap}
 .selbar button.sur{background:var(--bad)}
+.ln .phv{grid-column:2/4;display:block;width:min(100%,420px);max-height:420px;margin:2px 0 6px;padding:0;border:0;border-radius:8px;overflow:hidden;background:var(--bordpale);position:relative;cursor:zoom-in}
+.ln .phv img{display:block;width:100%;height:100%;object-fit:cover}
+.ln .phv img:not([src]){visibility:hidden}
+.ln .phv .phmq{position:absolute;inset:0;display:grid;place-items:center;padding:8px;font-size:.8rem;color:var(--muted);text-align:center}
 .syncd{color:var(--bad);font-size:.82rem;margin:0 0 6px}
 .chpied{margin-top:8px;text-align:center}
 .outils.sansdos .dos-b{display:none}
@@ -146,9 +150,11 @@ html.dans .login{position:static;background:transparent;padding:0}
 .ln .lk a:hover{background:var(--bordpale);color:var(--text);--muted:var(--ink-3)}
 .ln .go{border:1px solid var(--line2);background:var(--card);border-radius:var(--pill);padding:2px 9px;font-size:.8rem;margin-top:3px;color:var(--bord);font-weight:600;--muted:var(--ink-3)}
 .ol .vide{color:var(--muted);padding:8px 10px;margin:0}
-.outils{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));background:var(--head)}
-.outils button{border:0;background:var(--bordeaux);color:var(--on-page);border-radius:10px;min-width:42px;height:40px;padding:0 8px;display:grid;place-items:center}
+.outils{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:flex-start;overflow-x:auto;gap:4px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));background:var(--head)}
+.outils::before,.outils::after{content:'';margin:auto}
+.outils button{flex:none;border:0;background:var(--bordeaux);color:var(--on-page);border-radius:10px;min-width:42px;height:40px;padding:0 8px;display:grid;place-items:center}
 .outils .ic{width:20px;height:20px;vertical-align:0}
+@media (max-width:440px){.outils{gap:3px;padding-left:4px;padding-right:4px}.outils button{min-width:34px;padding:0 5px}}
 @media (pointer:coarse){.outils .emo-b{display:none}}
 .emojis{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(60px + env(safe-area-inset-bottom,0px));z-index:31;width:min(460px,94vw);max-height:56vh;display:flex;flex-direction:column;background:var(--card);color:var(--ink);border:1px solid var(--line2);border-radius:14px;box-shadow:0 6px 24px rgba(40,10,16,.25);--muted:var(--ink-3)}
 .emojis .tete{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}
@@ -205,7 +211,7 @@ html.dans .login{position:static;background:transparent;padding:0}
 <header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">La Bibliothèque</h1><button class="sync" id="sync" data-sync data-act="reglages" aria-label="État de la synchronisation">…</button><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button><button class="oh-b" type="button" data-act="reglages" aria-label="Réglages"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/></svg></button></div>
 <nav class="ot" aria-label="Sections"><button class="ot-t" data-tab="projets">Notes</button><button class="ot-t" data-tab="vide">Vide-tête</button></nav></header>
 <main id="view" aria-live="polite"></main>
-<div class="outils" id="outils" hidden><button class="dos-b" data-tool="dos" aria-label="Dossier (ligne de premier niveau)" title="Faire de cette ligne un dossier"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5h5l1.5 2h8.5v8.5h-15z"/></svg></button><button class="emo-b" data-tool="emoji" aria-label="Émoji en début de ligne" title="Émoji en début de ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M6.8 12a3.6 3.6 0 0 0 6.4 0M7.5 8h.01M12.5 8h.01"/></svg></button><button data-tool="out" aria-label="Désindenter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3v14M17 10H7M11 6l-4 4 4 4"/></svg></button><button data-tool="in" aria-label="Indenter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M17 3v14M3 10h10M9 6l4 4-4 4"/></svg></button><button data-tool="up" aria-label="Monter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V4M5 9l5-5 5 5"/></svg></button><button data-tool="down" aria-label="Descendre"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 11l5 5 5-5"/></svg></button><button data-tool="done" aria-label="Fait"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.5l4.5 4.5L17 5"/></svg></button><button data-tool="note" aria-label="Note sous la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12v14H4zM7 7h6M7 10h6M7 13h3"/></svg></button><button data-tool="arch" aria-label="Archiver la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16v4H2zM3.5 8v9h13V8M8 11h4"/></svg></button><button data-tool="del" aria-label="Supprimer la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4 4 16"/></svg></button></div>
+<div class="outils" id="outils" hidden><button class="ph-b" data-tool="photo" aria-label="Ajouter une photo" title="Ajouter une photo"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 6.5h3l1.5-2h6l1.5 2h3v9.5h-15z"/><circle cx="10" cy="11" r="3"/></svg></button><button class="dos-b" data-tool="dos" aria-label="Dossier (ligne de premier niveau)" title="Faire de cette ligne un dossier"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5h5l1.5 2h8.5v8.5h-15z"/></svg></button><button class="emo-b" data-tool="emoji" aria-label="Émoji en début de ligne" title="Émoji en début de ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M6.8 12a3.6 3.6 0 0 0 6.4 0M7.5 8h.01M12.5 8h.01"/></svg></button><button data-tool="out" aria-label="Désindenter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3v14M17 10H7M11 6l-4 4 4 4"/></svg></button><button data-tool="in" aria-label="Indenter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M17 3v14M3 10h10M9 6l4 4-4 4"/></svg></button><button data-tool="up" aria-label="Monter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V4M5 9l5-5 5 5"/></svg></button><button data-tool="down" aria-label="Descendre"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 11l5 5 5-5"/></svg></button><button data-tool="done" aria-label="Fait"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.5l4.5 4.5L17 5"/></svg></button><button data-tool="note" aria-label="Note sous la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12v14H4zM7 7h6M7 10h6M7 13h3"/></svg></button><button data-tool="arch" aria-label="Archiver la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16v4H2zM3.5 8v9h13V8M8 11h4"/></svg></button><button data-tool="del" aria-label="Supprimer la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4 4 16"/></svg></button></div>
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="../commun/supabase.js"></script>
@@ -282,7 +288,7 @@ const ecrireN=n=>{ const k='n:'+n.id, old=prev[k];
   if(PART&&!HIST.rejeu&&old&&gardeCommun(k,n,old)) return;
   if(old){ let o=null; try{ o=JSON.parse(old); }catch(e){} if(o&&canon(Object.assign({},n,{m:o.m}))===old) return; }
   if(!HIST.rejeu) n.m=Date.now(); ecrire(k,n); };
-function effacerN(id){ if(id===TMN&&PART){ toast('Le dossier TMNOÜS reste en place'); return; } delete N[id]; ecrire('n:'+id,null); }
+function effacerN(id){ if(id===TMN&&PART){ toast('Le dossier TMNOÜS reste en place'); return; } if(N[id]&&N[id].ph) phAEffacer(N[id].ph); delete N[id]; ecrire('n:'+id,null); }
 /* une ligne des notes retenue sur l'appareil : masquage actif et pas encore de clé (première ouverture hors ligne) */
 const bloque=k=>{ if(!k.startsWith('n:')||!(k in prev)) return false; let d=null; try{ d=JSON.parse(prev[k]); }catch(e){} if(!d||d.z) return false;
   if(PART&&estCommunK(k,d)) return !CHC.cle; /* une ligne commune ne part que masquée avec la clé commune */
@@ -301,7 +307,7 @@ async function push(){
     else if(k.startsWith('n:')&&chOn()&&CH.cle&&!d.z&&racineData(d)){ d=await chiffrer(d); zz[k]=1; } else if(k.startsWith('n:')) zz[k]=d.z?1:0;
     return L(k,{key:k,data:d,deleted:false}); })); }catch(e){ pushing=false; syncErr='chiffrement : '+((e&&e.message)||e); setSync(); return; }
   try{ const {error}=await sb.from(TABLE).upsert(rows,{onConflict:'user_id,key'}); if(error) throw error;
-    keys.forEach(k=>{ if(k in zz){ if(zz[k]) CHZ.add(k); else CHZ.delete(k); } if(PART){ if(cm[k]) COM.add(k); else COM.delete(k); } if(prev[k]===sent[k]) dirty.delete(k); }); syncErr=''; persist(); pushing=false; setSync(); if(dirty.size){ clearTimeout(pushTimer); pushTimer=setTimeout(push,300); }
+    keys.forEach(k=>{ if(k in zz){ if(zz[k]) CHZ.add(k); else CHZ.delete(k); } if(PART){ if(cm[k]) COM.add(k); else COM.delete(k); } if(prev[k]===sent[k]) dirty.delete(k); }); syncErr=''; persist(); pushing=false; setSync(); setTimeout(envoyerPhotos,0); if(dirty.size){ clearTimeout(pushTimer); pushTimer=setTimeout(push,300); }
   }catch(e){ pushing=false; syncErr=(e&&e.message)||String(e); setSync(); clearTimeout(pushTimer); pushTimer=setTimeout(push,15000); } }
 async function pull(full){
   if(!sb||!UID||!navigator.onLine){ setSync(); return false; }
@@ -315,7 +321,7 @@ async function pull(full){
         let d=r.data; if(r.key.startsWith('n:')){ if(d.z){ CHZ.add(r.key); if(cleDe(d)){ try{ d=await dechiffrer(d); }catch(e){} } } else CHZ.delete(r.key); }
         const v=canon(d); if(prev[r.key]!==v){ prev[r.key]=v; ch=true; } }
       if(!data||data.length<1000) break; de+=1000; }
-    lastPull=max; syncErr=''; persist(); if(ch){ charger(); if(chOn()&&!CH.cle&&REG.chiffre&&REG.chiffre.k){ try{ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); }catch(e){} } if(PART&&!CHC.cle&&REG['chiffre-commun']){ try{ await cleCommune(); }catch(e){} } aRechiffrer(); aCommun(); if(!editing()) render(); } setSync(); return true;
+    lastPull=max; syncErr=''; persist(); if(ch){ charger(); if(chOn()&&!CH.cle&&REG.chiffre&&REG.chiffre.k){ try{ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); }catch(e){} } if(PART&&!CHC.cle&&REG['chiffre-commun']){ try{ await cleCommune(); }catch(e){} } aRechiffrer(); aCommun(); if(!editing()) render(); } setSync(); setTimeout(envoyerPhotos,0); return true;
   }catch(e){ syncErr=(e&&e.message)||String(e); setSync(); return false; } }
 function setSync(){ setTimeout(annoncerAttente,0); const el=document.getElementById('sync'); if(!el) return; let t='✓', tip='Tout est enregistré';
   if(!navigator.onLine){ t='hors ligne'+(dirty.size?' · '+dirty.size:''); tip='Hors ligne : les changements partiront au retour du réseau'; }
@@ -434,7 +440,7 @@ function verrouHtml(){
     <input class="in" type="password" id="i-phrase" placeholder="Phrase secrète (ou clé de secours)" autocomplete="current-password"><button class="btn" type="submit">Ouvrir</button></form>`;
   if(chOn()&&!CH.cle&&CH.verrou) return `<div class="alerte"><b>Ouverture des notes…</b><span class="note">Il faut une connexion la première fois sur cet appareil (${CH.verrou} ligne${CH.verrou>1?'s':''}).</span></div>`;
   return ''; }
-const chLien=()=>`<p class="note chpied"><button class="lien" data-act="chSheet">${chOn()?'🔒 Notes masquées dans la base':'Notes en clair dans la base'}</button></p>`;
+const chLien=()=>`<p class="note chpied"><button class="lien" data-act="chSheet">${chOn()?'🔒 Notes masquées dans la base':'Notes en clair dans la base'}</button>${phPlace()}</p>`;
 function chSheet(){ const on=chOn();
   $sheet.innerHTML=`<div class="sh"><h3>Notes masquées</h3><button class="btn2" data-act="fermer">Fermer</button></div>`+(on
     ?`<p class="note">🔒 Le texte de tes notes est chiffré avant de partir : en ouvrant la base de données (Supabase), on ne voit que du charabia. Pour toi, rien ne change : connecté, tes notes sont ouvertes, sur tous tes appareils.</p>
@@ -487,11 +493,11 @@ function editeur(root){
   if(zoom){ const C=chemin(zoom); h+=`<div class="fil"><button data-act="zoom" data-id="">${esc(nomRacine(root))}</button>${C.map(x=>` › <button data-act="zoom" data-id="${x.id}">${esc(x.t||'…')}</button>`).join('')}</div>
     <h2 class="titre" style="font-size:1.35rem">${esc(zoom.t||'…')}</h2>${zoom.d?`<p class="note">${esc(zoom.d)}</p>`:''}`; }
   h+=`<div class="ol" data-root="${esc(base)}">`+(L.map(({n,lv})=>{ const kids=enfants(n.id).length, lk=liens(n.t);
-    return `<div class="ln${n.x?' fait':''}${n.a?' archi':''}${n.dos?' dos':''}" data-id="${n.id}" style="--lv:${lv}"><button class="bul${kids?' has':''}" data-act="bul" data-id="${n.id}" aria-label="${kids?(n.c?'Déplier':'Replier')+' ; double-clic : zoomer':'Zoomer'}" title="${kids?'Clic : plier · double-clic : zoomer':'Zoomer sur cette ligne'}">${kids?(n.c?'▸':'▾'):'•'}</button><textarea class="ti" data-id="${n.id}" rows="1" aria-label="Ligne" data-sans-brouillon>${esc(n.t)}</textarea><span class="lk">${lk}${root==='vide'&&!ui.zoom&&lv===0?`<button class="go" data-act="classer" data-id="${n.id}" title="Ranger cette idée">→</button>`:''}</span>${n.d!=null?`<textarea class="ti nd" data-nid="${n.id}" rows="1" data-sans-brouillon placeholder="Note…" aria-label="Note sous la ligne">${esc(n.d)}</textarea>`:''}</div>`; }).join('')
+    return `<div class="ln${n.x?' fait':''}${n.a?' archi':''}${n.dos?' dos':''}" data-id="${n.id}" style="--lv:${lv}"><button class="bul${kids?' has':''}" data-act="bul" data-id="${n.id}" aria-label="${kids?(n.c?'Déplier':'Replier')+' ; double-clic : zoomer':'Zoomer'}" title="${kids?'Clic : plier · double-clic : zoomer':'Zoomer sur cette ligne'}">${kids?(n.c?'▸':'▾'):'•'}</button><textarea class="ti" data-id="${n.id}" rows="1" aria-label="Ligne" data-sans-brouillon>${esc(n.t)}</textarea>${n.ph?photoHtml(n):''}<span class="lk">${lk}${root==='vide'&&!ui.zoom&&lv===0?`<button class="go" data-act="classer" data-id="${n.id}" title="Ranger cette idée">→</button>`:''}</span>${n.d!=null?`<textarea class="ti nd" data-nid="${n.id}" rows="1" data-sans-brouillon placeholder="Note…" aria-label="Note sous la ligne">${esc(n.d)}</textarea>`:''}</div>`; }).join('')
     ||`<p class="vide">${SEUL&&root===SEUL?'Écris tes notes ici…':'Vide. Touche ici pour écrire.'}</p>`)+`</div>`;
   return h; }
 function apresRendu(){
-  majSel();
+  majSel(); remplirPhotos();
   $view.querySelectorAll('textarea.ti,textarea.titreN').forEach(autoH);
   if(ui.focus){ const t=ui.focus.note?$view.querySelector(`textarea[data-nid="${ui.focus.id}"]`):$view.querySelector(`textarea[data-id="${ui.focus.id}"]`);
     if(t){ try{ t.focus({preventScroll:false}); const c=ui.focus.caret==null?t.value.length:Math.min(ui.focus.caret,t.value.length); t.setSelectionRange(c,c); }catch(e){} } ui.focus=null; } }
@@ -554,7 +560,7 @@ function dossierDe(n,DS){ return DS.find(d=>d.k==='notes'?(n.p==='arbre'&&!n.dos
 function indexer(){ const K={}; Object.values(N).forEach(n=>{ (K[n.p]=K[n.p]||[]).push(n); }); Object.values(K).forEach(l=>l.sort((a,b)=>a.o-b.o)); return K; }
 const tps=n=>n.m||(n.cree?Date.parse(n.cree+'T00:00'):0); /* sans m : seulement le jour (minuit) */
 function infoNote(n,K){ let m=tps(n); const L=n.d?[n.d]:[];
-  const go=id=>(K[id]||[]).forEach(x=>{ if(x.a) return; m=Math.max(m,tps(x)); if(L.length<8&&(x.t||x.d)) L.push((x.x?'✓ ':'')+(x.t||x.d)); go(x.id); }); go(n.id); return {m,L}; }
+  const go=id=>(K[id]||[]).forEach(x=>{ if(x.a) return; m=Math.max(m,tps(x)); if(L.length<8&&(x.t||x.d||x.ph)) L.push((x.x?'✓ ':'')+(x.ph?'📷 ':'')+(x.t||x.d||(x.ph?'Photo':''))); go(x.id); }); go(n.id); return {m,L}; }
 function toutesNotes(K,DS,filtre){ const out=[]; DS.forEach(d=>{ if(filtre&&filtre!=='tout'&&filtre!==d.k) return;
     (K[d.racine]||[]).forEach(n=>{ if(n.a||(d.k==='notes'&&n.dos)) return; const i=infoNote(n,K); out.push({n,d,m:i.m,L:i.L}); }); });
   return out.sort((a,b)=>b.m-a.m); }
@@ -599,7 +605,7 @@ const corbeille=(id,txt)=>`<button type="button" class="corb${txt?' chip':''}" d
 function noteNouvelle(){ const DS=dossiers(), f=ui.filtre&&ui.filtre!=='tout'?ui.filtre:'notes', d=SEUL===TMN?{racine:TMN}:DS.find(x=>x.k===f)||DOS_NOTES;
   couper(); const n=nouvelle(d.racine,ordreDebut(d.racine),''); ui.note=n.id; ui.zoom=null; window.scrollTo(0,0); render();
   const t=document.querySelector('textarea.titreN'); if(t) try{ t.focus(); }catch(e){} }
-function noteFermer(){ const n=N[ui.note]; if(n&&!n.t&&!enfants(n.id,true).length&&n.d==null) supprimer(n); ui.note=null; ui.zoom=null; window.scrollTo(0,0); render(); }
+function noteFermer(){ const n=N[ui.note]; if(n&&!n.t&&!n.ph&&!enfants(n.id,true).length&&n.d==null) supprimer(n); ui.note=null; ui.zoom=null; window.scrollTo(0,0); render(); }
 function noteDossierSheet(id){ const n=N[id]; if(!n) return; const DS=dossiers(), cur=dossierDe(n,DS);
   $sheet.innerHTML=`<div class="sh"><h3>Ranger la note</h3><button class="btn2" data-act="fermer">Fermer</button></div><ul class="pick">${DS.map(d=>`<li><button data-act="noteVers" data-id="${id}" data-k="${d.k}">${cur&&cur.k===d.k?'✓ ':''}${esc(d.nom)}</button></li>`).join('')}</ul>`; $scrim.hidden=false; }
 function lienProjet(p){ return `<li class="${p.closed?'arch':''}"><a href="../etabli/#p:${p.id}"><span>${p.emoji||'·'}</span><span class="nm">${esc(p.name)}</span><span class="et">${esc(etatP(p))}</span><span class="go">↗</span></a></li>`; }
@@ -674,6 +680,95 @@ function outil(a,id){ const n=N[id]; if(!n) return; const t=document.querySelect
   else if(a==='arch'){ const now=!n.a; sousArbre(id).forEach(k=>{ const x=N[k]; if(now) x.a=today(); else delete x.a; ecrireN(x); }); toast(now?'Ligne archivée (Lignes archivées pour la revoir)':'Ligne ressortie des archives'); const nx=suivante(id)||precedente(id); refaire(nx?nx.id:null); }
   else if(a==='del'){ const nb=sousArbre(id).length; if(nb>1&&!confirm('Supprimer cette ligne et ses '+(nb-1)+' sous-lignes ?')) return; const pr=precedente(id); supprimer(n); refaire(pr?pr.id:null); } }
 let dernier=null;
+/* =============================== Photos dans les notes (13.12, ampoule de Nicolas ; supabase/photos.sql) ===============================
+   Une photo = une ligne de notes avec ph:{id, w, h, type, taille, o (qui l'a ajoutée), k, path} ; son texte sert de légende.
+   - Réduite à 1600 px (WebP, sinon JPEG), gardée d'abord sur l'appareil (cache « biblio-photos-<uid> »), puis envoyée masquée
+     (AES-GCM, iv + octets chiffrés) dans le dossier privé « biblio-photos » : <uid>/<id>.bin, ou <uid>/c/<id>.bin pour une note
+     de TMNOÜS, masquée alors avec la clé commune (lisible par les deux). k = clé utilisée : 'p' personnelle, 'c' commune,
+     '0' en clair (seulement si la personne a arrêté le masquage des notes) ; path = null tant qu'elle n'est pas partie.
+   - Version « complète » choisie par Nicolas : quand une note entre dans TMNOÜS ou en sort, celle ou celui qui a ajouté la photo
+     la re-masque avec l'autre clé et la déplace (envoyerPhotos compare k à la clé voulue).
+   - Les photos privées restent illisibles pour l'autre (règle du 26.11) : sa clé personnelle n'est jamais utilisée pour une photo commune.
+   - Effacer la ligne efface le fichier 10 minutes plus tard (↶ reste possible), s'il n'est plus utilisé par aucune ligne. */
+const PH_BUCKET='biblio-photos', PH_PX=1600, PH={pour:null,envoi:false,err:'',mem:new Map(),urls:new Map()};
+const phCache=()=>'biblio-photos-'+(UID||'x'), phCleUrl=id=>new URL('__photos/'+id,location.href).href;
+async function phGarder(id,blob){ PH.mem.set(id,blob); try{ const c=await caches.open(phCache()); await c.put(phCleUrl(id),new Response(blob,{headers:{'content-type':blob.type}})); }catch(e){} }
+async function phLocal(id){ if(PH.mem.has(id)) return PH.mem.get(id); try{ const c=await caches.open(phCache()), r=await c.match(phCleUrl(id)); if(r){ const b=await r.blob(); PH.mem.set(id,b); return b; } }catch(e){} return null; }
+const phCle=k=>k==='c'?CHC.cle:k==='p'?CH.cle:null;
+async function phMasquer(blob,cle){ const iv=crypto.getRandomValues(new Uint8Array(12)), ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},cle,await blob.arrayBuffer());
+  return new Blob([iv,new Uint8Array(ct)],{type:'application/octet-stream'}); }
+async function phDemasquer(blob,cle,type){ const u=new Uint8Array(await blob.arrayBuffer()), x=await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},cle,u.slice(12)); return new Blob([x],{type:type||'image/webp'}); }
+async function phBlob(ph){ let b=await phLocal(ph.id); if(b||!ph.path||!sb||!navigator.onLine) return b;
+  try{ const {data,error}=await sb.storage.from(PH_BUCKET).download(ph.path); if(error||!data) return null;
+    if(ph.k==='0') b=new Blob([data],{type:ph.type||'image/webp'}); else { const k=phCle(ph.k); if(!k) return null; b=await phDemasquer(data,k,ph.type); }
+    await phGarder(ph.id,b); return b; }catch(e){ return null; } }
+async function phUrl(ph){ if(PH.urls.has(ph.id)) return PH.urls.get(ph.id); const b=await phBlob(ph); if(!b) return null; const u=URL.createObjectURL(b); PH.urls.set(ph.id,u); return u; }
+function photoHtml(n){ const p=n.ph, r=p.w&&p.h?`aspect-ratio:${p.w}/${p.h};`:''; return `<button type="button" class="phv" data-ph="${esc(n.id)}" style="${r}" aria-label="Voir la photo en grand"><img alt="Photo" data-phimg="${esc(n.id)}"></button>`; }
+function remplirPhotos(){ $view.querySelectorAll('img[data-phimg]').forEach(async im=>{ const n=N[im.dataset.phimg]; if(!n||!n.ph||im.src) return; const u=await phUrl(n.ph);
+  if(u){ im.src=u; return; } const b=im.parentNode; if(b&&!b.querySelector('.phmq')){ const s=document.createElement('span'); s.className='phmq'; s.textContent=n.ph.path?(navigator.onLine?'Photo pas encore lisible ici':'Photo : hors ligne'):'Photo pas encore envoyée depuis l’appareil où elle a été ajoutée'; b.appendChild(s); } }); }
+async function reduirePhoto(file){
+  let src=null; try{ src=await createImageBitmap(file); }catch(e){ src=await new Promise((ok,ko)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=()=>ko(new Error('image illisible')); im.src=URL.createObjectURL(file); }); }
+  const w0=src.width||src.naturalWidth, h0=src.height||src.naturalHeight, k=Math.min(1,PH_PX/Math.max(w0,h0)), w=Math.max(1,Math.round(w0*k)), h=Math.max(1,Math.round(h0*k));
+  const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const g=cv.getContext('2d'); g.fillStyle='#FFFFFF'; g.fillRect(0,0,w,h); g.drawImage(src,0,0,w,h);
+  let blob=await new Promise(ok=>cv.toBlob(ok,'image/webp',0.82)); if(!blob||blob.type!=='image/webp') blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.85));
+  if(!blob) throw new Error('image illisible'); if(blob.size>4.5*1024*1024) throw new Error('image trop lourde'); return {blob,w,h}; }
+let phIn=null;
+/* l'entrée de fichier vit dans la barre (donc dans la page qui l'accueille, voir commun/outils.js) : le choix s'ouvre depuis le toucher */
+function choisirPhoto(id){ PH.pour=id||dernier; if(!phIn||!phIn.isConnected){ const d=$outils.ownerDocument; phIn=d.createElement('input'); phIn.type='file'; phIn.accept='image/*'; phIn.hidden=true; $outils.appendChild(phIn);
+    phIn.addEventListener('change',()=>{ const f=phIn.files&&phIn.files[0]; phIn.value=''; if(f) ajouterPhoto(f,PH.pour); }); }
+  phIn.click(); }
+async function ajouterPhoto(file,apresId){
+  if(!UID){ toast('Connecte-toi pour ajouter une photo'); return; }
+  let r; try{ r=await reduirePhoto(file); }catch(e){ toast('Photo illisible ('+((e&&e.message)||e)+')'); return; }
+  const pid=uid(); await phGarder(pid,r.blob); const ph={id:pid,w:r.w,h:r.h,type:r.blob.type,taille:r.blob.size,o:UID,k:null,path:null};
+  const ref=apresId&&N[apresId]; let n; couper();
+  if(ref&&!ref.ph&&!String(ref.t||'').trim()&&!enfants(ref.id).length&&!ref.dos){ n=ref; n.ph=ph; }
+  else if(ref){ n={id:uid(),p:ref.p,o:ordreApres(ref),t:'',cree:today(),ph}; N[n.id]=n; }
+  else { const root=ui.zoom&&N[ui.zoom]?ui.zoom:rootActuel(); n={id:uid(),p:root,o:ordreFin(root),t:'',cree:today(),ph}; N[n.id]=n; }
+  ecrireN(n); couper(); refaire(n.id,0); toast('Photo ajoutée'+(navigator.onLine?'':' (elle partira au retour du réseau)')); setTimeout(envoyerPhotos,300); }
+function phListe(L){ const k='biblio-photos-effacer-'+UID; try{ if(L) localStorage.setItem(k,JSON.stringify(L)); else return JSON.parse(localStorage.getItem(k)||'[]'); }catch(e){ return []; } }
+function phAEffacer(ph){ if(!ph||!ph.path) return; const L=phListe(); if(!L.some(x=>x.p===ph.path)){ L.push({p:ph.path,le:Date.now()}); phListe(L); } }
+const phUtilise=path=>Object.values(N).some(n=>n.ph&&n.ph.path===path);
+/* la clé voulue pour une photo que j'ai ajoutée : commune si sa ligne est dans TMNOÜS, sinon la mienne (ou en clair si je ne masque plus) */
+const phVoulue=n=>PART&&estCommunK('n:'+n.id,n)?'c':chOn()?'p':'0';
+async function envoyerPhotos(){
+  if(PH.envoi||!sb||!UID||!navigator.onLine) return; PH.envoi=true; let n0=0;
+  try{ const L=phListe(), mur=Date.now()-600000, go=L.filter(x=>x.le<mur&&!phUtilise(x.p)).map(x=>x.p);
+    if(go.length){ const {error}=await sb.storage.from(PH_BUCKET).remove(go.slice(0,100)); if(!error){ const fait=new Set(go.slice(0,100)); phListe(phListe().filter(x=>!fait.has(x.p)&&!(x.le<mur&&phUtilise(x.p)))); } }
+    for(const n of Object.values(N)){ const ph=n.ph; if(!ph||ph.o!==UID) continue; const k='n:'+n.id; if(OWN[k]&&OWN[k]!==UID) continue;
+      const want=phVoulue(n); if(ph.path&&ph.k===want) continue;
+      if(want==='c'&&!CHC.cle) continue; if(want==='p'&&!CH.cle){ try{ await cleCompte(); }catch(e){} if(!CH.cle) continue; }
+      const b=await phBlob(ph); if(!b) continue;
+      const corps=want==='0'?new Blob([b],{type:'application/octet-stream'}):await phMasquer(b,phCle(want)), path=UID+'/'+(want==='c'?'c/':'')+ph.id+'.bin';
+      const {error}=await sb.storage.from(PH_BUCKET).upload(path,corps,{contentType:'application/octet-stream',upsert:true}); if(error) throw error;
+      const cur=N[n.id]; if(!cur||!cur.ph||cur.ph.id!==ph.id) continue; const vieux=cur.ph.path;
+      cur.ph=Object.assign({},cur.ph,{path,k:want}); HIST.rejeu=true; ecrireN(cur); HIST.rejeu=false; n0++;
+      if(vieux&&vieux!==path) phAEffacer({path:vieux}); }
+    PH.err=''; }
+  catch(e){ PH.err=String((e&&e.message)||e); if(/bucket not found/i.test(PH.err)) PH.err='le dossier des photos n’existe pas encore (lancer supabase/photos.sql)'; }
+  finally{ PH.envoi=false; } return n0; }
+function phPlace(){ const L=Object.values(N).filter(n=>n.ph&&n.ph.o===UID); if(!L.length) return '';
+  const mo=L.reduce((a,n)=>a+(n.ph.taille||0),0)/1048576, att=L.filter(n=>!n.ph.path).length;
+  return ` · 📷 ${L.length} photo${L.length>1?'s':''}, ${mo<1?Math.max(1,Math.round(mo*1024))+' Ko':(mo<10?mo.toFixed(1).replace('.',','):Math.round(mo))+' Mo'}${att?` (${att} pas encore envoyée${att>1?'s':''}${PH.err?' : '+esc(PH.err):''})`:''}`; }
+/* en grand : dans la page la plus haute (celle de la barre, commun/outils.js), sinon la photo resterait enfermée dans un cadre */
+function docPhoto(){ try{ if(BARRE&&BARRE.hote&&BARRE.hote.document) return BARRE.hote.document; }catch(e){} return document; }
+function voirPhoto(id){ const n=N[id]; if(!n||!n.ph) return; const d=docPhoto(); let el=d.getElementById('phgrand');
+  if(!el){ el=d.createElement('div'); el.id='phgrand'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
+    el.style.cssText='position:fixed;inset:0;z-index:2147483600;background:rgba(20,8,10,.94);display:flex;flex-direction:column;font-family:inherit';
+    d.body.appendChild(el); el.addEventListener('click',e=>{ if(e.target===el||e.target.closest('[data-phfermer]')) fermerPhoto(); });
+    el.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); fermerPhoto(); } }); }
+  const bt=document.querySelector('.btn2'), bcs=bt?getComputedStyle(bt):null;
+  el.innerHTML=`<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 10px;color:#fff"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n.t||'Photo')}</span><button type="button" data-phfermer style="border:0;border-radius:999px;padding:8px 16px;font:600 .95rem ${bcs?bcs.fontFamily:'inherit'};background:#fff;color:#2a1416">Fermer</button></div><div class="phc" style="flex:1;min-height:0;display:grid;place-items:center;padding:8px"><p style="color:#fff">Chargement…</p></div>`; el.hidden=false;
+  phUrl(n.ph).then(u=>{ const c=el.querySelector('.phc'); if(c) c.innerHTML=u?`<img src="${u}" alt="${esc(n.t||'Photo')}" style="max-width:100%;max-height:100%;object-fit:contain">`:'<p style="color:#fff">Photo pas encore disponible sur cet appareil.</p>'; });
+  const b=el.querySelector('[data-phfermer]'); if(b) b.focus(); }
+function fermerPhoto(){ const el=docPhoto().getElementById('phgrand'); if(el){ el.hidden=true; el.innerHTML=''; } }
+addEventListener('pagehide',()=>{ try{ const d=docPhoto(), el=d.getElementById('phgrand'); if(el&&d!==document) el.remove(); }catch(e){} });
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('.phv'); if(!b||e.ctrlKey||e.metaKey||e.shiftKey) return; e.preventDefault(); e.stopImmediatePropagation(); voirPhoto(b.dataset.ph); },true);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ const el=docPhoto().getElementById('phgrand'); if(el&&!el.hidden){ e.preventDefault(); e.stopPropagation(); fermerPhoto(); } } },true);
+/* coller une image (ordinateur) dans une ligne : elle arrive comme photo sous cette ligne */
+document.addEventListener('paste',e=>{ const t=e.target; if(!t||!t.classList||!t.classList.contains('ti')) return; const f=[...((e.clipboardData&&e.clipboardData.files)||[])].find(x=>/^image\//.test(x.type)); if(!f) return;
+  e.preventDefault(); ajouterPhoto(f,t.dataset.id||t.dataset.nid); });
+addEventListener('online',()=>setTimeout(envoyerPhotos,1500));
 /* =============================== Plusieurs lignes à la fois (13.12, ampoule de Nicolas) ===============================
    À la souris, dans toutes les vues qui montrent l'éditeur (Arbre, note ouverte, fiche de projet) : glisser d'une ligne à une autre,
    Maj+clic pour une plage (depuis la ligne en cours ou le dernier clic), Ctrl+clic (⌘ sur Mac) pour ajouter ou retirer une ligne.
@@ -732,7 +827,7 @@ function montrerOutils(on){ if(BARRE) BARRE.montrer(on); else $outils.hidden=!on
 function garderVisible(){ if(BARRE) BARRE.garderVisible(); }
 $outils.addEventListener('pointerdown',e=>e.preventDefault());
 $outils.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const a=b.dataset.tool;
-  if(a==='undo'){ annuler(false); return; } if(a==='emoji'){ emojis(); return; } if(dernier) outil(a,dernier); });
+  if(a==='undo'){ annuler(false); return; } if(a==='emoji'){ emojis(); return; } if(a==='photo'){ choisirPhoto(dernier); return; } if(dernier) outil(a,dernier); });
 /* Émoji en début de ligne (16.11), surtout pour l'ordinateur : le téléphone a son clavier d'émojis */
 const EMO_DEBUT=/^(?:\p{Extended_Pictographic}|\p{Regional_Indicator})(?:️|‍(?:\p{Extended_Pictographic}))*\s*/u;
 /* Tous les émojis, par catégories officielles (commun/emojis.js, chargé à la première ouverture), avec une recherche en français */
@@ -785,7 +880,7 @@ document.addEventListener('keydown',e=>{ const t=e.target; if(!t.classList||!t.c
     if(kids.length&&n.c===true){} refaire(m.id,0); return; }
   if(e.key==='Tab'){ e.preventDefault(); n.t=t.value; if(e.shiftKey){ if(desindenter(n)) refaire(n.id,pos); } else if(indenter(n)) refaire(n.id,pos); return; }
   if(e.key==='Backspace'&&pos===0&&t.selectionEnd===0){ const pr=precedente(n.id);
-    if(t.value===''&&!enfants(n.id,true).length){ e.preventDefault(); supprimer(n); refaire(pr?pr.id:null); return; }
+    if(t.value===''&&!enfants(n.id,true).length){ e.preventDefault(); if(n.ph) toast('Photo supprimée (↶ pour la retrouver)'); supprimer(n); refaire(pr?pr.id:null); return; }
     if(pr&&pr.p===n.p&&!enfants(n.id,true).length&&!enfants(pr.id,true).length){ e.preventDefault(); const c=pr.t.length; pr.t+=t.value; ecrireN(pr); supprimer(n); refaire(pr.id,c); return; } return; }
   if(e.altKey&&(e.key==='ArrowUp'||e.key==='ArrowDown')){ e.preventDefault(); if(bouger(n,e.key==='ArrowUp'?-1:1)) refaire(n.id,pos); return; }
   if((e.ctrlKey||e.metaKey)&&(e.key==='ArrowUp'||e.key==='ArrowDown')){ e.preventDefault(); if(enfants(n.id).length){ n.c=e.key==='ArrowUp'; if(!n.c) delete n.c; ecrireN(n); refaire(n.id,pos); } return; }
