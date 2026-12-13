@@ -556,6 +556,15 @@ function suggestions(m){ const a=S.acts[m.activite]; if(!a||a.ignorer) return []
   return aTrier(0,true).filter(t=>t.date>=lim&&bLignes(t).some(l=>estPro(l.cat)&&actDeCat(l.cat)===a)).slice(0,6); }
 function paiements(){ return new Set(Object.values(S.docs).map(d=>d.paiement).filter(Boolean)); }
 function ignoree(t){ const a=actDeTx(t); return !!(a&&a.ignorer); }
+/* Une saisie fusionnée par la Banque avec sa ligne de relevé change d'id : la ligne garde les anciens dans « fusion ».
+   On reporte sur elle ce que la Mine avait noté sous l'ancien id (lien au mandat, à refacturer, facture, paiement),
+   sans écraser un lien déjà posé sur la nouvelle ligne, puis on oublie l'ancien. Avant autoLier (qui poserait un lien sans le choix « à refacturer »). */
+function reporterFusions(){ if(!booted||!UID) return false; let n=0;
+  for(const t of Object.values(B.tx)){ if(!t.fusion) continue;
+    for(const old of t.fusion){ if(!old||old===t.id) continue;
+      const l=S.liens[old]; if(l){ if(!S.liens[t.id]) S.liens[t.id]=Object.assign({},l,{id:t.id}); delete S.liens[old]; n++; }
+      for(const d of Object.values(S.docs)){ if(d.paiement===old){ d.paiement=t.id; n++; } for(const li of d.lignes||[]){ const x=li.src&&li.src.tx; if(x&&x.includes(old)){ li.src.tx=[...new Set(x.map(i=>i===old?t.id:i))]; n++; } } } } }
+  if(n) save(); return n>0; }
 function autoLier(){ if(!booted||!UID) return false; let n=0; const ms=Object.values(S.mands);
   for(const t of Object.values(B.tx)){ if(!t.mine||!t.mine.mandat||S.liens[t.id]) continue; if(t.mine.mid&&S.mands[t.mine.mid]){ S.liens[t.id]={id:t.id,mandat:t.mine.mid,auto:true}; n++; continue; } const k=norm(t.mine.mandat), c=ms.filter(m=>norm(m.nom)===k); if(c.length===1){ S.liens[t.id]={id:t.id,mandat:c[0].id,auto:true}; n++; } }
   if(n) save(); return n>0; }
@@ -749,7 +758,7 @@ async function pull(full){
     if(changed){ S=fromRows(prev); render(); } else if(avait) render();
     if(booted&&!Object.keys(S.acts).length){ semer(); save(); render(); }
     if(booted&&S.acts.gdt&&S.acts.gdt.ignorer===undefined){ S.acts.gdt.ignorer=true; save(); render(); }
-    if(booted&&(reparerCats()|autoLier())) render();
+    if(booted&&(reparerCats()|reporterFusions()|autoLier())) render();
     setSync(); return true;
   }catch(e){ const avait=syncErr; syncErr=(e&&e.message)||String(e); setSync(); if(!avait) render(); return false; }
 }
@@ -772,11 +781,11 @@ async function bPull(full){
       if(!maxTs||r.updated_at>maxTs) maxTs=r.updated_at;
       const id=r.key.slice(2), coll=r.kind==='tx'?'tx':r.kind==='document'?'docs':r.kind==='compte'?'comptes':'cats';
       let d=null;
-      if(!r.deleted&&r.data){ if(r.kind==='tx'){ if(txPro(r.data)){ const t=r.data; d={id:t.id||id,date:t.date,compte:t.compte,montant:t.montant,tiers:t.tiers||'',note:t.note||'',cat:t.cat,parts:t.parts&&t.parts.length?t.parts.map(p=>({montant:p.montant,cat:p.cat})):null,docs:t.docs&&t.docs.length?t.docs.slice():undefined,mine:t.mine&&t.mine.mandat?{mandat:t.mine.mandat,mid:t.mine.mid||undefined,refact:t.mine.refact===false?false:undefined}:undefined,source:t.source||undefined,projet:t.projet||undefined}; } } else if(r.kind==='document'){ const f=r.data; d={id:f.id||id,tx:f.tx,nom:f.nom||'',type:f.type||'',path:f.path||null}; } else if(r.kind==='compte'){ const c=r.data; d={id:c.id||id,nom:c.nom||'',type:c.type||'',pro:!!c.pro,devise:c.devise||'CHF',archive:!!c.archive,ordre:c.ordre||0}; } else d=r.data; }
+      if(!r.deleted&&r.data){ if(r.kind==='tx'){ if(txPro(r.data)){ const t=r.data; d={id:t.id||id,date:t.date,compte:t.compte,montant:t.montant,tiers:t.tiers||'',note:t.note||'',cat:t.cat,parts:t.parts&&t.parts.length?t.parts.map(p=>({montant:p.montant,cat:p.cat})):null,docs:t.docs&&t.docs.length?t.docs.slice():undefined,mine:t.mine&&t.mine.mandat?{mandat:t.mine.mandat,mid:t.mine.mid||undefined,refact:t.mine.refact===false?false:undefined}:undefined,source:t.source||undefined,projet:t.projet||undefined,fusion:Array.isArray(t.fusion)&&t.fusion.length?t.fusion.slice():undefined}; } } else if(r.kind==='document'){ const f=r.data; d={id:f.id||id,tx:f.tx,nom:f.nom||'',type:f.type||'',path:f.path||null}; } else if(r.kind==='compte'){ const c=r.data; d={id:c.id||id,nom:c.nom||'',type:c.type||'',pro:!!c.pro,devise:c.devise||'CHF',archive:!!c.archive,ordre:c.ordre||0}; } else d=r.data; }
       if(d){ if(canon(B[coll][id])!==canon(d)){ B[coll][id]=d; ch=true; } }
       else if(B[coll][id]){ delete B[coll][id]; ch=true; }
     }
-    bLast=maxTs; bErr=''; const avant=bPret; bPret=true; bGarder(); if(booted&&reparerCats()) ch=true; if(autoLier()) ch=true; if(ch||!avant) render();
+    bLast=maxTs; bErr=''; const avant=bPret; bPret=true; bGarder(); if(booted&&reparerCats()) ch=true; if(reporterFusions()) ch=true; if(autoLier()) ch=true; if(ch||!avant) render();
   }catch(e){ bErr=(e&&e.message)||String(e); }
 }
 function etatSync(){
