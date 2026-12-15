@@ -218,6 +218,7 @@ pre.claude{margin:0;white-space:pre-wrap;background:var(--surface);border-radius
 <script src="commun/profil.js"></script>
 <script src="commun/dossier.js"></script>
 <script src="commun/album.js"></script>
+<script src="commun/barometre.js"></script>
 <script src="commun/calendrier.js"></script>
 <script src="commun/ranger.js"></script>
 <script src="commun/notif.js"></script>
@@ -384,6 +385,8 @@ function vAccueil(){
   if(act('bibliotheque')) carres.push(carre('bibliotheque',nm('bibliotheque'),'bibliotheque/'));
   /* l'album à deux (10.12) : seulement pour qui y a accès (la base décide : commun/album.js) ; chez la personne qui le prépare, la date d'ouverture */
   if(act('album')&&window.Album&&Album.visible(UID)&&Album.devoile(UID)){ const D=Album.droit(UID); carres.push(carre('album',esc(nm('album')),'album/',D.proprio&&!D.ouvert?`<small class="ouvre">s’ouvre pour ${esc(Album.nomDe(D,D.autre)||'l’autre')} ${esc(Album.quand(D.ouverture))}</small>`:'')); }
+  /* le baromètre (15.12) : pour une seule personne (la base décide), coupé par défaut ; le nombre de demandes à remplir, et « + » pour un check-in spontané */
+  if(window.Barometre&&Barometre.visible(UID,PRF)){ const nb=BARO?BARO.pile().length:0; carres.push(carre('barometre',esc(nm('barometre')),'barometre/',(nb?`<small class="ouvre">${nb} à remplir</small>`:'')+(epure?'':`<button class="rond" type="button" id="b-baro" aria-label="Check-in maintenant">${P('plus')}</button>`))); }
   const avecMarche=act('marche')&&!epure; if(act('marche')&&epure) carres.push(carre('marche',nm('marche'),'marche/'));
   /* le Marché prend 2/3 ou toute la largeur, pour que les carrés remplissent leurs lignes (demande de Nicolas, 18.11) :
      grille de 6 ; un carré = 2. S'il reste 2 carrés seuls sur la dernière ligne, ils prennent la moitié chacun. */
@@ -396,7 +399,7 @@ function vAccueil(){
   $main.innerHTML=h;
 }
 /* le profil de la personne connectée (copie locale, puis Supabase à l'entrée) */
-let PROFIL=null;
+let PROFIL=null, BARO=null;
 function prof(){ if(!window.LocusProfil) return null; return PROFIL||(PROFIL=LocusProfil.lire(UID)); }
 const profilChoisi=()=>!window.LocusProfil||LocusProfil.existe(UID)||!!B['s:routine']||!!(PB&&PB.liste().length); /* Nicolas (données déjà là) ne voit pas l'accueil de bienvenue */
 /* les couleurs : commun/couleurs.js les pose dans le <head> ; ici seulement quand le profil vient d'arriver de Supabase */
@@ -875,6 +878,7 @@ $main.addEventListener('click',e=>{ if(e.target.closest('section#b-obj')){ ouvri
   if(b.id==='b-obj'){ ouvrirObjectifs(); return; }
   if(b.dataset.prio){ try{ localStorage.setItem(PRIO_K,b.dataset.prio); }catch(e){} render(); return; }
   if(b.id==='b-chrono'){ ouvrirDans('mine','act=chrono'); return; }
+  if(b.id==='b-baro'){ location.href='barometre/?spontane=1'; return; }
   if(b.id==='b-saisie'){ ouvrirDans('banque','act=saisie'); return; }
   if(b.dataset.forge){ ouvrirDans('forge','seance='+encodeURIComponent(b.dataset.forge)+'&wk='+CUR()+'&plein=1'); return; } });
 /* liens « au premier plan » (projets de l'Établi) */
@@ -947,7 +951,10 @@ async function entrer(user){
   try{ CAL=window.Calendrier?Calendrier.creer({sb,uid:UID,PB,url:SB_URL,cle:SB_KEY,toast,base:'',ouvrirProjet:id=>ouvrirDans('etabli','','p:'+id)}):null; }catch(e){ CAL=null; }
   if(CAL){ CAL.surChangement(()=>majAuj(true)); PB.surChangement(()=>majAuj(true)); }
   if(CAL) CAL.surChangement(()=>{ miroirCal(); if($plein.hidden&&!$dans&&document.getElementById('b-semaine')&&!!adminDuJour().length!==!!document.getElementById('b-admin')) render(); if(CALV&&document.getElementById('r-cal')){ CALV.dessiner(); if(etapeIci()==='agenda'){ const b=document.getElementById('r-cals'); if(b) b.innerHTML=vCalendriers(); } } });
-  PROFIL=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); album(); }
+  PROFIL=null; BARO=null; render(); const [,lu]=await Promise.all([tirer(),PB.tirer(),window.LocusProfil?LocusProfil.tirer(sb,UID).then(p=>{ PROFIL=p; }):null]); render(); await domainesNeutre(lu); vider(); prechauffer(); calJour(); album(); baro(); }
+/* le baromètre (15.12) : le droit d'y accéder, puis les demandes à remplir pour la tuile */
+function baro(){ if(!window.Barometre||!UID) return; const u=UID, redess=()=>{ if($plein.hidden&&!$dans&&u===UID) render(); }, avant=Barometre.visible(u,prof());
+  Barometre.tirerDroit(sb,u).then(()=>{ if(u!==UID) return; const v=Barometre.visible(u,prof()); if(v&&!BARO){ BARO=Barometre.creer(sb,u); BARO.n=BARO.pile().length; BARO.surChangement(()=>{ const n=BARO.pile().length; if(n!==BARO.n){ BARO.n=n; redess(); } }); BARO.tirer(); redess(); } else if(v!==avant) redess(); }).catch(()=>{}); }
 /* l'album à deux : le droit d'y accéder (la base répond null tant qu'il n'est pas ouvert pour la personne), puis la copie sur l'ordinateur */
 function album(){ if(!window.Album||!UID) return; const avant=Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID));
   Album.tirerDroit(sb,UID).then(async()=>{ if(await Album.aDevoiler(sb,UID)){ location.href='album/?devoiler=1'; return; } Album.verifierDevoile(sb,UID); if(Album.visible(UID)+'|'+JSON.stringify(Album.droit(UID))!==avant&&$plein.hidden) render(); Album.copieAuto(sb,UID,window.LocusProfil?LocusProfil.nom(prof(),'album'):'TMNOÜS'); }).catch(()=>{}); }

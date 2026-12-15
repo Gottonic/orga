@@ -132,13 +132,14 @@ p{margin:0}
 <script src="../commun/supabase.js"></script>
 <script src="../commun/profil.js"></script>
 <script src="../commun/album.js"></script>
+<script src="../commun/barometre.js"></script>
 <script src="../commun/notif.js"></script>
 <script>
 (function(){
 'use strict';
 const SB_URL='https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY='sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
 const MO=1024*1024, LIM_BASE=500*MO, LIM_FICHIERS=1024*MO, CACHE='orga-espace';
-const TABLES={album_rows:'TMNOÜS',album_conf:'TMNOÜS : réglages',rows:'📐 L’Établi',cash_rows:'🏦 La Banque',carnet:'🔥 La Forge',marche_rows:'🧺 Le Marché',mine_rows:'⛏️ La Mine',biblio_rows:'📚 La Bibliothèque',idees:'💡 Ampoule',fichiers:'📁 Fiches des fichiers'};
+const TABLES={album_rows:'TMNOÜS',album_conf:'TMNOÜS : réglages',rows:'📐 L’Établi',cash_rows:'🏦 La Banque',carnet:'🔥 La Forge',marche_rows:'🧺 Le Marché',mine_rows:'⛏️ La Mine',biblio_rows:'📚 La Bibliothèque',idees:'💡 Ampoule',fichiers:'📁 Fiches des fichiers',barometre_reponses:'Le Baromètre : réponses',barometre_demandes:'Le Baromètre : demandes',barometre_reglages:'Le Baromètre : choix'};
 const DOSSIERS={'cash-documents':'🏦 La Banque : documents','carnet':'🔥 La Forge : images','idees':'💡 Ampoule : captures','transit':'📁 Fichiers en route vers l’ordinateur'};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -158,6 +159,7 @@ function liste(map,noms,reste,resteNom){
 function afficher(e,horsLigne){
   const tables=Object.assign({},e.tables||{}), fichiers=e.fichiers||{};
   if(!albumVu()) Object.keys(tables).forEach(k=>{ if(/^album_/.test(k)) delete tables[k]; }); /* comptées dans « Système » */
+  if(!baroVu()) Object.keys(tables).forEach(k=>{ if(/^barometre_/.test(k)) delete tables[k]; });
   const tApps=Object.values(tables).reduce((s,o)=>s+o,0);
   const totF=Object.values(fichiers).reduce((s,o)=>s+o,0);
   $('place').innerHTML=(horsLigne?`<p class="note">Hors ligne : chiffres du ${esc(quand(e.le))}.</p>`:'')
@@ -267,13 +269,16 @@ async function notifs(){
 const LIEUX_C={etabli:['#CDB893','#2F2C29'],bibliotheque:['#6E2733','#E8C27A'],banque:['#15302A','#D6B15E'],marche:['#D7E6C3','#B83C28'],forge:['#1A1714','#8DBA88'],mine:['#DCE1E6','#4E3A86'],album:['#F4D8C0','#B4472F']};
 /* l'album à deux (10.12) : invisible (module, palette, place) tant que la personne n'y a pas accès (commun/album.js) */
 const albumVu=()=>!!(window.Album&&Album.visible(window.LocusProfil?LocusProfil.uidLocal():''));
-const sansAlbum=id=>id!=='album'||albumVu();
+/* le baromètre (15.12) : pour une seule personne, invisible pour les autres (la base décide : commun/barometre.js) */
+function baroVu(){ return !!(window.Barometre&&Barometre.droit(window.LocusProfil?LocusProfil.uidLocal():'')); }
+const sansAlbum=id=>(id!=='album'||albumVu())&&(id!=='barometre'||baroVu());
 let UIDP='', PROF=null, envoiT=null;
 async function monLocus(){
   if(!window.LocusProfil){ $('mon-locus').innerHTML='<p class="alerte">Impossible de charger les réglages du profil.</p>'; return; }
   try{ const {data:{session}}=await sb.auth.getSession(); UIDP=session?session.user.id:''; }catch(e){ UIDP=''; }
   if(!UIDP){ $('mon-locus').innerHTML='<p class="note">Connecte-toi d’abord (sur l’accueil), puis reviens ici.</p>'; return; }
   PROF=LocusProfil.lire(UIDP); dessinerProfil(); PROF=await LocusProfil.tirer(sb,UIDP); dessinerProfil();
+  if(window.Barometre){ const avant=baroVu(); Barometre.tirerDroit(sb,UIDP).then(()=>{ if(baroVu()!==avant){ dessinerProfil(); const m=memo(); if(m) afficher(m,!navigator.onLine); } }); }
 }
 function avance(){ document.querySelectorAll('[data-avance]').forEach(s=>{ s.hidden=PROF&&PROF.style==='neutre'; }); }
 function dessinerProfil(){

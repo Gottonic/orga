@@ -70,6 +70,12 @@
   --accent:#B4472F;--on-acc:#FFF6F0;--accent-soft:#F6DACE;--accent-ink:#A33E28;
   --good:#2E7D4F;--bad:#B3261E;--warn:#8A5A00;
   --kraft:#E6CFA6;--kraft-2:#F3E5C9;--encre:#3B2718;--scotch:#F1E6C2}
+/* Le Baromètre (15.12) : ciel de nuit avant l'orage, aiguille de cuivre */
+[data-lieu="barometre"]{color-scheme:dark;
+  --page:#1F3140;--on-page:#EAF1F5;--on-page-2:#A9BECB;--head:#182733;--on-head:#EAF1F5;
+  --surface:#2B4254;--surface-2:#375267;--line:#3B5569;--ink:#EAF1F5;--ink-2:#CBD9E2;--ink-3:#B3C6D2;
+  --accent:#E7B07A;--on-acc:#2A1A0A;--accent-soft:#3D3A36;--accent-ink:#F0C79C;
+  --good:#9AD3A8;--bad:#F5A3A3;--warn:#F2CF7A}
 /* L'Établi : bois huilé, graphite et jaune du mètre ruban, rouge du crayon de charpentier */
 [data-lieu="etabli"]{color-scheme:light;
   --page:#CDB893;--on-page:#262321;--on-page-2:#54493A;--head:#C2AC85;--on-head:#262321;

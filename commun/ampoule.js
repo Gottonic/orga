@@ -20,9 +20,9 @@
   const APP = D.app || 'orga';
   const SB_URL = 'https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY = 'sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
   const TABLE = 'idees', LS = 'orga-idees';
-  const APPS = { orga: 'Locus', etabli: 'L’Établi', banque: 'La Banque', forge: 'La Forge', marche: 'Le Marché', mine: 'La Mine', bibliotheque: 'La Bibliothèque', calendrier: 'Le Calendrier', admin: 'L’Admin' };
+  const APPS = { orga: 'Locus', etabli: 'L’Établi', banque: 'La Banque', forge: 'La Forge', marche: 'Le Marché', mine: 'La Mine', bibliotheque: 'La Bibliothèque', calendrier: 'Le Calendrier', admin: 'L’Admin', barometre: 'Le Baromètre' };
   /* une seule ampoule pour tout Locus (02.12, Nicolas) : chaque idée garde le module d'où elle a été notée, affiché en petit */
-  const COURT = { orga: 'Accueil', etabli: 'Établi', banque: 'Banque', forge: 'Forge', marche: 'Marché', mine: 'Mine', bibliotheque: 'Bibliothèque', calendrier: 'Calendrier', admin: 'Admin', reglages: 'Réglages' };
+  const COURT = { orga: 'Accueil', etabli: 'Établi', banque: 'Banque', forge: 'Forge', marche: 'Marché', mine: 'Mine', bibliotheque: 'Bibliothèque', calendrier: 'Calendrier', admin: 'Admin', reglages: 'Réglages', barometre: 'Baromètre' };
   const court = (a) => COURT[a] || APPS[a] || a || 'Locus';
   const TYPES = [['bug', '🐞', 'Bug'], ['idee', '💡', 'Idée']];
   const ATK = '"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",sans-serif';
@@ -34,6 +34,7 @@
     marche: { f: '#D7E6C3', c: '#F8F5EA', i: '#1E3324', m: '#4F6650', l: '#BFD1A8', a: '#B83C28', ai: '#FFF5EE', s: '#F6DCD3', r: '20px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif' }, /* charte du 15.11 : étal au soleil */
     bibliotheque: { f: '#F7EAE6', c: '#FFFAF8', i: '#2E1418', m: '#795359', l: '#E6D0CA', a: '#7A2E3A', ai: '#FFF6EC', s: '#F2DEDA', r: '20px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif' }, /* charte du 15.11 : pages de la reliure */
     mine: { f: '#DCE1E6', c: '#F7F9FB', i: '#1D2833', m: '#53606D', l: '#C3CAD2', a: '#4E3A86', ai: '#F6F2FF', s: '#E4DEF3', r: '20px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif' }, /* charte du 15.11 : granit clair */
+    barometre: { f: '#1F3140', c: '#2B4254', i: '#EAF1F5', m: '#B3C6D2', l: '#3B5569', a: '#E7B07A', ai: '#2A1A0A', s: '#3D3A36', r: '20px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif', sombre: true }, /* 15.12 : ciel de nuit, aiguille de cuivre */
     forge: { f: '#1A1714', c: '#25201C', i: '#EFE3CC', m: '#8F8372', l: '#3D352E', a: '#8DBA88', ai: '#1A1714', s: '#1F2B20', r: '22px', p: '99px', font: '"Space Grotesk",system-ui,sans-serif', titre: 'Unbounded,"Space Grotesk",sans-serif', sombre: true }
   };
   const T = THEMES[APP] || THEMES.orga || PAPIER;

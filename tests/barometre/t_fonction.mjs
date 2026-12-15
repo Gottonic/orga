@@ -1,0 +1,37 @@
+// Teste la fonction Supabase « rappels » et le service worker, sans réseau.  node --experimental-strip-types tests/barometre/t_fonction.mjs
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import vm from 'node:vm';
+let ko = 0; const v = (n, c, d) => { if (!c) ko++; console.log((c ? '  ✓ ' : '  ✗ ') + n + (c ? '' : '  → ' + JSON.stringify(d))); };
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rappels-')), f = path.join(dir, 'f.mts');
+fs.writeFileSync(f, fs.readFileSync('supabase/functions/rappels/index.ts', 'utf8').replace("import webpush from 'npm:web-push@3.6.7';", 'const webpush = globalThis.webpush;'));
+let handler, push = [], appels = [], rep = {};
+globalThis.webpush = { sendNotification: async (s, m) => { push.push({ s, m: JSON.parse(m), apres: appels.slice() }); if (s.mort) throw Object.assign(new Error('mort'), { statusCode: 410 }); } };
+globalThis.Deno = { serve: (h) => { handler = h; } };
+globalThis.fetch = async (u, o) => { const n = u.split('/').pop(); appels.push(n); const r = rep[n]; if (r instanceof Error) throw r; return r === undefined ? new Response('absente', { status: 404 }) : new Response(JSON.stringify(r)); };
+console.log = ((l) => (...a) => { if (!String(a[0]).startsWith('baromètre')) l(...a); })(console.log);
+await import(f);
+const go = async (r) => { rep = r; push = []; appels = []; const x = await handler(new Request('http://x', { method: 'POST', headers: { 'x-locus': 'k' } })); return { s: x.status, j: x.ok ? await x.json() : null }; };
+const abo = [{ sub: { mort: 1 }, pub: 'p', priv: 'q', appareil: 'vieux' }, { sub: { ok: 1 }, pub: 'p', priv: 'q', appareil: 'Android' }];
+const ev = [{ user_id: 'n', ev_id: 'e1', quand: 'q', avant: 30, titre: 'Dentiste', type: 'rdv', lieu: 'Marly', jour: '2026-12-16', debut: '14:00', moment: null, abonnements: abo }];
+const dem = [{ user_id: 'n', jour: '2026-12-16', rang: 2, heure: '14:23', abonnements: abo }];
+let r = await go({ locus_rappels_dus: ev, locus_rappels_marquer: 1, barometre_dus: dem, barometre_marquer: 1 });
+v('un rappel et une demande partent', r.j.rappels === 1 && r.j.barometre === 1 && push.length === 4, r);
+v('un appareil mort n’empêche pas l’autre', r.j.notifications === 1, r);
+v('le rappel du calendrier est inchangé', push[1].m.title === 'Dentiste' && push[1].m.body === 'Dans 30 min · mer. 16 déc. · 14:00 · Marly' && push[1].m.url === 'calendrier/?jour=2026-12-16&vue=journee' && !push[1].m.vibrate, push[1].m);
+const b = push[3]; v('la demande : heure, adresse, vibration', b.m.title === 'Demande de 14:23' && b.m.url === 'barometre/?demande=2026-12-16-2' && b.m.vibrate.length === 5, b.m);
+v('notée avant d’être envoyée, après les rappels', b.apres.join() === 'locus_rappels_dus,locus_rappels_marquer,barometre_dus,barometre_marquer', b.apres);
+r = await go({ locus_rappels_dus: ev, locus_rappels_marquer: 1 }); v('barometre.sql pas lancé : le rappel part quand même', r.s === 200 && r.j.rappels === 1 && r.j.barometre === 0, r);
+r = await go({ locus_rappels_dus: ev, locus_rappels_marquer: 1, barometre_dus: new Error('panne') }); v('baromètre en panne : le rappel part quand même', r.s === 200 && r.j.rappels === 1, r);
+r = await go({ locus_rappels_dus: [], barometre_dus: dem }); v('marquage refusé : rien n’est envoyé', push.length === 0 && r.j.barometre === 0, push);
+/* le service worker */
+const L = {}, montre = [], nav = [];
+const win = (ft, n) => ({ frameType: ft, n, navigate: async (u) => { nav.push([n, u]); return { focus() {} }; }, focus() {} });
+let fen = [win('nested', 'cadre caché'), win('top-level', 'fenêtre')];
+const self = { addEventListener: (e, h) => { L[e] = h; }, registration: { scope: 'https://g.io/orga/', showNotification: async (t, o) => montre.push([t, o]) }, clients: { matchAll: async () => fen, openWindow: async (u) => nav.push(['nouvelle', u]), claim() {} }, location: { origin: 'https://g.io' } };
+vm.runInNewContext(fs.readFileSync('sw.js', 'utf8'), { self, URL, caches: {}, location: self.location, fetch, Promise, setTimeout, clearTimeout });
+const ev2 = async (n, e) => { let p; L[n](Object.assign(e, { waitUntil: (x) => { p = x; } })); await p; };
+await ev2('push', { data: { json: () => b.m } }); v('la notification affichée vibre et porte l’heure', montre[0][0] === 'Demande de 14:23' && montre[0][1].vibrate.length === 5 && montre[0][1].tag === 'barometre', montre);
+await ev2('push', { data: { json: () => ({ title: 'Dentiste' }) } }); v('un rappel du calendrier garde son réglage', !('vibrate' in montre[1][1]), montre[1]);
+const clic = { notification: { close() {}, data: { url: b.m.url } } };
+await ev2('notificationclick', clic); v('toucher ouvre le check-in dans la fenêtre, pas dans un cadre caché', nav[0][0] === 'fenêtre' && nav[0][1] === 'https://g.io/orga/barometre/?demande=2026-12-16-2', nav);
+fen = []; await ev2('notificationclick', clic); v('Locus fermé : une fenêtre s’ouvre', nav[1][0] === 'nouvelle', nav);
+fs.rmSync(dir, { recursive: true }); process.exit(ko ? 1 : 0);

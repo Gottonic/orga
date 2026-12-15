@@ -19,6 +19,8 @@
     ['priorites', 'Priorités', 'Priorités', 'L’étape n°1 de chaque projet en cours, ou les échéances'],
     /* l'album à deux (10.12) : n'apparaît (tuile, Mon Locus) que pour qui y a accès — commun/album.js, Album.visible() */
     ['album', 'TMNOÜS', 'TMNOÜS', 'Souvenirs à deux : photos et vidéos'],
+    /* le baromètre (15.12) : n'apparaît (tuile, Mon Locus) que pour qui y a droit — commun/barometre.js, Barometre.droit() ; coupé par défaut */
+    ['barometre', 'Le Baromètre', 'Baromètre', 'Check-in d’humeur, trois fois par jour à des heures au hasard'],
     ['aujourdhui', 'Aujourd’hui', 'Aujourd’hui', 'Sur l’accueil : les tâches du jour et en retard, à cocher, et les échéances proches'],
   ];
   /* étapes de « Ma semaine » / de la routine du lundi, dans l'ordre (index.html : CLES) */
@@ -63,10 +65,10 @@
   const MINUTEUR = [60, 15, 45];
   const STYLES = {
     village: { style: 'village', menu: 'detail', notes: 'tout', palette: DC.village.palette, fond: DC.village.fond, semaine: 'heures', m2: true, aides: false, zoom: 'heures', logoCal: false,
-      modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0, aujourdhui: 0 }, etapes: TOUTES.slice(),
+      modules: { etabli: 1, bibliotheque: 1, banque: 1, marche: 1, forge: 1, mine: 1, semaine: 1, priorites: 0, aujourdhui: 0, barometre: 0 }, etapes: TOUTES.slice(),
       regles: [], modeles: [], familles: FAMILLES, minuteur: MINUTEUR },
     neutre: { style: 'neutre', menu: 'epure', notes: 'autres', palette: DC.neutre.palette, fond: DC.neutre.fond, semaine: 'heures', m2: false, aides: true, zoom: 'journee', logoCal: true,
-      modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1, aujourdhui: 1 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
+      modules: { etabli: 0, bibliotheque: 1, banque: 1, marche: 0, forge: 0, mine: 0, semaine: 1, priorites: 1, aujourdhui: 1, barometre: 0 }, etapes: ['report', 'vide', 'deuxmin', 'projets', 'taches'],
       regles: REGLES_NEUTRE, modeles: MODELES_NEUTRE, familles: FAMILLES, minuteur: MINUTEUR },
   };
   const cle = (uid) => 'locus-profil-' + (uid || '');

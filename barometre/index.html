@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="fr" data-lieu="barometre">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Le Baromètre · Locus</title>
+<meta name="theme-color" content="#182733">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="icons/tete-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="../commun/cadre.css">
+<link rel="stylesheet" href="../commun/lieux.css">
+<style>
+/* Le baromètre (15.12.2026) : check-in d'humeur. Règles et données : commun/barometre.js ; tables : supabase/barometre.sql.
+   Pas de couleur d'interface en dur : les jetons de commun/lieux.css. */
+*{box-sizing:border-box}
+body{margin:0;font-size:16px;line-height:1.45;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:620px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(40px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:22px}
+.rangee{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.quoi{margin:4px 0 0;font:700 clamp(24px,7.4vw,32px)/1.15 var(--f-display);letter-spacing:-.02em;text-wrap:balance}
+.sous{margin:6px 0 0;color:var(--on-page-2);font-size:15px}
+.q{margin:0;font:600 16px/1.3 var(--f-body)}
+.bloc{display:flex;flex-direction:column;gap:10px;border:0;margin:0;padding:0;min-width:0}
+.bloc legend{padding:0;margin-bottom:10px}
+/* les deux échelles : rien n'est posé d'avance, la poignée n'apparaît qu'au premier toucher */
+.ech{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 14px;align-items:center}
+.ech output{font:700 40px/1 var(--f-display);letter-spacing:-.04em;color:var(--accent);text-align:center;font-variant-numeric:tabular-nums}
+.ech.vide output{color:var(--on-page-2);opacity:.6}
+.ech input{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+.ech input::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:linear-gradient(var(--accent),var(--accent)) 0/var(--p,0%) 100% no-repeat,var(--surface-2)}
+.ech input::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-10px;border-radius:50%;background:var(--accent);border:4px solid var(--page)}
+.ech input::-moz-range-track{height:10px;border-radius:99px;background:linear-gradient(var(--accent),var(--accent)) 0/var(--p,0%) 100% no-repeat,var(--surface-2)}
+.ech input::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--accent);border:4px solid var(--page)}
+.ech.vide input::-webkit-slider-thumb{opacity:0}
+.ech.vide input::-moz-range-thumb{opacity:0}
+.ech .bouts{grid-column:2;display:flex;justify-content:space-between;font-size:13px;color:var(--on-page-2)}
+.puces{display:flex;flex-wrap:wrap;gap:8px}
+.puce{border:0;border-radius:99px;padding:10px 15px;min-height:44px;background:var(--surface);color:var(--ink);font-weight:500;font-size:15px;cursor:pointer}
+.puce[aria-pressed="true"]{background:var(--accent);color:var(--on-acc);font-weight:600}
+textarea,.in{width:100%;border-radius:14px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);padding:12px 14px;font-size:16px}
+textarea{min-height:76px;resize:vertical;display:block}
+textarea::placeholder{color:var(--ink-3)}
+.btn{border:0;border-radius:99px;padding:13px 20px;min-height:48px;font-weight:600;font-size:15.5px;cursor:pointer;background:var(--surface);color:var(--ink)}
+.btn.pri{background:var(--accent);color:var(--on-acc)}
+.btn.petit{padding:9px 15px;min-height:42px;font-size:14.5px}
+.lien{border:0;background:none;color:var(--on-page-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:14.5px;padding:10px 0;min-height:44px}
+.pied{display:flex;gap:16px;align-items:center}
+.pied .pri{flex:1}
+.err{margin:0;color:var(--bad);font-size:14.5px;font-weight:600}
+.note{margin:0;color:var(--on-page-2);font-size:14px}
+.carte{background:var(--surface);color:var(--ink);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.carte .note{color:var(--ink-3)}
+.carte .btn{background:var(--surface-2)}
+h2{margin:0;font:700 16px/1.25 var(--f-display);letter-spacing:-.02em}
+.liste{display:flex;flex-direction:column}
+.jourt{margin:14px 0 2px;color:var(--on-page-2)}
+.lig{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.lig:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.lig .h{font:600 14px var(--f-mono)}
+.lig .m{font:600 14px var(--f-mono);color:var(--accent)}
+.lig .d{font-size:14.5px;overflow-wrap:anywhere}
+.lig small{grid-column:2/-1;color:var(--on-page-2);font-size:13px}
+.ed{display:flex;gap:8px;align-items:center}
+.ed .in{padding:9px 12px}
+.ed button{flex:none;width:44px;height:44px;border:0;background:none;color:var(--on-page-2);cursor:pointer}
+.login{position:fixed;inset:0;z-index:70;background:var(--page)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--on-ink);padding:10px 16px;border-radius:12px;font-size:14.5px;max-width:calc(100% - 32px)}
+</style>
+<script src="../commun/couleurs.js"></script>
+</head>
+<body>
+<div id="login" class="login" hidden></div>
+<header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom" id="nom">Le Baromètre</h1><button type="button" data-sync id="sync" aria-live="polite"></button><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule aria-label="Bugs et idées"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button></div></header>
+<main id="main"><p class="note">Ouverture…</p></main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="../commun/supabase.js"></script>
+<script src="../commun/pictos.js"></script>
+<script src="../commun/profil.js"></script>
+<script src="../commun/notif.js"></script>
+<script src="../commun/barometre.js"></script>
+<script>
+'use strict';
+const SB_URL='https://rzcpjsffpvuvbdtqymms.supabase.co', SB_KEY='sb_publishable_mJNXDji0NMOmLFqo3GusGg_JBkFhJmC';
+const Q=new URLSearchParams(location.search), $=id=>document.getElementById(id), M=$('main'), P=k=>Pictos.svg(k);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const JOURS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'], MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const ZH=t=>Barometre.zurich(t), AUJ=()=>ZH(Date.now()).jour;
+const jourL=j=>{ const d=new Date(j+'T12:00:00Z'); return JOURS[d.getUTCDay()]+' '+d.getUTCDate()+' '+MOIS[d.getUTCMonth()]; };
+const quandJ=j=>j===AUJ()?'aujourd’hui':j===Barometre.plus(AUJ(),-1)?'hier, '+jourL(j):jourL(j);
+const duree=ms=>{ const m=Math.max(0,Math.round(ms/6e4)); if(m<60) return m+' min'; const h=Math.floor(m/60), r=m%60; if(h<24) return h+' h'+(r?' '+String(r).padStart(2,'0'):''); const j=Math.round(h/24); return j+' jour'+(j>1?'s':''); };
+function toast(m){ const t=$('toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.t); toast.t=setTimeout(()=>{ t.hidden=true; },2800); }
+let sb=null, UID='', B=null;
+/* VUE : accueil | form | choix. X = ce qu'on remplit {type, cle, jour, rang, demande_le, id?} ; V = les valeurs en cours */
+let VUE='', X=null, V=null, RANG=0, TOTAL=0, C=null;
+/* la demande touchée dans la notification : ?demande=2026-12-16-2 */
+let DEVANT=(m=>m?m[1]+'|'+m[2]:null)(/^(\d{4}-\d\d-\d\d)-([123])$/.exec(Q.get('demande')||''));
+
+/* ---------- le brouillon : tout le formulaire, par demande (pas commun/brouillon.js : deux demandes à la suite se mélangeraient) ---------- */
+const KB=()=>'locus-barometre-brouillon-'+UID;
+function garderBr(){ try{ localStorage.setItem(KB(),JSON.stringify({cle:X.cle,V,t:Date.now()})); }catch(e){} }
+function lireBr(cle){ try{ const b=JSON.parse(localStorage.getItem(KB())||'null'); return b&&b.cle===cle&&Date.now()-b.t<3*864e5?b.V:null; }catch(e){ return null; } }
+function oublierBr(){ try{ localStorage.removeItem(KB()); }catch(e){} }
+const neuf=()=>({humeur:null,energie:null,activites:[],avec:[],note:''});
+
+/* ---------- le check-in ---------- */
+function ouvrir(x,v){ X=x; V=v||lireBr(x.cle)||neuf(); VUE='form'; dessiner(); scrollTo(0,0); }
+function suivante(debut){ const L=B.pile({devant:DEVANT}); if(debut){ RANG=1; TOTAL=L.length; } else { RANG++; TOTAL=RANG+L.length-1; } if(L.length){ ouvrir(L[0]); return true; } VUE='accueil'; dessiner(); scrollTo(0,0); return false; }
+function titre(){ const now=Date.now();
+  if(X.id) return {eb:'Corriger',t:X.type==='demande'?'Demande de '+ZH(X.demande_le).heure:X.type==='journee'?'Ta journée du '+jourL(X.jour):'Check-in de '+ZH(X.repondu_le).heure,s:quandJ(X.jour).replace(/^./,c=>c.toUpperCase())+'. Les heures d’origine restent.'};
+  if(X.type==='spontane') return {eb:'Spontané',t:'Comment ça va, là, maintenant ?',s:''};
+  const eb=(TOTAL>1?RANG+' sur '+TOTAL+' · ':'')+(X.type==='journee'?'à rattraper':X.jour===AUJ()?'aujourd’hui':quandJ(X.jour));
+  if(X.type==='journee') return {eb,t:'Ta journée du '+jourL(X.jour),s:'Aucune réponse ce jour-là. Réponds pour la journée en général.'};
+  const age=now-Date.parse(X.demande_le);
+  return {eb,t:'Demande de '+ZH(X.demande_le).heure,s:age<15*6e4?'Comment ça va, là, maintenant ?':'Il y a '+duree(age)+'. Replonge-toi à ce moment-là.'}; }
+function echelle(k,nom,bas,haut){ const v=V[k];
+  return `<div class="bloc"><label class="q" for="e-${k}">${nom}</label><div class="ech${v==null?' vide':''}" data-ech="${k}"><output for="e-${k}">${v==null?'–':v}</output><input type="range" id="e-${k}" min="0" max="10" step="1" value="${v==null?5:v}" style="--p:${v==null?0:v*10}%" aria-valuetext="${v==null?'pas encore noté':v+' sur 10'}"><span class="bouts"><span>${bas}</span><span>${haut}</span></span></div></div>`; }
+function puces(g,t){ const L=B.choix()[g], vus=L.filter(c=>!c.cache||V[g].includes(c.id)); V[g].forEach(id=>{ if(!vus.some(c=>c.id===id)) vus.push({id,nom:B.nomChoix(g,id)}); });
+  return `<fieldset class="bloc"><legend class="q">${t}</legend><div class="puces">${vus.map(c=>`<button type="button" class="puce" data-g="${g}" data-id="${esc(c.id)}" aria-pressed="${V[g].includes(c.id)}">${esc(c.nom)}</button>`).join('')}</div></fieldset>`; }
+function vForm(){ const T=titre(), passe=X.type!=='spontane'&&!X.id&&(X.type==='journee'||Date.now()-Date.parse(X.demande_le)>=15*6e4), reste=!X.id&&X.type!=='spontane'&&RANG<TOTAL;
+  M.innerHTML=`<div><div class="rangee"><span class="eyebrow">${esc(T.eb)}</span><button type="button" class="lien" data-a="fermer">${X.id||X.type==='spontane'?'Annuler':'Plus tard'}</button></div><h2 class="quoi" id="titre" tabindex="-1">${esc(T.t)}</h2>${T.s?`<p class="sous">${esc(T.s)}</p>`:''}</div>
+    ${echelle('humeur','Humeur','au plus bas','excellent')}${echelle('energie','Énergie','à plat','pleine forme')}
+    ${puces('activites',X.type==='journee'?'Tu as fait quoi ?':passe||X.id?'Tu faisais quoi ?':'Tu fais quoi ?')}${puces('avec','Avec qui ?')}
+    <div class="bloc"><label class="q" for="i-note">Note, si tu veux</label><textarea id="i-note" data-sans-brouillon placeholder="Un détail qui compte" maxlength="4000">${esc(V.note)}</textarea></div>
+    <p class="err" id="err" role="alert" hidden></p>
+    <div class="pied">${X.id?'<button type="button" class="lien" data-a="effacer">Supprimer</button>':X.type==='spontane'?'':'<button type="button" class="lien" data-a="passer">Passer</button>'}<button type="button" class="btn pri" data-a="ok">${reste?'Enregistrer et suivante':'Enregistrer'}</button></div>`; }
+function poserNote(el){ const k=el.closest('[data-ech]').dataset.ech, v=+el.value; V[k]=v; const z=el.closest('[data-ech]'); z.classList.remove('vide'); z.querySelector('output').textContent=v; el.style.setProperty('--p',v*10+'%'); el.setAttribute('aria-valuetext',v+' sur 10'); if(!$('err').hidden&&V.humeur!=null&&V.energie!=null) $('err').hidden=true; if(!X.id) garderBr(); }
+function enregistrer(){ const m=[V.humeur==null?'ton humeur':'',V.energie==null?'ton énergie':''].filter(Boolean);
+  if(m.length){ const e=$('err'); e.textContent='Il manque '+m.join(' et ')+'.'; e.hidden=false; const el=$(V.humeur==null?'e-humeur':'e-energie'); el.scrollIntoView({block:'center'}); el.focus({preventScroll:true}); return; }
+  const r=X.id?B.corriger(X.id,V):B.repondre(Object.assign({},X,V)); if(!X.id) oublierBr(); apres(r,X.id?'Corrigé':'C’est noté'); }
+/* après un enregistrement : la suivante de la pile, ou l'accueil du baromètre */
+function apres(r,msg){ if(r&&!r.ok) toast('Plus de place sur cet appareil : garde la page ouverte jusqu’à l’envoi'); else toast(msg);
+  if(X.id||X.type==='spontane'){ VUE='accueil'; X=null; dessiner(); scrollTo(0,0); } else { DEVANT=null; X=null; suivante(); } }
+
+/* ---------- l'accueil du baromètre ---------- */
+let NOTIF='', JOURSVUS=7;
+function vAccueil(){ const L=B.pile(), R=B.reponses().filter(r=>!r.passee).sort((a,b)=>tri(b)-tri(a)), min=Barometre.plus(AUJ(),-JOURSVUS+1), vus=R.filter(r=>r.jour>=min);
+  let h=`<div class="bloc">${L.length?`<button type="button" class="btn pri" data-a="pile">${L.length===1?'1 demande à remplir':L.length+' demandes à remplir'}</button>`:''}<button type="button" class="btn${L.length?'':' pri'}" data-a="spontane">Check-in maintenant</button>${L.length?'':'<p class="note">Rien à rattraper.</p>'}</div>`;
+  if(NOTIF==='off'||NOTIF==='non') h+=`<section class="carte"><h2>Notifications</h2><p class="note">${NOTIF==='non'?'Ce navigateur ne sait pas recevoir de notifications.':'Cet appareil ne reçoit pas encore tes demandes.'}</p>${NOTIF==='off'?'<div><button type="button" class="btn petit" data-a="notif">Activer sur cet appareil</button></div>':''}</section>`;
+  h+=`<section><h2>Tes check-ins</h2>`; let j='';
+  if(!vus.length) h+=`<p class="note" style="margin-top:8px">${R.length?'Rien ces derniers jours.':'Aucun pour l’instant. Tes trois premières demandes arrivent le lendemain de l’activation du module.'}</p>`;
+  h+='<div class="liste">'+vus.map(r=>{ let t=''; if(r.jour!==j){ j=r.jour; t=`<p class="jourt eyebrow">${esc(quandJ(j))}</p>`; }
+    const ret=r.type==='demande'?Date.parse(r.repondu_le)-Date.parse(r.demande_le):0;
+    const det=[...(r.activites||[]).map(x=>B.nomChoix('activites',x)),...(r.avec||[]).map(x=>B.nomChoix('avec',x))].join(', ');
+    const sous=[r.type==='spontane'?'Spontané':r.type==='journee'?'Bilan de la journée':ret>=15*6e4?'Répondu '+duree(ret)+' après':'',r.note||''].filter(Boolean).join(' · ');
+    return t+`<button type="button" class="lig" data-cor="${esc(r.id)}"><span class="h">${r.type==='journee'?'Jour':ZH(r.demande_le||r.repondu_le).heure}</span><span class="d">${esc(det||'–')}</span><span class="m" aria-label="Humeur ${r.humeur}, énergie ${r.energie}">${r.humeur} · ${r.energie}</span>${sous?`<small>${esc(sous)}</small>`:''}</button>`; }).join('')+'</div>';
+  if(R.length>vus.length) h+='<button type="button" class="lien" data-a="plus">Voir plus ancien</button>';
+  if(vus.length) h+='<p class="note" style="margin-top:8px">À droite : humeur · énergie. Touche une ligne pour la corriger.</p>';
+  h+=`</section><section class="carte"><h2>Exporter</h2><p class="note">Toutes tes réponses, avec l’heure de la demande et celle de la réponse, et les demandes restées sans réponse.</p><div class="puces"><button type="button" class="btn petit" data-a="csv">CSV (tableur)</button><button type="button" class="btn petit" data-a="json">JSON</button></div></section>
+    <button type="button" class="lien" data-a="choix" style="align-self:flex-start">Modifier les choix</button>`;
+  M.innerHTML=h; }
+const tri=r=>r.type==='journee'?Date.parse(r.jour+'T22:59:00Z'):Date.parse(r.demande_le||r.repondu_le);
+
+/* ---------- les choix de « Tu fais quoi ? » et « Avec qui ? » ---------- */
+function vChoix(){ const g=(k,t)=>`<section class="bloc"><h2>${t}</h2>${C[k].map((c,i)=>c.cache?'':`<div class="ed"><input class="in" data-nomc="${k}" data-i="${i}" value="${esc(c.nom)}" maxlength="40" data-sans-brouillon aria-label="Choix"><button type="button" data-oter="${k}" data-i="${i}" aria-label="Retirer ${esc(c.nom)}">${P('supprimer')}</button></div>`).join('')}<div><button type="button" class="btn petit" data-aj="${k}">Ajouter un choix</button></div></section>`;
+  M.innerHTML=`<div><div class="rangee"><h2 class="quoi" style="margin:0">Tes choix</h2><button type="button" class="lien" data-a="fermer">Annuler</button></div><p class="sous">Renommer un choix change aussi son nom dans tes anciennes réponses. Un choix retiré y reste visible.</p></div>${g('activites','Tu fais quoi ?')}${g('avec','Avec qui ?')}<div class="pied"><button type="button" class="btn pri" data-a="choixOk">Enregistrer</button></div>`; }
+
+function dessiner(){ if(VUE==='form') vForm(); else if(VUE==='choix') vChoix(); else vAccueil(); etatSync(); }
+function etatSync(){ const n=B?B.enAttente():0; $('sync').textContent=n?(navigator.onLine?'envoi…':'hors ligne'):''; }
+function telecharger(nom,texte,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([texte],{type})); a.download=nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),30000); }
+async function exporter(f){ if(navigator.onLine){ if(!await B.tirer(true)) toast('Pas de réponse du serveur : export de ce que cet appareil connaît'); } else toast('Hors ligne : export de ce que cet appareil connaît');
+  telecharger('barometre-'+AUJ()+'.'+f,f==='csv'?B.csv():B.json(),f==='csv'?'text/csv;charset=utf-8':'application/json'); }
+
+M.addEventListener('click',async e=>{ const b=e.target.closest('button'); if(!b) return; const d=b.dataset;
+  if(d.g){ const L=V[d.g], on=L.includes(d.id); V[d.g]=on?L.filter(x=>x!==d.id):d.g==='avec'&&d.id==='seul'?['seul']:L.filter(x=>d.g!=='avec'||x!=='seul').concat(d.id); /* « Seul » et les autres s'excluent */
+    M.querySelectorAll(`[data-g="${d.g}"]`).forEach(x=>x.setAttribute('aria-pressed',String(V[d.g].includes(x.dataset.id)))); if(!X.id) garderBr(); return; }
+  if(d.cor){ const r=B.get(d.cor); if(r) ouvrir({id:r.id,cle:'cor',type:r.type,jour:r.jour,demande_le:r.demande_le,repondu_le:r.repondu_le},{humeur:r.humeur,energie:r.energie,activites:(r.activites||[]).slice(),avec:(r.avec||[]).slice(),note:r.note||''}); return; }
+  if(d.oter){ C[d.oter][+d.i].cache=true; vChoix(); return; }
+  if(d.aj){ C[d.aj].push({id:'c'+Date.now().toString(36),nom:''}); vChoix(); const L=M.querySelectorAll(`[data-nomc="${d.aj}"]`); L[L.length-1].focus(); return; }
+  switch(d.a){
+    case 'ok': enregistrer(); break;
+    case 'passer': oublierBr(); apres(B.repondre(Object.assign({},X,{passee:true})),'Passée'); break;
+    case 'effacer': if(!d.sur){ d.sur='1'; b.textContent='Supprimer pour de bon ?'; break; } B.effacer(X.id); VUE='accueil'; X=null; toast('Supprimé'); dessiner(); scrollTo(0,0); break;
+    case 'fermer': VUE='accueil'; X=null; DEVANT=null; dessiner(); scrollTo(0,0); break;
+    case 'pile': suivante(true); break;
+    case 'spontane': ouvrir({type:'spontane',cle:'spontane',jour:AUJ()}); break;
+    case 'plus': JOURSVUS+=30; dessiner(); break;
+    case 'csv': case 'json': b.disabled=true; await exporter(d.a); b.disabled=false; break;
+    case 'choix': C=JSON.parse(JSON.stringify(B.choix())); VUE='choix'; dessiner(); scrollTo(0,0); break;
+    case 'choixOk': ['activites','avec'].forEach(k=>{ C[k]=C[k].map(c=>Object.assign({},c,{nom:String(c.nom||'').trim()})).filter(c=>c.nom); }); B.garderChoix(C); VUE='accueil'; toast('Choix enregistrés'); dessiner(); scrollTo(0,0); break;
+    case 'notif': b.disabled=true; try{ await LocusNotif.activer(sb,UID); NOTIF='on'; toast('Notifications activées sur cet appareil'); LocusNotif.essai().catch(()=>{}); dessiner(); }catch(x){ b.disabled=false; toast('Pas réussi : '+((x&&x.message)||x)); } break;
+  } });
+M.addEventListener('input',e=>{ const el=e.target; if(el.type==='range') poserNote(el); else if(el.id==='i-note'){ V.note=el.value; if(!X.id) garderBr(); } else if(el.dataset.nomc) C[el.dataset.nomc][+el.dataset.i].nom=el.value; });
+/* toucher pile au milieu (5) ne change pas la valeur de la glissière : le toucher suffit à la poser */
+M.addEventListener('click',e=>{ if(e.target.type==='range') poserNote(e.target); });
+
+/* un retour sur la page, ou une demande qui sonne pendant qu'elle est ouverte : la liste se met à jour, jamais un formulaire en cours */
+function rafraichir(){ if(VUE==='accueil') dessiner(); else etatSync(); }
+async function demarrer(){
+  sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'orga-auth'}});
+  let s=null; try{ s=(await sb.auth.getSession()).data.session; }catch(e){}
+  UID=s&&s.user?s.user.id:(LocusProfil.uidLocal()||''); if(!UID){ $('login').hidden=false; return; } /* commun/cadre.js renvoie à l'accueil, seul écran de connexion */
+  /* le droit vient de la base, l'interrupteur de Mon Locus ; sans l'un ou l'autre : retour à l'accueil, sans un mot */
+  if(!Barometre.visible(UID)){ await Promise.all([Barometre.tirerDroit(sb,UID),LocusProfil.tirer(sb,UID)]); if(!Barometre.visible(UID)){ location.replace('../'); return; } }
+  else Promise.all([Barometre.tirerDroit(sb,UID),LocusProfil.tirer(sb,UID)]).then(()=>{ if(!Barometre.visible(UID)) location.replace('../'); });
+  const nom=LocusProfil.nom(LocusProfil.lire(UID),'barometre'); $('nom').textContent=nom; document.title=nom+' · Locus';
+  B=Barometre.creer(sb,UID); B.surChangement(rafraichir);
+  if(Q.get('spontane')) ouvrir({type:'spontane',cle:'spontane',jour:AUJ()});
+  else { /* depuis la notification, la demande n'est pas encore sur l'appareil : on la lit d'abord */
+    const L=DEVANT?null:B.pile(); if(L&&L.length) suivante(true); else { const lu=B.tirer(); await Promise.race([lu,new Promise(r=>setTimeout(r,6000))]); suivante(true); } }
+  history.replaceState(null,'',location.pathname); /* un rechargement ne rouvre pas une demande déjà remplie */
+  B.tirer(); if(window.LocusNotif) LocusNotif.etat(sb).then(x=>{ NOTIF=x; rafraichir(); }).catch(()=>{});
+}
+demarrer();
+</script>
+<script src="../commun/ampoule.js" data-app="barometre"></script>
+<script src="../commun/cadre.js"></script>
+</body>
+</html>

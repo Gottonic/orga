@@ -1,10 +1,10 @@
 /* ORGA : un seul service worker pour l'accueil et toutes les apps (l'Établi, la Banque, la Forge, le Marché, la Mine…).
    Fonctionne hors ligne. Changer VERSION à chaque mise à jour du code. */
-const VERSION = 'orga-2026-12-13-4';
+const VERSION = 'orga-2026-12-15-1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'commun/supabase.js', 'commun/projets.js', 'commun/dossier.js', 'commun/ampoule.js', 'commun/cadre.css', 'commun/cadre.js', 'commun/lieux.css', 'commun/pictos.js', 'commun/emojis.js', 'commun/chercher.js', 'commun/achats.js', 'commun/ranger.js', 'commun/profil.js','commun/couleurs.js','commun/brouillon.js', 'commun/annuler.js', 'commun/calendrier.js', 'commun/notif.js', 'commun/album.js', 'reglages/', 'calendrier/', 'admin/',
+  'commun/supabase.js', 'commun/projets.js', 'commun/dossier.js', 'commun/ampoule.js', 'commun/cadre.css', 'commun/cadre.js', 'commun/lieux.css', 'commun/pictos.js', 'commun/emojis.js', 'commun/chercher.js', 'commun/achats.js', 'commun/ranger.js', 'commun/profil.js','commun/couleurs.js','commun/brouillon.js', 'commun/annuler.js', 'commun/calendrier.js', 'commun/notif.js', 'commun/album.js', 'commun/barometre.js', 'reglages/', 'calendrier/', 'admin/',
   'commun/fonts/unbounded-latin-500-normal.woff2', 'commun/fonts/unbounded-latin-700-normal.woff2',
   'commun/fonts/space-grotesk-latin-400-normal.woff2', 'commun/fonts/space-grotesk-latin-500-normal.woff2', 'commun/fonts/space-grotesk-latin-600-normal.woff2', 'commun/fonts/space-grotesk-latin-700-normal.woff2',
   'commun/fonts/atkinson-hyperlegible-latin-400-normal.woff2', 'commun/fonts/atkinson-hyperlegible-latin-700-normal.woff2',
@@ -25,6 +25,7 @@ const SHELL = [
   'album/', 'album/devoiler.js', 'album/fonts/caveat-brush-latin-400-normal.woff2', 'album/icons/icon-192.png', 'album/icons/apple-touch-icon.png',
   'mine/', 'mine/icons/icon-192.png', 'mine/icons/apple-touch-icon.png', 'mine/lib/qrcode.js',
   'mine/fonts/big-shoulders-stencil-display-latin-800-normal.woff2',
+  'barometre/', 'barometre/icons/icon-192.png', 'barometre/icons/apple-touch-icon.png',
   'bibliotheque/', 'bibliotheque/icons/icon-192.png', 'bibliotheque/icons/apple-touch-icon.png'
 ];
 /* une page = une adresse ; « dossier/ » et « dossier/index.html » sont la même page */
@@ -67,11 +68,12 @@ self.addEventListener('fetch', e => {
 });
 
 /* Notifications (15.11, Bibliothèque) : le rappel du dimanche matin envoyé par .github/workflows/rappel-dimanche.yml.
-   Message attendu : { title, body, url (depuis la racine, p. ex. « bibliotheque/?bilan=1 »), tag }. */
+   Message attendu : { title, body, url (depuis la racine, p. ex. « bibliotheque/?bilan=1 »), tag, icon?, vibrate? }.
+   vibrate (15.12, baromètre) : Android 8 et plus l'ignore et suit le réglage du canal de notification du téléphone. */
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Locus', {
-    body: d.body || '', icon: d.icon || 'bibliotheque/icons/icon-192.png', tag: d.tag || 'locus', renotify: true,
+    body: d.body || '', icon: d.icon || 'bibliotheque/icons/icon-192.png', tag: d.tag || 'locus', renotify: true, ...(Array.isArray(d.vibrate) ? { vibrate: d.vibrate } : {}),
     data: { url: d.url || './' }
   }));
 });
@@ -79,7 +81,8 @@ self.addEventListener('notificationclick', e => {
   e.notification.close();
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(L => {
-    const c = L.find(x => 'navigate' in x);
+    /* 15.12 : la fenêtre elle-même, pas une app gardée prête dans un cadre caché de l'accueil */
+    const c = L.find(x => 'navigate' in x && x.frameType === 'top-level');
     if (c) return c.navigate(url).then(w => (w || c).focus()).catch(() => self.clients.openWindow(url));
     return self.clients.openWindow(url);
   }));
