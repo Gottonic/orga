@@ -1131,7 +1131,8 @@ const minHeures=l=>((l.src&&l.src.heures)||[]).reduce((s,id)=>s+((S.heures[id]||
 function lignesTriees(d){ return (d.lignes||[]).map((l,i)=>[l,i]).sort((x,y)=>(ligneTotal(y[0])-ligneTotal(x[0]))||(x[1]-y[1])).map(x=>x[0]); }
 /* prix d'une ligne de matériel = total de ses tickets, quantité d'une ligne d'heures = ses heures, sauf si changé à la main */
 function recalculer(d){ d.lignes=(d.lignes||[]).filter(l=>{ const s=l.src||{};
-    if(s.tx&&!s.tx.length&&!(s.heures&&s.heures.length)&&l.auto) return false; if(s.heures&&!s.heures.length&&!(s.tx&&s.tx.length)&&l.auto) return false;
+    /* une ligne qui vient de tickets ou d'heures (src) et n'en a plus disparaît, aussi celles faites avant le 17.12 (sans « auto ») */
+    if(s.tx&&!s.tx.length&&!(s.heures&&s.heures.length)) return false; if(s.heures&&!s.heures.length&&!(s.tx&&s.tx.length)) return false;
     if(s.tx&&s.tx.length&&!l.manuel) l.prix=String(totTickets(l));
     if(s.heures&&s.heures.length&&!l.manuel) l.qte=String(hDec(minHeures(l)));
     return true; }); }
