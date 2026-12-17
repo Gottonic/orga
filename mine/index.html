@@ -562,7 +562,8 @@ function pl(n,un,plusieurs){ return n+' '+(n>1?(plusieurs||un+'s'):un); }
 function nowIso(){ return new Date().toISOString(); }
 function num(s){ if(typeof s==='number') return s; const v=parseFloat(String(s==null?'':s).replace(/[’'\s]/g,'').replace(',','.')); return isNaN(v)?null:v; }
 function r2(n){ return Math.round((n+Number.EPSILON)*100)/100; }
-function r05(n){ return Math.round(n*20)/20; }
+/* arrondi aux 5 centimes, toujours vers le bas (en faveur du client) ; 1e-9 évite qu'un 12.35 calculé 12.349999… tombe à 12.30 */
+function r05(n){ return Math.sign(n)*Math.floor(Math.abs(n)*20+1e-9)/20; }
 function fmt(n,signe){ if(n==null||isNaN(n)) return '—'; const a=Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,'’'); return (n<0?'−':(signe&&n>0?'+':''))+a; }
 /* montant compact : sans centimes quand il n'y en a pas */
 function fCHF(n,signe){ if(n==null||isNaN(n)) return '—'; const v=r2(n); if(Number.isInteger(v)){ const a=String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g,'’'); return (v<0?'−':(signe&&v>0?'+':''))+a+'.–'; } return fmt(v,signe); }
@@ -598,7 +599,8 @@ function triMandat(a,b){ const o={cours:0,piste:1,fini:2}; return (o[a.etat]-o[b
 /* documents */
 function ligneTotal(l){ return r2((num(l.qte)||0)*(num(l.prix)||0)); }
 function docBrut(d){ return r2((d.lignes||[]).reduce((s,l)=>s+ligneTotal(l),0)); }
-function docTotal(d){ const b=docBrut(d); return R().arrondi?r2(r05(b)):b; }
+/* arrondi vers le bas depuis le 17.12 : brouillons et documents envoyés depuis (d.arr='bas') ; ceux envoyés avant gardent l'arrondi au plus proche, pour que leur total ne change pas */
+function docTotal(d){ const b=docBrut(d); if(!R().arrondi) return b; return r2(d.arr==='bas'||d.etat==='brouillon'?r05(b):Math.round(b*20)/20); }
 function emise(d){ return d.type==='facture'&&(d.etat==='envoyee'||d.etat==='payee'); }
 function echeance(d){ return plusJours(d.date||today(),num(d.delai)||0); }
 function enRetard(d){ return d.type==='facture'&&d.etat==='envoyee'&&echeance(d)<today(); }
@@ -1220,7 +1222,7 @@ ${manque.length?`<p class="aide">Pas de QR-facture : il manque ${manque.join(', 
 <div class="fl fl-h" aria-hidden="true"><span>Description</span><span>Qté</span><span>Unité</span><span>Prix</span><span>Montant</span><span></span></div>
 ${L.filter(l=>!secOk(d,l.sec)).map(l=>rowFL(d,l)).join('')}${secsDe(d).map((x,i)=>{ const ls=L.filter(l=>l.sec===x.id); return `<div class="fsec" data-sech="${x.id}"><input class="fsec-n" id="sec-${x.id}" data-secnom="${x.id}" value="${esc(x.nom||'')}" placeholder="Nom de la section" aria-label="Nom de la section" autocomplete="off" autocapitalize="sentences"><b class="mono">${fmt(sum(ls,ligneTotal))}</b>${i?`<button class="fl-o" data-act="sec-up" data-sec="${x.id}" aria-label="Monter la section">↑</button>`:'<span></span>'}<button class="fl-o" data-act="sec-sup" data-sec="${x.id}" aria-label="Supprimer la section (ses lignes restent)">✕</button></div>${ls.map(l=>rowFL(d,l)).join('')}<button class="fsec-add" data-act="l-add" data-sec="${x.id}">+ Ligne dans ${esc(x.nom||'cette section')}</button>`; }).join('')}${L.length?'':'<p class="aide" style="padding:8px 0">Pas encore de ligne : ajoute-en une, ou prends dans « Reste à facturer ».</p>'}
 <div class="row-btns" style="margin-top:6px"><button class="btn2" data-act="l-add">+ Ligne</button><button class="btn2" data-act="sec-add">+ Section</button>${d.ordreManuel&&L.length>1?`<button class="btn2" data-act="tri-montant">Trier par montant</button>`:''}${!secsDe(d).length&&L.some(l=>l.src&&l.src.heures)&&L.some(l=>l.src&&l.src.tx)?`<button class="btn2" data-act="sec-auto">Sections Heures et Matériel</button>`:''}${!fac&&m&&tarifDe(m)?`<button class="btn2" data-act="l-forfait">+ Heures estimées</button>`:''}</div>
-<div class="dtot"><span>Total CHF</span><b class="mono" id="dt">${fmt(docTotal(d))}</b></div><p class="aide" id="d-arr"${R().arrondi&&docBrut(d)!==docTotal(d)?'':' hidden'}>Arrondi aux 5 centimes (somme des lignes : <span id="d-brut">${fmt(docBrut(d))}</span>).</p>
+<div class="dtot"><span>Total CHF</span><b class="mono" id="dt">${fmt(docTotal(d))}</b></div><p class="aide" id="d-arr"${R().arrondi&&docBrut(d)!==docTotal(d)?'':' hidden'}>Arrondi aux 5 centimes inférieurs (somme des lignes : <span id="d-brut">${fmt(docBrut(d))}</span>).</p>
 <textarea class="fe-txt" id="df-note" data-df="note" rows="1" placeholder="Texte en bas (facultatif)">${esc(d.note||'')}</textarea>
 <p class="fe-cond">${esc(fac?conditions(d):'Valable jusqu’au '+fDate(echeance(d))+'.')}${R().tva?' '+esc(R().tva):''}</p></section>`;
   /* 3. reste à facturer */
@@ -1441,7 +1443,7 @@ function vReglages(){ const r=R(); ed={k:'regl'};
   +`<div class="sec">Paiement</div>`+`<label class="lbl" for="r-iban">IBAN</label><input class="in mono" id="r-iban" value="${esc(ibanJoli(r.iban))}" placeholder="CH00 0000 0000 0000 0000 0" autocomplete="off"><span class="ibok" id="r-ibok">${r.iban?(ibanOk(r.iban)?'<span class="ok">✓ IBAN valable</span>':'<span class="neg">⚠ IBAN pas valable</span>'):''}</span>`
   +`<div class="g2"><div>${f('delai','Factures : payables dans (jours)','30',' inputmode="numeric"')}</div><div>${f('validite','Devis : valables (jours)','30',' inputmode="numeric"')}</div></div>`
   +f('tarif','Tarif horaire par défaut, CHF','',' inputmode="decimal"')+f('tva','Mention TVA','Non assujetti à la TVA.')+f('pied','Phrase de fin','Merci pour votre confiance.')
-  +`<label class="sw"><input type="checkbox" id="r-arr" ${r.arrondi?'checked':''}><span><b>Arrondir les totaux aux 5 centimes</b><small>Comme le liquide en Suisse.</small></span></label>`
+  +`<label class="sw"><input type="checkbox" id="r-arr" ${r.arrondi?'checked':''}><span><b>Arrondir les totaux aux 5 centimes</b><small>Toujours vers le bas, en faveur du client.</small></span></label>`
   +`<button class="btn" data-act="sauver-regl" style="margin-top:14px">Enregistrer</button>`
   +gdtReglHtml()
   +`<div class="sec">App</div><div class="ligne-r"><span>Compte</span><span>${esc(EMAIL)}</span></div><div class="ligne-r"><span>Synchro</span><span>${esc(st)} ${esc(tip)}</span></div><div class="ligne-r"><span>Contenu</span><span>${pl(Object.keys(S.mands).length,'mandat')} · ${pl(Object.keys(S.conts).length,'contact')} · ${pl(Object.keys(S.docs).length,'document')}</span></div><div class="ligne-r"><span>Banque</span><span>${bPret?pl(Object.keys(B.tx).length,'opération Pro','opérations Pro'):bErr?'⚠ '+esc(bErr):'chargement…'}</span></div>`
@@ -1644,7 +1646,7 @@ document.addEventListener('click',e=>{
     case 'nd-creer': { const mid=val('e-mandat'); if(!S.mands[mid]){ toast('Choisis un mandat'); break; } const d=creerDoc(ed.d.type,mid,ed.d.type==='facture'); allerPage('doc',d.id); break; }
     case 'facturer': { const d=creerDoc('facture',id,true); allerPage('doc',d.id); toast('Facture préparée avec les heures non facturées'); break; }
     case 'imprimer': imprimer(id); break;
-    case 'd-envoyee': case 'd-envoye': { const d=S.docs[id]; d.etat=act==='d-envoyee'?'envoyee':'envoye'; d.envoye_le=today(); save(); render(); rangerDocToast(d); break; }
+    case 'd-envoyee': case 'd-envoye': { const d=S.docs[id]; if(d.etat==='brouillon') d.arr='bas'; d.etat=act==='d-envoyee'?'envoyee':'envoye'; d.envoye_le=today(); save(); render(); rangerDocToast(d); break; }
     case 'd-etat-brouillon': case 'd-rouvrir': { const d=S.docs[id]; d.etat=d.type==='facture'?'brouillon':'envoye'; save(); render(); break; }
     case 'd-accepte': { const d=S.docs[id]; d.etat='accepte'; save(); render(); break; }
     case 'd-refuse': { const d=S.docs[id]; d.etat='refuse'; save(); render(); break; }
