@@ -250,7 +250,9 @@ a.btn,a.btn2{text-decoration:none;color:inherit}
 .lt{margin-left:auto;padding:0 6px;font-size:1.02rem}
 .lact{display:flex;align-items:center;gap:4px}
 .lact button{width:36px;height:32px;border:1px solid var(--trait2);background:var(--surface);color:var(--gris);--roche:var(--ink);--gris:var(--ink-3)}
-.lact .src{font-size:.76rem;color:var(--gris);min-width:0}
+.lact{flex-wrap:wrap}
+.lact .src{font-size:.76rem;color:var(--gris);min-width:0;flex:1 1 auto}
+.lact .src .lien{white-space:nowrap}
 .dtot{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid var(--bd);padding-top:8px;font-weight:700}
 .dtot b{font-size:1.4rem}
 
@@ -308,6 +310,27 @@ select.in{padding-right:6px}
 /* ============ documents A4 (aperçu et impression) ============ */
 .apercu{width:100%;overflow:hidden;background:var(--pierre2);border:1.5px solid var(--trait2);color:var(--ink);--roche:var(--ink);--gris:var(--ink-3)}
 .ap-zoom{transform-origin:0 0;width:210mm}
+.apercu.reel{overflow:auto;max-height:70vh}
+.a4 .ed{outline:none;min-width:1.2em;display:inline-block;border-radius:2px;cursor:text}
+.a4 div.ed{display:block}
+.a4.edit .ed:hover{background:#FFF7D6}
+.a4.edit .ed:focus{background:#FFF1B8;box-shadow:0 0 0 1px #D9A400}
+.a4 .ed:empty::before{content:attr(data-ph);color:#A0A0A0}
+.a4 .ap-x{width:6mm;padding:1mm 0!important;border-bottom:0!important}
+.a4 .ap-x button{border:0;background:none;color:#B23A48;font:bold 9pt Arial,sans-serif;cursor:pointer;padding:0 1mm}
+.a4 .ap-add td{border:0!important;padding-top:2mm!important}
+.a4 .ap-add button{border:.4mm dashed #999;background:#FAFAFA;color:#333;font:9pt Arial,sans-serif;padding:1.5mm 3mm;cursor:pointer}
+.a4 .ap-src{display:block;font-size:7pt;color:#8A8A8A}
+.mt-row{border-top:1px dashed var(--trait);padding:8px 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+.mt-row.off{opacity:.5}
+.mt-row input[type=checkbox]{width:22px;height:22px;accent-color:var(--ink);margin:0}
+.mt-row .in{height:40px}
+.mt-row .mt-l2{grid-column:2/4;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mt-row .mt-l2 select{height:38px;padding:0 6px;max-width:55%}
+.mt-row .mt-j{grid-column:1/4}
+.mt-row .mt-j img{width:100%;height:auto;border:1px solid var(--trait);margin-top:4px}
+.mt-res{background:var(--surface-2);border:1.5px solid var(--trait2);padding:8px 10px;font-size:.9rem}
+.mt-res div{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .ap-zoom .a4{margin-bottom:6mm;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 #print{position:fixed;left:-400mm;top:0;width:210mm;visibility:hidden;pointer-events:none}
 .a4{width:210mm;min-height:297mm;background:#fff;color:#000;position:relative;overflow:hidden;font:9.5pt/1.4 Arial,Helvetica,"Liberation Sans",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -1060,7 +1083,7 @@ function boutonsDoc(d){
   if(d.etat==='refuse') return ap+B2('d-rouvrir','Rouvrir');
   return ap+B2('d-envoye','Marquer envoyé','btn or');
 }
-function rowLigne(l,i,n){ const s=l.src||{}, src=s.heures?pl(s.heures.length,'entrée d’heures','entrées d’heures'):s.tx?'matériel de la Banque':'';
+function rowLigne(l,i,n){ const s=l.src||{}, src=s.heures?pl(s.heures.length,'entrée d’heures','entrées d’heures'):s.tx?`<button class="lien" data-act="l-detail" data-lid="${l.id}">${s.tx.length>1?s.tx.length+' tickets de la Banque':'ticket de la Banque'}${s.tx.some(x=>B.tx[x]&&B.tx[x].docs&&B.tx[x].docs.length)?' · 📎':''}</button>`:'';
   return `<div class="ligne" data-lid="${l.id}"><textarea class="in ta1" id="lf-${l.id}-desc" data-lf="desc" rows="1" placeholder="Description" aria-label="Description">${esc(l.desc||'')}</textarea><div class="lg"><label><span>Qté</span><input class="in mono" inputmode="decimal" id="lf-${l.id}-qte" data-lf="qte" value="${esc(l.qte)}" autocomplete="off"></label><label><span>Unité</span><input class="in" id="lf-${l.id}-unite" data-lf="unite" list="unites" value="${esc(l.unite||'')}" autocomplete="off"></label><label><span>Prix CHF</span><input class="in mono" inputmode="decimal" id="lf-${l.id}-prix" data-lf="prix" value="${esc(l.prix)}" autocomplete="off"></label></div><div class="lact"><span class="src">${src?'↳ '+src:''}</span><b class="mono lt" id="lt-${l.id}">= ${fmt(ligneTotal(l))}</b>${i>0?`<button data-act="l-haut" data-lid="${l.id}" aria-label="Monter la ligne">↑</button>`:''}${i<n-1?`<button data-act="l-bas" data-lid="${l.id}" aria-label="Descendre la ligne">↓</button>`:''}<button data-act="l-sup" data-lid="${l.id}" aria-label="Supprimer la ligne">✕</button></div></div>`; }
 function vDoc(id){
   const d=S.docs[id]; if(!d) return `<button class="retour" data-act="retour">← ${esc(pileLabel())}</button><div class="vide">Ce document n’existe plus.</div>`;
@@ -1080,7 +1103,7 @@ ${d.client&&S.conts[d.client]&&!(S.conts[d.client].npa&&S.conts[d.client].lieu)?
 <label>Texte d’introduction <span class="opt" style="font-weight:400">(facultatif)</span><textarea class="in ta" id="df-intro" data-df="intro" style="min-height:60px" placeholder="Ex. Comme convenu, voici…">${esc(d.intro||'')}</textarea></label></section>`;
   const L=d.lignes||[], c=m?chiffres(m):null, rt=reprises('tx'), mat=m?txDe(m.id).filter(t=>proMontant(t)<0&&!rt.has(t.id)):[];
   h+=`<section class="bloc"><div class="bh"><h3>Lignes</h3><span class="meta">${L.length||''}</span></div><div id="lignes" style="display:flex;flex-direction:column;gap:8px">${L.map((l,i)=>rowLigne(l,i,L.length)).join('')||'<p class="aide">Aucune ligne pour l’instant.</p>'}</div>
-<div class="row-btns"><button class="btn2" data-act="l-add">+ Ligne</button>${fac&&c&&c.minNF?`<button class="btn2" data-act="l-heures">+ Heures non facturées (${fH(c.minNF)})</button>`:''}${fac&&mat.length?`<button class="btn2" data-act="l-materiel">+ Matériel de la Banque (${mat.length})</button>`:''}${!fac&&m&&tarifDe(m)?`<button class="btn2" data-act="l-forfait">+ Heures estimées</button>`:''}</div>
+<div class="row-btns"><button class="btn2" data-act="l-add">+ Ligne</button>${fac&&c&&c.minNF?`<button class="btn2" data-act="l-heures">+ Heures non facturées (${fH(c.minNF)})</button>`:''}${fac&&mat.length?`<button class="btn2" data-act="l-materiel">+ Matériel de la Banque (${mat.length})</button>`:''}<button class="btn2" data-act="apercu-ed" data-id="${d.id}">✎ Modifier dans l’aperçu</button>${!fac&&m&&tarifDe(m)?`<button class="btn2" data-act="l-forfait">+ Heures estimées</button>`:''}</div>
 <div class="dtot"><span>Total CHF</span><b class="mono" id="dt">${fmt(docTotal(d))}</b></div><p class="aide" id="d-arr"${R().arrondi&&docBrut(d)!==docTotal(d)?'':' hidden'}>Arrondi aux 5 centimes (somme des lignes : <span id="d-brut">${fmt(docBrut(d))}</span>).</p></section>`;
   h+=`<section class="bloc"><label class="lab" for="df-note">Texte en bas du document <span class="opt">(facultatif)</span></label><textarea class="in ta" id="df-note" data-df="note" placeholder="${fac?'Ex. Merci de mentionner le numéro de facture.':'Ex. Matériel compris, déplacement offert.'}">${esc(d.note||'')}</textarea><p class="aide">Toujours imprimé : « ${esc(fac?conditions(d):'Valable jusqu’au '+fDate(echeance(d))+'.')} »${R().tva?' et « '+esc(R().tva)+' »':''}. À changer dans ⚙ Réglages.</p></section>`;
   const sup=ed&&ed.supD===d.id, peutSup=!fac||d.etat==='brouillon'||d.etat==='annulee';
@@ -1136,20 +1159,22 @@ function slipHtml(d){
 <div class="pay"><div class="t">Section paiement</div><div class="qr">${qrSvg(spc(d))}</div><div class="mt"><div><div class="h">Monnaie</div><div class="v">CHF</div></div><div><div class="h">Montant</div><div class="v">${montantJoli(T)}</div></div></div>
 <div class="col2"><div class="h">Compte / Payable à</div><div class="v">${ibanJoli(e.iban)}<br>${adresseL(cr)}</div>${ref.type!=='NON'?`<div class="h">Référence</div><div class="v">${refJolie(ref)}</div>`:''}${info?`<div class="h">Informations supplémentaires</div><div class="v">${esc(info)}</div>`:''}<div class="h">${deb?'Payable par':'Payable par (nom/adresse)'}</div>${deb?`<div class="v">${adresseL(deb)}</div>`:boite(65,25)}</div></div></div>`;
 }
-function docHtml(d){
+const CE=(()=>{ try{ const x=document.createElement('div'); x.contentEditable='plaintext-only'; return x.contentEditable==='plaintext-only'?'plaintext-only':'true'; }catch(e){ return 'true'; } })();
+function edC(cle,val,ph,lid,bloc){ return `<${bloc?'div':'span'} class="ed" contenteditable="${CE}" spellcheck="${cle==='desc'||cle==='intro'||cle==='note'||cle==='objet'}" data-ed="${cle}"${lid?` data-lid="${lid}"`:''} data-ph="${esc(ph)}"${/qte|prix/.test(cle)?' inputmode="decimal"':''}>${esc(val==null?'':val)}</${bloc?'div':'span'}>`; }
+function docHtml(d,edit){
   const fac=d.type==='facture', e=emetteur(d), c=S.conts[d.client], r=R(), L=d.lignes||[], T=docTotal(d), brut=docBrut(d);
   const contact=[e.email,e.tel,e.site].filter(Boolean).map(esc).join('<br>');
   const dest=c?[c.org,c.nom,c.rue,[c.npa,c.lieu].filter(Boolean).join(' '),c.pays&&c.pays.toUpperCase()!=='CH'?c.pays:''].filter(Boolean).map(esc).join('<br>'):'';
   const qte=l=>{ const q=num(l.qte); return q==null?'':(Number.isInteger(q)?q:String(q).replace('.',','))+(l.unite?' '+esc(l.unite):''); };
   let h=`<div class="a4-corps"><div class="dh"><div class="emet"><b>${esc(e.nom||'(ton nom : ⚙ Réglages)')}</b>${e.sous?`<span class="st">${esc(e.sous)}</span>`:''}${adresseL({rue:e.rue,npa:e.npa,lieu:e.lieu})}${contact?'<br><br>'+contact:''}</div>${dest?`<div class="dest">${dest}</div>`:''}</div>
 <p class="dlieu">${esc(e.lieu||'')}${e.lieu?', le ':''}${fLong(d.date||today())}</p>
-<h1 class="dtitre">${fac?'Facture':'Devis'} ${esc(d.num||'')}</h1>${d.objet?`<p class="dobj">${esc(d.objet)}</p>`:''}${d.intro?`<p class="dintro dnote">${esc(d.intro)}</p>`:''}
-<table class="dl"><thead><tr><th>Description</th><th class="n">Quantité</th><th class="n">Prix</th><th class="n">Montant CHF</th></tr></thead><tbody>${L.map(l=>`<tr><td class="desc">${esc(l.desc||'')}</td><td class="n">${qte(l)}</td><td class="n">${num(l.prix)!=null?fmt(num(l.prix)):''}</td><td class="n">${fmt(ligneTotal(l))}</td></tr>`).join('')}</tbody>
-<tfoot>${r.arrondi&&brut!==T?`<tr><td colspan="3">Arrondi</td><td class="n">${fmt(r2(T-brut),true)}</td></tr>`:''}<tr class="tot"><td colspan="3">Total CHF</td><td class="n">${fmt(T)}</td></tr></tfoot></table>
-<p class="dcond">${fac?esc(conditions(d)):'Ce devis est valable jusqu’au '+fDate(echeance(d))+'.'}${r.tva?' '+esc(r.tva):''}${fac&&ibanOk(e.iban)?'<br>IBAN '+ibanJoli(e.iban)+(e.nom?' · '+esc(e.nom):''):''}</p>${d.note?`<p class="dnote">${esc(d.note)}</p>`:''}${r.pied?`<p class="dpied">${esc(r.pied)}</p>`:''}
+<h1 class="dtitre">${fac?'Facture':'Devis'} ${esc(d.num||'')}</h1>${edit?`<p class="dobj">${edC('objet',d.objet,'Objet (facultatif)',null,true)}</p><div class="dintro dnote">${edC('intro',d.intro,'Texte d’introduction (facultatif)',null,true)}</div>`:`${d.objet?`<p class="dobj">${esc(d.objet)}</p>`:''}${d.intro?`<p class="dintro dnote">${esc(d.intro)}</p>`:''}`}
+<table class="dl"><thead><tr><th>Description</th><th class="n">Quantité</th><th class="n">Prix</th><th class="n">Montant CHF</th>${edit?'<th class="ap-x"></th>':''}</tr></thead><tbody>${L.map(l=>edit?`<tr data-lid="${l.id}"><td class="desc">${edC('desc',l.desc,'Description',l.id,true)}${l.src&&l.src.tx?`<button class="ap-src lien" data-act="l-detail" data-lid="${l.id}">↳ ${pl(l.src.tx.length,'ticket')} de la Banque</button>`:''}</td><td class="n">${edC('qte',l.qte,'1',l.id)} ${edC('unite',l.unite,'unité',l.id)}</td><td class="n">${edC('prix',l.prix,'0.00',l.id)}</td><td class="n" data-lt="${l.id}">${fmt(ligneTotal(l))}</td><td class="ap-x"><button data-act="ap-sup" data-lid="${l.id}" aria-label="Supprimer la ligne">✕</button></td></tr>`:`<tr><td class="desc">${esc(l.desc||'')}</td><td class="n">${qte(l)}</td><td class="n">${num(l.prix)!=null?fmt(num(l.prix)):''}</td><td class="n">${fmt(ligneTotal(l))}</td></tr>`).join('')}${edit?`<tr class="ap-add"><td colspan="5"><button data-act="ap-add">+ Ligne</button></td></tr>`:''}</tbody>
+<tfoot><tr data-arr${r.arrondi&&brut!==T?'':' hidden'}><td colspan="3">Arrondi</td><td class="n" data-ap="arr">${fmt(r2(T-brut),true)}</td></tr><tr class="tot"><td colspan="3">Total CHF</td><td class="n" data-ap="tot">${fmt(T)}</td></tr></tfoot></table>
+<p class="dcond">${fac?esc(conditions(d)):'Ce devis est valable jusqu’au '+fDate(echeance(d))+'.'}${r.tva?' '+esc(r.tva):''}${fac&&ibanOk(e.iban)?'<br>IBAN '+ibanJoli(e.iban)+(e.nom?' · '+esc(e.nom):''):''}</p>${edit?`<div class="dnote">${edC('note',d.note,'Texte en bas (facultatif)',null,true)}</div>`:d.note?`<p class="dnote">${esc(d.note)}</p>`:''}${r.pied?`<p class="dpied">${esc(r.pied)}</p>`:''}
 ${fac?'':`<div class="dsign"><div>Lieu et date</div><div>Bon pour accord : signature</div></div>`}</div>`;
   const slip=fac&&!manqueQR(d).length;
-  return `<div class="a4"${slip?' data-slip="1"':''}>${h}${slip?slipHtml(d):''}</div>`;
+  return `<div class="a4${edit?' edit':''}"${slip?' data-slip="1"':''}>${h}${slip?slipHtml(d):''}</div>`;
 }
 /* le bulletin va en bas de la première page si tout y tient, sinon sur une page à lui */
 function placerSlip(box){
@@ -1182,7 +1207,7 @@ addEventListener('afterprint',()=>{ if(titreAvant!=null){ document.title=titreAv
 /* =============================== Fenêtres =============================== */
 function sh(t){ return `<div class="sh"><h2 id="sh-titre">${t}</h2><button class="x" data-act="fermer" aria-label="Fermer">✕</button></div>`; }
 function montrer(html,large){ $sheet.className='sheet'+(large?' large':''); $sheet.innerHTML=html; if($scrim.hidden){ $scrim.hidden=false; history.pushState({mine:'sheet'},''); } }
-function cacherSheet(){ $scrim.hidden=true; $sheet.innerHTML=''; ed=null; }
+function cacherSheet(){ const maj=ed&&(ed.k==='apercu'||ed.k==='ldet'||ed.k==='mat'); $scrim.hidden=true; $sheet.innerHTML=''; ed=null; if(maj){ save(); render(); } }
 function fermer(){ if(history.state&&history.state.mine==='sheet') history.back(); else cacherSheet(); }
 function focus1(id){ setTimeout(()=>{ const el=document.getElementById(id); if(el) el.focus(); },60); }
 function optMandats(sel,tout){ const ms=Object.values(S.mands).filter(m=>tout||m.etat!=='fini'||m.id===sel);
@@ -1386,6 +1411,12 @@ function annulerDepense(id){ const L=bOut(), it=L.find(x=>x.t.id===id);
   bOut(L); (B.tx[id]&&B.tx[id].docs||[]).forEach(fid=>delete B.docs[fid]); delete B.tx[id]; delete S.liens[id]; save(); bGarder(); render(); envoyerBanque(); }
 
 /* --- justificatifs (gardés par la Banque dans « cash-documents ») --- */
+/* charge les justificatifs d'une opération dans un conteneur (lien signé, ou fichier encore sur l'appareil) */
+function justifsHtml(t){ const L=(t.docs||[]).map(id=>B.docs[id]).filter(Boolean); return L.length?L.map(f=>`<div data-f="${f.id}"><span class="aide">${esc(f.nom||'Justificatif')} · ${f.path?'chargement…':'pas encore envoyé'}</span></div>`).join(''):'<p class="aide">Pas de justificatif sur cette opération (à ajouter dans la Banque).</p>'; }
+async function chargerJustifs(root,t){ for(const id of t.docs||[]){ const f=B.docs[id]; if(!f) continue; const box=root.querySelector(`[data-f="${f.id}"]`); if(!box) continue; let u=null;
+    try{ if(!f.path){ const bl=await docLocal(f.id); if(bl) u=URL.createObjectURL(bl); } else { const {data,error}=await sb.storage.from('cash-documents').createSignedUrl(f.path,600); if(error) throw error; u=data.signedUrl; } }
+    catch(e){ if(box.isConnected) box.innerHTML=`<span class="aide">${navigator.onLine?'Impossible d’ouvrir '+esc(f.nom||'le justificatif'):'Hors ligne : à ouvrir avec du réseau.'}</span>`; continue; }
+    if(u&&box.isConnected) box.innerHTML=`${/pdf/.test(f.type)?'':`<img src="${esc(u)}" alt="${esc(f.nom||'')}" loading="lazy">`}<a class="lien" href="${esc(u)}" target="_blank" rel="noopener">${/pdf/.test(f.type)?'Ouvrir le PDF':'Ouvrir en grand'}</a>`; } }
 async function vJustif(txId){ const t=B.tx[txId]; if(!t) return; ed={k:'justif',id:txId}; const L=(t.docs||[]).map(id=>B.docs[id]).filter(Boolean);
   montrer(sh('Justificatif')+`<p class="aide">${esc(t.tiers||t.note||'Opération')} · ${fJour(t.date)} ${t.date.slice(0,4)} · <b class="mono">${fmt(proMontant(t),true)}</b></p><div id="jf">${L.length?L.map(f=>`<div class="bloc" data-f="${f.id}"><b>${esc(f.nom||'Justificatif')}</b><p class="aide">${f.path?'Chargement…':'Pas encore envoyé (l’appareil qui l’a ajouté doit être en ligne).'}</p></div>`).join(''):'<p class="aide">Pas encore synchronisé : ouvre la Banque, puis reviens ici.</p>'}</div>`);
   for(const f of L){ const box=$sheet.querySelector(`[data-f="${f.id}"]`); if(!f.path){ const bl=await docLocal(f.id); if(bl&&box&&box.isConnected){ const u=URL.createObjectURL(bl); box.innerHTML=`<b>${esc(f.nom||'Justificatif')}</b>${/pdf/.test(f.type)?'':`<img src="${u}" alt="" style="width:100%;height:auto;border:1px solid var(--trait)">`}<a class="btn2" href="${u}" target="_blank" rel="noopener">Ouvrir en grand</a>`; } continue; } try{
@@ -1393,15 +1424,62 @@ async function vJustif(txId){ const t=B.tx[txId]; if(!t) return; ed={k:'justif',
     box.innerHTML=`<b>${esc(f.nom||'Justificatif')}</b>${/pdf/.test(f.type)?'':`<img src="${esc(u)}" alt="" style="width:100%;height:auto;border:1px solid var(--trait)">`}<a class="btn2" href="${esc(u)}" target="_blank" rel="noopener">Ouvrir en grand</a>`;
   }catch(e){ if(box) box.querySelector('.aide').textContent=navigator.onLine?'Impossible de l’ouvrir ('+((e&&e.message)||e)+').':'Hors ligne : à ouvrir avec du réseau.'; } } }
 
+/* --- matériel de la Banque : choisir, renommer, regrouper, voir les reçus --- */
+const nomTx=t=>[t.tiers,t.note].filter(Boolean).join(' – ')||'Matériel';
+function candidatsMat(d){ const m=S.mands[d.mandat]; if(!m) return []; const rt=reprises('tx'); return txDe(m.id).filter(t=>proMontant(t)<0&&!rt.has(t.id)); }
+function ouvrirMateriel(docId,retour,pre){ const d=S.docs[docId]; if(!d) return; const L=candidatsMat(d); const sel={};
+  L.forEach(t=>{ const p=pre&&pre[t.id]; sel[t.id]=p?Object.assign({},p):{on:refact(t),nom:nomTx(t),g:''}; });
+  ed={k:'mat',id:docId,sel,tri:'date',vu:{},nouveau:'',retour}; vMateriel(); }
+function groupesMat(){ const g=new Set(S.regl.groupesMat||[]); if(ed&&ed.sel) Object.values(ed.sel).forEach(x=>{ if(x.g) g.add(x.g); }); return [...g]; }
+function lireMat(){ $sheet.querySelectorAll('[data-mt]').forEach(r=>{ const x=ed.sel[r.dataset.mt]; if(!x) return; const n=r.querySelector('[data-mn]'), c=r.querySelector('[data-mc]'), g=r.querySelector('[data-mg]'); if(n) x.nom=n.value; if(c) x.on=c.checked; if(g&&g.value!=='__new') x.g=g.value; }); const nv=document.getElementById('mt-nv'); if(nv) ed.nouveau=nv.value; }
+function lignesMat(){ const out=[], grp={}; const T=id=>B.tx[id];
+  for(const [id,x] of Object.entries(ed.sel)){ if(!x.on||!T(id)) continue; if(x.g){ (grp[x.g]=grp[x.g]||[]).push(id); } else out.push({desc:x.nom.trim()||nomTx(T(id)),tx:[id]}); }
+  return Object.entries(grp).map(([g,ids])=>({desc:g,tx:ids})).concat(out).map(l=>Object.assign(l,{prix:r2(-l.tx.reduce((s,id)=>s+proMontant(T(id)),0))})); }
+function vMateriel(){ const d=S.docs[ed.id], L=Object.keys(ed.sel).map(id=>B.tx[id]).filter(Boolean), G=groupesMat();
+  const tri={date:(a,b)=>a.date.localeCompare(b.date),montant:(a,b)=>proMontant(a)-proMontant(b),tiers:(a,b)=>(a.tiers||'').localeCompare(b.tiers||'','fr'),groupe:(a,b)=>(ed.sel[a.id].g||'~').localeCompare(ed.sel[b.id].g||'~','fr')||a.date.localeCompare(b.date)}[ed.tri];
+  L.sort(tri); const res=lignesMat();
+  montrer(sh('Matériel à facturer')+`<div data-sans-brouillon><p class="aide">Dépenses de ce mandat pas encore facturées. Renomme-les, range-les dans un groupe (une ligne par groupe sur la facture, avec le total), et décoche ce qui ne se refacture pas.</p>
+<div class="chips" role="group" aria-label="Trier">${[['date','Date'],['montant','Montant'],['tiers','Commerçant'],['groupe','Groupe']].map(([k,n])=>`<button class="chip${ed.tri===k?' on':''}" data-act="mt-tri" data-k="${k}">${n}</button>`).join('')}</div>
+<div class="qa" style="margin-top:8px"><input class="in" id="mt-nv" placeholder="Nouveau groupe : Bois, Vis, Isolant…" value="${esc(ed.nouveau)}" autocomplete="off" autocapitalize="sentences"><button class="btn2" data-act="mt-gnew">+ Groupe</button></div>
+${G.length?`<div class="chips" style="margin-top:6px">${G.map(g=>`<span class="chip">${esc(g)}</span>`).join('')}</div>`:''}
+${L.length?L.map(t=>{ const x=ed.sel[t.id], nd=(t.docs||[]).length; return `<div class="mt-row${x.on?'':' off'}" data-mt="${t.id}"><input type="checkbox" data-mc ${x.on?'checked':''} aria-label="Facturer"><input class="in" data-mn value="${esc(x.nom)}" aria-label="Nom sur la facture"><b class="mono neg">${fmt(-proMontant(t))}</b>
+<div class="mt-l2"><span class="meta">${fJour(t.date)}${t.tiers&&x.nom!==nomTx(t)?' · '+esc(t.tiers):''}</span><select class="in" data-mg aria-label="Groupe"><option value="">Ligne à part</option>${G.map(g=>`<option${g===x.g?' selected':''}>${esc(g)}</option>`).join('')}</select>${nd?`<button class="chip" data-act="mt-vu" data-tx="${t.id}" aria-expanded="${!!ed.vu[t.id]}">📎 ${ed.vu[t.id]?'Cacher':'Reçu'}${nd>1?' ('+nd+')':''}</button>`:'<span class="meta">sans reçu</span>'}</div>
+${ed.vu[t.id]?`<div class="mt-j" data-j="${t.id}">${justifsHtml(t)}</div>`:''}</div>`; }).join(''):'<p class="aide">Rien à facturer : toutes les dépenses de ce mandat sont déjà sur une facture.</p>'}
+${res.length?`<div class="cap" style="margin-top:10px">Sur la facture</div><div class="mt-res">${res.map(l=>`<div><span>${esc(l.desc)}${l.tx.length>1?' <span class="meta">('+l.tx.length+' tickets)</span>':''}</span><b class="mono">${fmt(l.prix)}</b></div>`).join('')}</div>`:''}
+<button class="btn" data-act="mt-ok" style="margin-top:12px;width:100%" ${res.length?'':'disabled'}>Ajouter ${pl(res.length,'ligne')} ${d.type==='facture'?'à la facture':'au devis'}</button></div>`,true);
+  Object.keys(ed.vu).forEach(id=>{ const box=$sheet.querySelector(`[data-j="${id}"]`); if(box&&B.tx[id]) chargerJustifs(box,B.tx[id]); }); }
+function ajouterMat(){ lireMat(); const d=S.docs[ed.id], res=lignesMat(); if(!d||!res.length) return; d.lignes=d.lignes||[];
+  res.forEach(l=>d.lignes.push({id:uid(),desc:l.desc,qte:'1',unite:'forfait',prix:String(l.prix),src:{tx:l.tx}}));
+  const gs=[...new Set(Object.values(ed.sel).map(x=>x.g).filter(Boolean)),...(S.regl.groupesMat||[])]; S.regl.groupesMat=[...new Set(gs)].slice(0,20);
+  Object.entries(ed.sel).forEach(([id,x])=>{ if(!x.on&&refact(B.tx[id])){ S.liens[id]=Object.assign({id,mandat:d.mandat},S.liens[id]||{},{refact:false}); } });
+  const retour=ed.retour, n=res.length; save(); if(retour==='apercu'){ vApercu(d.id,true); } else { fermer(); render(); } toast(pl(n,'ligne ajoutée','lignes ajoutées')); }
+/* détail d'une ligne de matériel déjà sur le document */
+function vLigneDetail(lid){ const d=docCourant()||(ed&&S.docs[ed.doc]); if(!d) return; const l=(d.lignes||[]).find(x=>x.id===lid); if(!l) return; const ids=(l.src&&l.src.tx)||[];
+  ed={k:'ldet',doc:d.id,lid};
+  montrer(sh(esc(l.desc||'Matériel'))+`<p class="aide">${pl(ids.length,'ticket')} de la Banque · total <b class="mono">${fmt(r2(-ids.reduce((s,id)=>s+(B.tx[id]?proMontant(B.tx[id]):0),0)))}</b>${num(l.prix)!=null&&Math.abs(r2(-ids.reduce((s,id)=>s+(B.tx[id]?proMontant(B.tx[id]):0),0))-ligneTotal(l))>0.004?` · sur la facture : <b class="mono">${fmt(ligneTotal(l))}</b>`:''}</p>
+${ids.map(id=>{ const t=B.tx[id]; if(!t) return `<div class="txrow"><span class="hb"><b>Opération plus dans la Banque</b></span></div>`; return `<div class="bloc"><div class="bh"><b>${esc(nomTx(t))}</b><span class="meta">${fJour(t.date)} · <span class="mono">${fmt(-proMontant(t))}</span></span></div><div data-j="${id}">${justifsHtml(t)}</div></div>`; }).join('')}
+<div class="row-btns" style="margin-top:8px">${ids.length>1?`<button class="btn2" data-act="ld-defaire">Une ligne par ticket</button><button class="btn2" data-act="ld-regrouper">Regrouper autrement</button>`:''}<button class="btn" data-act="fermer">Fermer</button></div>`,true);
+  ids.forEach(id=>{ const box=$sheet.querySelector(`[data-j="${id}"]`); if(box&&B.tx[id]) chargerJustifs(box,B.tx[id]); }); }
+
 /* --- aperçu --- */
-function vApercu(id){ const d=S.docs[id], fac=d.type==='facture', manque=fac?manqueQR(d):[], c=S.conts[d.client]; ed={k:'apercu',id};
+function vApercu(id,edit,focus){ const d=S.docs[id], fac=d.type==='facture', manque=fac?manqueQR(d):[], c=S.conts[d.client], zoom=!!(ed&&ed.k==='apercu'&&ed.zoom); ed={k:'apercu',id,edit:!!edit,zoom,sale:!!(ed&&ed.sale)};
+  const m=S.mands[d.mandat], ch=m?chiffres(m):null, nMat=fac?candidatsMat(d).length:0;
   const mail=c&&c.email?`mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent(titreDoc(d).split(' – ')[0]+(d.objet?' – '+d.objet:''))}&body=${encodeURIComponent('Bonjour,\n\nVous trouverez ci-joint '+(fac?'la facture '+d.num+' de CHF '+fmt(docTotal(d))+', payable d’ici le '+fDate(echeance(d)):'le devis '+d.num+' de CHF '+fmt(docTotal(d))+', valable jusqu’au '+fDate(echeance(d)))+'.\n\nMeilleures salutations\n'+(emetteur(d).nom||''))}`:'';
   montrer(sh(fac?'Facture':'Devis')+(manque.length?`<div class="info"><b>Pas de QR-facture pour l’instant :</b> il manque ${manque.join(', ')}. <button class="lien" data-act="reglages">Ouvrir les réglages</button></div>`:'')
-  +`<div class="apercu" id="apercu"></div><div class="row-btns"><button class="btn or" data-act="imprimer" data-id="${id}">Imprimer / PDF</button>${mail?`<a class="btn2" href="${mail}">✉ Préparer l’e-mail</a>`:''}</div><p class="aide">Dans la fenêtre d’impression, choisis « Enregistrer en PDF », format A4, sans marges ni en-têtes. Le PDF prend le nom « ${esc(titreDoc(d))} ».</p>`,true);
-  const box=document.getElementById('apercu'); box.innerHTML=`<div class="ap-zoom">${docHtml(d)}</div>`; placerSlip(box);
-  const z=box.firstChild, ajuster=()=>{ const s=box.clientWidth/z.offsetWidth; z.style.transform='scale('+s+')'; box.style.height=Math.ceil(z.offsetHeight*s)+'px'; };
-  requestAnimationFrame(ajuster); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(ajuster);
+  +`<div class="row-btns" style="margin-bottom:6px"><button class="chip${edit?' on':''}" data-act="ap-mode" aria-pressed="${!!edit}">✎ ${edit?'Modification : touche un texte, une quantité, un prix':'Modifier les lignes'}</button><button class="chip${zoom?' on':''}" data-act="ap-zoom" aria-pressed="${zoom}">🔍 ${zoom?'Taille réelle':'Page entière'}</button>${edit&&nMat?`<button class="chip" data-act="ap-mat">+ Matériel de la Banque (${nMat})</button>`:''}${edit&&fac&&ch&&ch.minNF?`<button class="chip" data-act="ap-heures">+ Heures (${fH(ch.minNF)})</button>`:''}</div>
+<div class="apercu${zoom?' reel':''}" id="apercu"></div><div class="row-btns"><button class="btn or" data-act="imprimer" data-id="${id}">Imprimer / PDF</button>${mail?`<a class="btn2" href="${mail}">✉ Préparer l’e-mail</a>`:''}</div><p class="aide">Dans la fenêtre d’impression, choisis « Enregistrer en PDF », format A4, sans marges ni en-têtes. Le PDF prend le nom « ${esc(titreDoc(d))} ».</p>`,true);
+  const box=document.getElementById('apercu'); box.innerHTML=`<div class="ap-zoom">${docHtml(d,edit)}</div>`; placerSlip(box);
+  const z=box.firstChild, ajuster=()=>{ if(zoom){ z.style.transform=''; box.style.height=''; return; } const s=box.clientWidth/z.offsetWidth; z.style.transform='scale('+s+')'; box.style.height=Math.ceil(z.offsetHeight*s)+'px'; };
+  ajuster(); requestAnimationFrame(ajuster); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(ajuster);
+  if(focus){ const el=box.querySelector(focus); if(el){ el.focus(); try{ const r=document.createRange(); r.selectNodeContents(el); r.collapse(false); const sl=getSelection(); sl.removeAllRanges(); sl.addRange(r); }catch(e){} el.scrollIntoView({block:'center'}); } }
 }
+/* aperçu modifiable : chaque frappe met le document à jour ; la page est redessinée quand on quitte l'aperçu (QR, bulletin) */
+function apMaj(el){ const d=S.docs[ed&&ed.id]; if(!d) return; const cle=el.dataset.ed, v=el.innerText.replace(/\n+$/,'');
+  if(el.dataset.lid){ const l=(d.lignes||[]).find(x=>x.id===el.dataset.lid); if(!l) return; l[cle]=/qte|prix/.test(cle)?normMontant(v).replace(/\s+/g,''):v;
+    const lt=$sheet.querySelector(`[data-lt="${l.id}"]`); if(lt) lt.textContent=fmt(ligneTotal(l)); }
+  else d[cle]=v;
+  const T=docTotal(d), brut=docBrut(d), tot=$sheet.querySelector('[data-ap="tot"]'), ar=$sheet.querySelector('[data-arr]'); if(tot) tot.textContent=fmt(T); if(ar){ ar.hidden=!(R().arrondi&&brut!==T); const a=ar.querySelector('[data-ap="arr"]'); if(a) a.textContent=fmt(r2(T-brut),true); }
+  ed.sale=true; saveSoon(); }
 
 /* =============================== Actions =============================== */
 function toast(msg,label,fn){ $toast.innerHTML=`<span>${esc(msg)}</span>${label?`<button>${esc(label)}</button>`:''}`; $toast.hidden=false; clearTimeout(toast.t);
@@ -1513,9 +1591,23 @@ document.addEventListener('click',e=>{
     case 'l-add': { const d=docCourant(); if(!d) break; const m=S.mands[d.mandat], l={id:uid(),desc:'',qte:'1',unite:'',prix:''}; d.lignes=d.lignes||[]; d.lignes.push(l); save(); render(); focus1('lf-'+l.id+'-desc'); break; }
     case 'l-heures': { const d=docCourant(); if(d&&ajouterHeures(d)){ save(); render(); } break; }
     case 'l-forfait': { const d=docCourant(); const m=d&&S.mands[d.mandat]; if(!m) break; const l={id:uid(),desc:'Travail (estimation)',qte:'',unite:'h',prix:String(tarifDe(m))}; d.lignes.push(l); save(); render(); focus1('lf-'+l.id+'-qte'); break; }
-    case 'l-materiel': { const d=docCourant(); const m=d&&S.mands[d.mandat]; if(!m) break; const rt=reprises('tx');
-      txDe(m.id).filter(t=>proMontant(t)<0&&refact(t)&&!rt.has(t.id)).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>d.lignes.push({id:uid(),desc:'Matériel'+(t.tiers?' – '+t.tiers:'')+(t.note?' : '+t.note:'')+' ('+fDate(t.date)+')',qte:'1',unite:'forfait',prix:String(Math.abs(proMontant(t))),src:{tx:[t.id]}}));
-      save(); render(); break; }
+    case 'l-materiel': { const d=docCourant(); if(d) ouvrirMateriel(d.id); break; }
+    case 'mt-tri': lireMat(); ed.tri=b.dataset.k; vMateriel(); break;
+    case 'mt-gnew': { lireMat(); const g=ed.nouveau.trim(); if(!g){ focus1('mt-nv'); break; } S.regl.groupesMat=[g,...(S.regl.groupesMat||[]).filter(x=>x!==g)].slice(0,20); ed.nouveau=''; save(); vMateriel(); toast('Groupe « '+g+' » : choisis-le sur les dépenses'); break; }
+    case 'mt-vu': lireMat(); ed.vu[b.dataset.tx]=!ed.vu[b.dataset.tx]; vMateriel(); break;
+    case 'mt-ok': ajouterMat(); break;
+    case 'l-detail': vLigneDetail(b.dataset.lid); break;
+    case 'ld-defaire': { const d=S.docs[ed.doc], i=d&&d.lignes.findIndex(x=>x.id===ed.lid); if(!d||i<0) break; const l=d.lignes[i];
+      d.lignes.splice(i,1,...l.src.tx.filter(id=>B.tx[id]).map(id=>({id:uid(),desc:nomTx(B.tx[id]),qte:'1',unite:'forfait',prix:String(r2(-proMontant(B.tx[id]))),src:{tx:[id]}}))); save(); fermer(); render(); toast('Une ligne par ticket'); break; }
+    case 'ld-regrouper': { const d=S.docs[ed.doc], i=d&&d.lignes.findIndex(x=>x.id===ed.lid); if(!d||i<0) break; const l=d.lignes[i], pre={}; l.src.tx.forEach(id=>{ if(B.tx[id]) pre[id]={on:true,nom:nomTx(B.tx[id]),g:l.desc}; });
+      d.lignes.splice(i,1); save(); ouvrirMateriel(d.id,null,pre); break; }
+    case 'apercu-ed': vApercu(id,true); break;
+    case 'ap-mode': vApercu(ed.id,!ed.edit); break;
+    case 'ap-zoom': ed.zoom=!ed.zoom; vApercu(ed.id,ed.edit); break;
+    case 'ap-mat': ouvrirMateriel(ed.id,'apercu'); break;
+    case 'ap-heures': { const d=S.docs[ed.id]; if(d&&ajouterHeures(d)){ save(); ed.sale=true; vApercu(d.id,true); } break; }
+    case 'ap-add': { const d=S.docs[ed.id]; if(!d) break; const l={id:uid(),desc:'',qte:'1',unite:'',prix:''}; d.lignes=d.lignes||[]; d.lignes.push(l); save(); ed.sale=true; vApercu(d.id,true,`[data-ed="desc"][data-lid="${l.id}"]`); break; }
+    case 'ap-sup': { const d=S.docs[ed.id]; if(!d) break; const i=d.lignes.findIndex(l=>l.id===b.dataset.lid); if(i<0) break; const [l]=d.lignes.splice(i,1); save(); vApercu(d.id,true); toast('Ligne supprimée','Annuler',()=>{ d.lignes.splice(i,0,l); save(); if(ed&&ed.k==='apercu') vApercu(d.id,true); else render(); }); break; }
     case 'l-sup': { const d=docCourant(); if(!d) break; const i=d.lignes.findIndex(l=>l.id===b.dataset.lid); if(i<0) break; const [l]=d.lignes.splice(i,1); save(); render(); toast('Ligne supprimée','Annuler',()=>{ d.lignes.splice(i,0,l); save(); render(); }); break; }
     case 'l-haut': { const d=docCourant(); if(d) bougerLigne(d,b.dataset.lid,-1); break; }
     case 'l-bas': { const d=docCourant(); if(d) bougerLigne(d,b.dataset.lid,1); break; }
@@ -1543,6 +1635,8 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{ if(e.target.id==='t-form'){ e.preventDefault(); const m=mandatCourant(), i=document.getElementById('t-new'), t=i&&i.value.trim(); if(!m||!t) return; if(projDe(m)) majTaches(m,L=>{ L.push({t,d:false}); }); else { m.taches=m.taches||[]; m.taches.push({id:uid(),t,fait:false}); save(); } i.value=''; render(); focus1('t-new'); } });
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.dataset&&t.dataset.ed&&ed&&ed.k==='apercu'){ apMaj(t); return; }
+  if(t.dataset&&t.dataset.mn!==undefined&&ed&&ed.k==='mat'){ const r=t.closest('[data-mt]'); if(r&&ed.sel[r.dataset.mt]) ed.sel[r.dataset.mt].nom=t.value; return; }
   if(t.id==='cq'){ ui.q=t.value; render(); return; }
   if(t.id==='ch-note'&&S.chrono){ S.chrono.note=t.value; saveSoon(); return; }
   if(t.id==='m-note'){ const m=mandatCourant(); if(m){ m.note=t.value; saveSoon(); } return; }
@@ -1555,6 +1649,7 @@ document.addEventListener('input',e=>{
     const lt=document.getElementById('lt-'+lid); if(lt) lt.textContent='= '+fmt(ligneTotal(l)); majTotaux(d); }
 });
 document.addEventListener('change',e=>{ const t=e.target;
+  if(ed&&ed.k==='mat'&&t.closest&&t.closest('[data-mt]')){ if(t.dataset.mn!==undefined) return; lireMat(); vMateriel(); return; }
   if(t.dataset&&t.dataset.depfile!==undefined&&t.files&&t.files.length&&ed&&ed.k==='dep'){ const fs=[...t.files]; t.value=''; lireDepense();
     (async()=>{ for(const f of fs){ try{ const blob=await preparerDoc(f), n=String(f.name||'ticket').replace(/\.[a-z0-9]{2,5}$/i,'')+extDoc(blob.type); if(ed&&ed.k==='dep') ed.f.push({nom:n,blob}); }catch(err){ toast(String((err&&err.message)||err)); } } if(ed&&ed.k==='dep') vDepense(); })(); return; }
   if(t.dataset&&t.dataset.docpdf&&t.files&&t.files[0]){ const d=S.docs[t.dataset.docpdf]; if(d) rangerDocToast(d,t.files[0]); t.value=''; return; }
@@ -1571,6 +1666,8 @@ document.addEventListener('change',e=>{ const t=e.target;
 document.addEventListener('keydown',e=>{
   if($scrim.hidden) return;
   if(e.key==='Escape'){ e.preventDefault(); fermer(); return; }
+  if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.ed){ const c=e.target.dataset.ed; if(e.shiftKey&&/desc|intro|note/.test(c)) return; e.preventDefault();
+    const L=[...$sheet.querySelectorAll('[data-ed]')], i=L.indexOf(e.target), nx=L[i+1]; if(nx){ nx.focus(); try{ const r=document.createRange(); r.selectNodeContents(nx); const sl=getSelection(); sl.removeAllRanges(); sl.addRange(r); }catch(err){} } else e.target.blur(); return; }
   if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){ const s=$sheet.querySelector('.btn[data-act^="sauver"]'); if(s){ e.preventDefault(); s.click(); } }
 });
 $scrim.addEventListener('click',e=>{ if(e.target===$scrim) fermer(); });
