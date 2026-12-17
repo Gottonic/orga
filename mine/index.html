@@ -276,8 +276,19 @@ a.btn,a.btn2{text-decoration:none;color:inherit}
 .fl-h span:nth-child(n+2):nth-child(-n+5){text-align:right}
 .fl .fl-q,.fl .fl-p{text-align:right}
 .fl-m{text-align:right;padding:5px 2px 0;font-size:.95rem}
-.fl-o{border:0;background:none;color:#666;height:34px;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:2px}
+.fl-o{border:0;background:none;color:#666;height:34px;touch-action:none;font-size:1rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:2px}
 .fl-pj{font-size:.75rem}
+.fsec{display:grid;grid-template-columns:minmax(0,1fr) auto 34px 34px;gap:6px;align-items:center;margin-top:14px;border-bottom:1.5px solid #1d1d1d;padding-bottom:2px}
+.feuille .fsec-n{font-weight:700;font-size:1rem;text-transform:none}
+.fsec b{font-size:.9rem;color:#444}
+.feuille .fl.glisse{position:relative;z-index:5;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18);opacity:.95}
+.feuille .cible-ap{box-shadow:0 3px 0 -1px #e0a800}
+.feuille .fsec.cible-ap{box-shadow:0 3px 0 0 #e0a800}
+body.glisse-en-cours{user-select:none;-webkit-user-select:none;cursor:grabbing}
+.fsec-add{align-self:flex-start;border:0;background:none;color:#777;font:inherit;font-size:.85rem;padding:6px 5px;cursor:pointer}
+.fsec-add:hover{color:#1d1d1d;text-decoration:underline}
+.fl-sec{display:flex;align-items:center;gap:8px;font-size:.85rem;color:#666}
+.fl-sec select{height:38px;max-width:260px}
 .fl.ouvert{background:#fafaf7}
 .fl-det{grid-column:1/-1;padding:4px 4px 8px;display:flex;flex-direction:column;gap:6px;font-family:var(--body,inherit)}
 .tk{border-top:1px dashed #e2e2e2;padding-top:6px;display:flex;flex-direction:column;gap:5px}
@@ -391,6 +402,8 @@ table.dl th{text-align:left;border-bottom:1.2pt solid #000;padding:1.2mm 1.5mm;f
 table.dl td{border-bottom:.5pt solid #BDBDBD;padding:1.8mm 1.5mm;vertical-align:top}
 table.dl .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 table.dl .desc{white-space:pre-line}
+table.dl tr.psec td{font-weight:700;padding-top:4mm;border-bottom:.8pt solid #000}
+table.dl tr.psst td{border-bottom:0;text-align:right;color:#333;font-size:8.5pt;padding-top:1mm;padding-bottom:2mm}
 table.dl tfoot td{border:0;padding:1.4mm 1.5mm}
 table.dl tfoot tr.tot td{border-top:1.2pt solid #000;font-weight:700;font-size:11.5pt;padding-top:2.4mm}
 .dcond{margin:5mm 0 0;font-size:9pt}
@@ -1128,7 +1141,8 @@ function boutonsDoc(d){
    une ligne s'ouvre en place pour ses tickets ou ses heures ; en bas « Reste à facturer ». Pas d'autre fenêtre. */
 const totTickets=l=>r2(-((l.src&&l.src.tx)||[]).reduce((s,id)=>s+(B.tx[id]?proMontant(B.tx[id]):0),0));
 const minHeures=l=>((l.src&&l.src.heures)||[]).reduce((s,id)=>s+((S.heures[id]||{}).min||0),0);
-function lignesTriees(d){ return (d.lignes||[]).map((l,i)=>[l,i]).sort((x,y)=>(ligneTotal(y[0])-ligneTotal(x[0]))||(x[1]-y[1])).map(x=>x[0]); }
+/* ordre des lignes : par montant, sauf si Nicolas a déplacé une ligne à la main (d.ordreManuel) */
+function lignesTriees(d){ if(d.ordreManuel) return (d.lignes||[]).slice(); return (d.lignes||[]).map((l,i)=>[l,i]).sort((x,y)=>(ligneTotal(y[0])-ligneTotal(x[0]))||(x[1]-y[1])).map(x=>x[0]); }
 /* prix d'une ligne de matériel = total de ses tickets, quantité d'une ligne d'heures = ses heures, sauf si changé à la main */
 function recalculer(d){ d.lignes=(d.lignes||[]).filter(l=>{ const s=l.src||{};
     /* une ligne qui vient de tickets ou d'heures (src) et n'en a plus disparaît, aussi celles faites avant le 17.12 (sans « auto ») */
@@ -1136,20 +1150,39 @@ function recalculer(d){ d.lignes=(d.lignes||[]).filter(l=>{ const s=l.src||{};
     if(s.tx&&s.tx.length&&!l.manuel) l.prix=String(totTickets(l));
     if(s.heures&&s.heures.length&&!l.manuel) l.qte=String(hDec(minHeures(l)));
     return true; }); }
-function nvLigneMat(d,ids,nom){ const l={id:uid(),desc:nom||(ids.length===1&&B.tx[ids[0]]?nomTx(B.tx[ids[0]]):'Matériel'),qte:'1',unite:'forfait',prix:'0',src:{tx:ids.slice()},auto:true}; d.lignes.push(l); return l; }
+/* sections de la facture (« Heures », « Matériel »…) : titre et sous-total ; les lignes sans section viennent avant */
+const secsDe=d=>d.sections||[];
+const secOk=(d,id)=>!!id&&secsDe(d).some(x=>x.id===id);
+const secParNom=(d,re)=>(secsDe(d).find(x=>re.test(norm(x.nom)))||{}).id;
+function figerOrdre(d){ if(!d.ordreManuel){ d.lignes=lignesTriees(d); d.ordreManuel=true; } }
+const grp=(d,l)=>secOk(d,l.sec)?l.sec:'';
+function bougerLigne(d,lid,dir){ figerOrdre(d); const L=d.lignes, i=L.findIndex(x=>x.id===lid); if(i<0) return false; const g=grp(d,L[i]);
+  let j=i+dir; while(j>=0&&j<L.length&&grp(d,L[j])!==g) j+=dir; if(j<0||j>=L.length) return false; [L[i],L[j]]=[L[j],L[i]]; return true; }
+/* glisser-déposer : après la ligne `apres`, ou en tête de la section `sec` (sec '' = lignes sans section) */
+function deposerLigne(d,lid,apres,sec){ figerOrdre(d); const L=d.lignes, i=L.findIndex(x=>x.id===lid); if(i<0) return; const [l]=L.splice(i,1);
+  if(apres){ const r=L.find(x=>x.id===apres); if(r&&secOk(d,r.sec)) l.sec=r.sec; else delete l.sec; L.splice(L.indexOf(r)+1,0,l); return; }
+  if(sec&&secOk(d,sec)){ l.sec=sec; const k=L.findIndex(x=>x.sec===sec); if(k<0) L.push(l); else L.splice(k,0,l); }
+  else { delete l.sec; L.unshift(l); } }
+const RE_H=/heure|travail|main.d|prestation/, RE_M=/materi|fourniture|achat/;
+function corpsPrint(d,qte){ const row=l=>`<tr><td class="desc">${esc(l.desc||'')}</td><td class="n">${qte(l)}</td><td class="n">${num(l.prix)!=null?fmt(num(l.prix)):''}</td><td class="n">${fmt(ligneTotal(l))}</td></tr>`, L=lignesTriees(d);
+  let h=L.filter(l=>!secOk(d,l.sec)).map(row).join('');
+  for(const x of secsDe(d)){ const ls=L.filter(l=>l.sec===x.id); if(!ls.length) continue;
+    h+=`<tr class="psec"><td colspan="4">${esc(x.nom||'Section')}</td></tr>`+ls.map(row).join('')+`<tr class="psst"><td colspan="3">Sous-total ${esc(x.nom||'')}</td><td class="n">${fmt(sum(ls,ligneTotal))}</td></tr>`; }
+  return h; }
+function nvLigneMat(d,ids,nom,sec){ const l={id:uid(),desc:nom||(ids.length===1&&B.tx[ids[0]]?nomTx(B.tx[ids[0]]):'Matériel'),qte:'1',unite:'forfait',prix:'0',src:{tx:ids.slice()},auto:true}; const sx=secOk(d,sec)?sec:secParNom(d,RE_M); if(sx) l.sec=sx; d.lignes.push(l); return l; }
 function retirerTx(d,id){ for(const l of d.lignes||[]) if(l.src&&l.src.tx) l.src.tx=l.src.tx.filter(x=>x!==id); }
 function lignesMatDe(d){ return (d.lignes||[]).filter(l=>l.src&&l.src.tx); }
 function optDest(d,saufLid){ const ls=lignesMatDe(d).filter(l=>l.id!==saufLid), deja=new Set(ls.map(l=>norm(l.desc))), gs=(S.regl.groupesMat||[]).filter(g=>!deja.has(norm(g)));
   return ls.map(l=>`<option value="l:${l.id}">${esc(l.desc||'Ligne sans nom')}</option>`).join('')+`<option value="new">Nouvelle ligne</option>`+gs.map(g=>`<option value="g:${esc(g)}">Nouvelle ligne « ${esc(g)} »</option>`).join(''); }
-function poserTx(d,id,dest){ retirerTx(d,id);
+function poserTx(d,id,dest,sec){ retirerTx(d,id);
   if(dest.startsWith('l:')){ const l=d.lignes.find(x=>x.id===dest.slice(2)); if(l){ l.src.tx.push(id); if(l.src.tx.length>1&&!l.manuel) l.unite='forfait'; } }
-  else if(dest.startsWith('g:')) nvLigneMat(d,[id],dest.slice(2));
-  else if(dest==='new') nvLigneMat(d,[id]);
+  else if(dest.startsWith('g:')) nvLigneMat(d,[id],dest.slice(2),sec);
+  else if(dest==='new') nvLigneMat(d,[id],null,sec);
   recalculer(d); }
 function retenirGroupe(nom){ const g=String(nom||'').trim(); if(!g||g.length>40) return; S.regl.groupesMat=[g,...(S.regl.groupesMat||[]).filter(x=>norm(x)!==norm(g))].slice(0,20); }
 function ajouterHeures(d){ const m=S.mands[d.mandat]; if(!m) return 0; const c=chiffres(m); if(!c.nf.length) return 0; const ids=c.nf.map(h=>h.id);
   const l=(d.lignes||[]).find(x=>x.src&&x.src.heures&&!x.manuel);
-  if(l) l.src.heures.push(...ids); else d.lignes.push({id:uid(),desc:'Travail',qte:'0',unite:'h',prix:String(tarifDe(m)),src:{heures:ids},auto:true});
+  if(l) l.src.heures.push(...ids); else { const sx=secParNom(d,RE_H); d.lignes.push(Object.assign({id:uid(),desc:'Travail',qte:'0',unite:'h',prix:String(tarifDe(m)),src:{heures:ids},auto:true},sx?{sec:sx}:{})); }
   recalculer(d); return ids.length; }
 function rowFL(d,l,fige){ const s=l.src||{}, o=ui.lo===l.id, det=!!(s.tx||s.heures);
   return `<div class="fl${o?' ouvert':''}" data-lid="${l.id}"><textarea class="fl-d" id="lf-${l.id}-desc" data-lf="desc" rows="1" placeholder="Description" aria-label="Description">${esc(l.desc||'')}</textarea>
@@ -1163,7 +1196,8 @@ function detFL(d,l,fige){ const s=l.src||{}; let h='<div class="fl-det">';
   if(s.heures){ const hs=s.heures.map(id=>S.heures[id]).filter(Boolean).sort((a,b)=>a.date.localeCompare(b.date));
     h+=hs.map(x=>`<div class="tk tk1"><span>${fJour(x.date)}${x.note?' · '+esc(x.note):''}</span><span><span class="mono">${fH(x.min)}</span> <button class="tx-x" data-act="hr-ret" data-lid="${l.id}" data-h="${x.id}" aria-label="Retirer ces heures de la facture">✕</button></span></div>`).join('');
     if(l.manuel&&Math.abs(num(l.qte)-hDec(minHeures(l)))>0.004) h+=`<p class="aide">Quantité changée à la main · heures notées : <b class="mono">${fH(minHeures(l))}</b> <button class="lien" data-act="fl-auto" data-lid="${l.id}">Revenir aux heures</button></p>`; }
-  h+=`<div class="row-btns"><button class="btn-sup" data-act="fl-sup" data-lid="${l.id}">Supprimer la ligne${s.tx||s.heures?' (retour dans « Reste à facturer »)':''}</button></div></div>`;
+  h+=`<label class="fl-sec">Section <select class="in" data-secl="${l.id}"><option value="">Sans section</option>${secsDe(d).map(x=>`<option value="${x.id}"${x.id===l.sec?' selected':''}>${esc(x.nom||'Section')}</option>`).join('')}<option value="__new">Nouvelle section…</option></select></label>`;
+  h+=`<div class="row-btns"><button class="btn2" data-act="fl-haut" data-lid="${l.id}" aria-label="Monter la ligne">↑ Monter</button><button class="btn2" data-act="fl-bas" data-lid="${l.id}" aria-label="Descendre la ligne">↓ Descendre</button><button class="btn-sup" data-act="fl-sup" data-lid="${l.id}">Supprimer la ligne${s.tx||s.heures?' (retour dans « Reste à facturer »)':''}</button></div></div>`;
   return h; }
 function vDoc(id){
   const d=S.docs[id]; if(!d) return `<button class="retour" data-act="retour">← ${esc(pileLabel())}</button><div class="vide">Ce document n’existe plus.</div>`;
@@ -1184,8 +1218,8 @@ ${manque.length?`<p class="aide">Pas de QR-facture : il manque ${manque.join(', 
 <input class="fe-obj" id="df-objet" data-df="objet" value="${esc(d.objet||'')}" placeholder="Objet" autocomplete="off" autocapitalize="sentences">
 <textarea class="fe-txt" id="df-intro" data-df="intro" rows="1" placeholder="Texte d’introduction (facultatif)">${esc(d.intro||'')}</textarea>
 <div class="fl fl-h" aria-hidden="true"><span>Description</span><span>Qté</span><span>Unité</span><span>Prix</span><span>Montant</span><span></span></div>
-${L.map(l=>rowFL(d,l)).join('')||'<p class="aide" style="padding:8px 0">Pas encore de ligne : ajoute-en une, ou prends dans « Reste à facturer ».</p>'}
-<div class="row-btns" style="margin-top:6px"><button class="btn2" data-act="l-add">+ Ligne</button>${!fac&&m&&tarifDe(m)?`<button class="btn2" data-act="l-forfait">+ Heures estimées</button>`:''}</div>
+${L.filter(l=>!secOk(d,l.sec)).map(l=>rowFL(d,l)).join('')}${secsDe(d).map((x,i)=>{ const ls=L.filter(l=>l.sec===x.id); return `<div class="fsec" data-sech="${x.id}"><input class="fsec-n" id="sec-${x.id}" data-secnom="${x.id}" value="${esc(x.nom||'')}" placeholder="Nom de la section" aria-label="Nom de la section" autocomplete="off" autocapitalize="sentences"><b class="mono">${fmt(sum(ls,ligneTotal))}</b>${i?`<button class="fl-o" data-act="sec-up" data-sec="${x.id}" aria-label="Monter la section">↑</button>`:'<span></span>'}<button class="fl-o" data-act="sec-sup" data-sec="${x.id}" aria-label="Supprimer la section (ses lignes restent)">✕</button></div>${ls.map(l=>rowFL(d,l)).join('')}<button class="fsec-add" data-act="l-add" data-sec="${x.id}">+ Ligne dans ${esc(x.nom||'cette section')}</button>`; }).join('')}${L.length?'':'<p class="aide" style="padding:8px 0">Pas encore de ligne : ajoute-en une, ou prends dans « Reste à facturer ».</p>'}
+<div class="row-btns" style="margin-top:6px"><button class="btn2" data-act="l-add">+ Ligne</button><button class="btn2" data-act="sec-add">+ Section</button>${d.ordreManuel&&L.length>1?`<button class="btn2" data-act="tri-montant">Trier par montant</button>`:''}${!secsDe(d).length&&L.some(l=>l.src&&l.src.heures)&&L.some(l=>l.src&&l.src.tx)?`<button class="btn2" data-act="sec-auto">Sections Heures et Matériel</button>`:''}${!fac&&m&&tarifDe(m)?`<button class="btn2" data-act="l-forfait">+ Heures estimées</button>`:''}</div>
 <div class="dtot"><span>Total CHF</span><b class="mono" id="dt">${fmt(docTotal(d))}</b></div><p class="aide" id="d-arr"${R().arrondi&&docBrut(d)!==docTotal(d)?'':' hidden'}>Arrondi aux 5 centimes (somme des lignes : <span id="d-brut">${fmt(docBrut(d))}</span>).</p>
 <textarea class="fe-txt" id="df-note" data-df="note" rows="1" placeholder="Texte en bas (facultatif)">${esc(d.note||'')}</textarea>
 <p class="fe-cond">${esc(fac?conditions(d):'Valable jusqu’au '+fDate(echeance(d))+'.')}${R().tva?' '+esc(R().tva):''}</p></section>`;
@@ -1259,7 +1293,7 @@ function docHtml(d,edit){
   let h=`<div class="a4-corps"><div class="dh"><div class="emet"><b>${esc(e.nom||'(ton nom : ⚙ Réglages)')}</b>${e.sous?`<span class="st">${esc(e.sous)}</span>`:''}${adresseL({rue:e.rue,npa:e.npa,lieu:e.lieu})}${contact?'<br><br>'+contact:''}</div>${dest?`<div class="dest">${dest}</div>`:''}</div>
 <p class="dlieu">${esc(e.lieu||'')}${e.lieu?', le ':''}${fLong(d.date||today())}</p>
 <h1 class="dtitre">${fac?'Facture':'Devis'} ${esc(d.num||'')}</h1>${edit?`<p class="dobj">${edC('objet',d.objet,'Objet (facultatif)',null,true)}</p><div class="dintro dnote">${edC('intro',d.intro,'Texte d’introduction (facultatif)',null,true)}</div>`:`${d.objet?`<p class="dobj">${esc(d.objet)}</p>`:''}${d.intro?`<p class="dintro dnote">${esc(d.intro)}</p>`:''}`}
-<table class="dl"><thead><tr><th>Description</th><th class="n">Quantité</th><th class="n">Prix</th><th class="n">Montant CHF</th>${edit?'<th class="ap-x"></th>':''}</tr></thead><tbody>${lignesTriees(d).map(l=>edit?`<tr data-lid="${l.id}"><td class="desc">${edC('desc',l.desc,'Description',l.id,true)}${l.src&&l.src.tx?`<button class="ap-src lien" data-act="l-detail" data-lid="${l.id}">↳ ${pl(l.src.tx.length,'ticket')} de la Banque</button>`:''}</td><td class="n">${edC('qte',l.qte,'1',l.id)} ${edC('unite',l.unite,'unité',l.id)}</td><td class="n">${edC('prix',l.prix,'0.00',l.id)}</td><td class="n" data-lt="${l.id}">${fmt(ligneTotal(l))}</td><td class="ap-x"><button data-act="ap-sup" data-lid="${l.id}" aria-label="Supprimer la ligne">✕</button></td></tr>`:`<tr><td class="desc">${esc(l.desc||'')}</td><td class="n">${qte(l)}</td><td class="n">${num(l.prix)!=null?fmt(num(l.prix)):''}</td><td class="n">${fmt(ligneTotal(l))}</td></tr>`).join('')}${edit?`<tr class="ap-add"><td colspan="5"><button data-act="ap-add">+ Ligne</button></td></tr>`:''}</tbody>
+<table class="dl"><thead><tr><th>Description</th><th class="n">Quantité</th><th class="n">Prix</th><th class="n">Montant CHF</th>${edit?'<th class="ap-x"></th>':''}</tr></thead><tbody>${corpsPrint(d,qte)}</tbody>
 <tfoot><tr data-arr${r.arrondi&&brut!==T?'':' hidden'}><td colspan="3">Arrondi</td><td class="n" data-ap="arr">${fmt(r2(T-brut),true)}</td></tr><tr class="tot"><td colspan="3">Total CHF</td><td class="n" data-ap="tot">${fmt(T)}</td></tr></tfoot></table>
 <p class="dcond">${fac?esc(conditions(d)):'Ce devis est valable jusqu’au '+fDate(echeance(d))+'.'}${r.tva?' '+esc(r.tva):''}${fac&&ibanOk(e.iban)?'<br>IBAN '+ibanJoli(e.iban)+(e.nom?' · '+esc(e.nom):''):''}</p>${edit?`<div class="dnote">${edC('note',d.note,'Texte en bas (facultatif)',null,true)}</div>`:d.note?`<p class="dnote">${esc(d.note)}</p>`:''}${r.pied?`<p class="dpied">${esc(r.pied)}</p>`:''}
 ${fac?'':`<div class="dsign"><div>Lieu et date</div><div>Bon pour accord : signature</div></div>`}</div>`;
@@ -1531,7 +1565,6 @@ function dansChrono(){ const c=carteChrono(); montrer(sh('Chrono')+(c||'<p class
 function chronoStop(silencieux){ const c=S.chrono; if(!c) return; const min=Math.round((Date.now()-new Date(c.debut))/60000); S.chrono=null;
   if(min>=1&&S.mands[c.mandat]){ const id=uid(); S.heures[id]={id,mandat:c.mandat,date:jourDe(c.debut),min,note:(c.note||'').trim(),fact:true,src:'chrono',cree:nowIso()}; save(); toucherProjet(c.mandat); render(); if(!silencieux) toast(fH(min)+' notées sur '+S.mands[c.mandat].nom,'Modifier',()=>ouvrirHeure(id)); }
   else { save(); render(); if(!silencieux) toast('Moins d’une minute : rien de noté'); } }
-function bougerLigne(d,lid,k){ const L=d.lignes, i=L.findIndex(l=>l.id===lid), j=i+k; if(i<0||j<0||j>=L.length) return; [L[i],L[j]]=[L[j],L[i]]; save(); render(); }
 function majTotaux(d){ const t=document.getElementById('dt'); if(t) t.textContent=fmt(docTotal(d)); const ar=document.getElementById('d-arr'); if(ar){ ar.hidden=!(R().arrondi&&docBrut(d)!==docTotal(d)); const b=document.getElementById('d-brut'); if(b) b.textContent=fmt(docBrut(d)); }
   const e=document.getElementById('df-ech'); if(e) e.textContent='→ '+fDate(echeance(d)); }
 function exporter(){ const blob=new Blob([JSON.stringify({app:'mine',le:nowIso(),donnees:rowsOf(S)},null,1)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='la-mine-'+today()+'.json'; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500); }
@@ -1617,13 +1650,20 @@ document.addEventListener('click',e=>{
     case 'd-refuse': { const d=S.docs[id]; d.etat='refuse'; save(); render(); break; }
     case 'd-impaye': { const d=S.docs[id]; d.etat='envoyee'; d.paye_le=null; d.paiement=null; save(); render(); break; }
     case 'd-retablir': { const d=S.docs[id]; d.etat=d.envoye_le?'envoyee':'brouillon'; save(); render(); break; }
-    case 'd-facture': { const dv=S.docs[id], f=creerDoc('facture',dv.mandat,false); f.client=dv.client; f.objet=dv.objet; f.intro=''; f.lignes=(dv.lignes||[]).map(l=>({id:uid(),desc:l.desc,qte:l.qte,unite:l.unite,prix:l.prix})); f.devis=dv.id; dv.facture=f.id; if(dv.etat!=='accepte') dv.etat='accepte'; save(); allerPage('doc',f.id); toast('Facture créée depuis le devis '+dv.num); break; }
-    case 'd-dup': { const s=S.docs[id], d=creerDoc(s.type,s.mandat,false); Object.assign(d,{client:s.client,objet:s.objet,intro:s.intro,note:s.note,lignes:(s.lignes||[]).map(l=>({id:uid(),desc:l.desc,qte:l.qte,unite:l.unite,prix:l.prix}))}); save(); allerPage('doc',d.id); toast('Copie créée : '+d.num); break; }
+    case 'd-facture': { const dv=S.docs[id], f=creerDoc('facture',dv.mandat,false); f.client=dv.client; f.objet=dv.objet; f.intro=''; f.sections=(dv.sections||[]).map(x=>({...x})); if(dv.ordreManuel) f.ordreManuel=true; f.lignes=(dv.lignes||[]).map(l=>Object.assign({id:uid(),desc:l.desc,qte:l.qte,unite:l.unite,prix:l.prix},l.sec?{sec:l.sec}:{})); f.devis=dv.id; dv.facture=f.id; if(dv.etat!=='accepte') dv.etat='accepte'; save(); allerPage('doc',f.id); toast('Facture créée depuis le devis '+dv.num); break; }
+    case 'd-dup': { const s=S.docs[id], d=creerDoc(s.type,s.mandat,false); Object.assign(d,{client:s.client,objet:s.objet,intro:s.intro,note:s.note,sections:(s.sections||[]).map(x=>({...x})),ordreManuel:s.ordreManuel||undefined,lignes:(s.lignes||[]).map(l=>Object.assign({id:uid(),desc:l.desc,qte:l.qte,unite:l.unite,prix:l.prix},l.sec?{sec:l.sec}:{}))}); save(); allerPage('doc',d.id); toast('Copie créée : '+d.num); break; }
     case 'd-sup': case 'd-annuler': { const d=S.docs[id]; if(!ed||ed.supD!==id){ ed=ed||{}; ed.supD=id; render(); break; } ed=null;
       if(act==='d-annuler'){ d.etat='annulee'; save(); render(); toast('Facture annulée'); break; }
       const s=snap(); delete S.docs[id]; Object.values(S.docs).forEach(x=>{ if(x.facture===id) x.facture=null; }); save(); retour(); toast(d.num+' supprimé','Annuler',()=>restaurer(s)); break; }
-    case 'l-add': { const d=docCourant(); if(!d) break; const l={id:uid(),desc:'',qte:'1',unite:'',prix:''}; d.lignes=d.lignes||[]; d.lignes.push(l); save(); render(); focus1('lf-'+l.id+'-desc'); break; }
+    case 'l-add': { const d=docCourant(); if(!d) break; const l={id:uid(),desc:'',qte:'1',unite:'',prix:''}; if(secOk(d,b.dataset.sec)) l.sec=b.dataset.sec; d.lignes=d.lignes||[]; d.lignes.push(l); save(); render(); focus1('lf-'+l.id+'-desc'); break; }
     case 'l-heures': case 'rf-heures': { const d=docCourant(); if(d&&ajouterHeures(d)){ save(); render(); } break; }
+    case 'sec-add': { const d=docCourant(); if(!d) break; const x={id:uid(),nom:''}; d.sections=[...secsDe(d),x]; save(); render(); focus1('sec-'+x.id); break; }
+    case 'sec-up': { const d=docCourant(); if(!d) break; const S2=secsDe(d), i=S2.findIndex(x=>x.id===b.dataset.sec); if(i>0){ [S2[i-1],S2[i]]=[S2[i],S2[i-1]]; save(); render(); } break; }
+    case 'sec-sup': { const d=docCourant(); if(!d) break; const av=JSON.stringify({s:d.sections,l:d.lignes.map(l=>[l.id,l.sec])}); d.sections=secsDe(d).filter(x=>x.id!==b.dataset.sec); d.lignes.forEach(l=>{ if(l.sec===b.dataset.sec) delete l.sec; }); save(); render();
+      toast('Section supprimée (ses lignes restent)','Annuler',()=>{ const o=JSON.parse(av); d.sections=o.s; const m=new Map(o.l); d.lignes.forEach(l=>{ const v=m.get(l.id); if(v) l.sec=v; }); save(); render(); }); break; }
+    case 'sec-auto': { const d=docCourant(); if(!d) break; const h={id:uid(),nom:'Heures'}, mt={id:uid(),nom:'Matériel'}; d.sections=[h,mt]; d.lignes.forEach(l=>{ if(l.src&&l.src.heures) l.sec=h.id; else if(l.src&&l.src.tx) l.sec=mt.id; }); save(); render(); toast('Sections créées : les autres lignes se rangent avec ▸ › Section'); break; }
+    case 'fl-haut': case 'fl-bas': { const d=docCourant(); if(!d) break; if(bougerLigne(d,b.dataset.lid,act==='fl-haut'?-1:1)){ save(); render(); } break; }
+    case 'tri-montant': { const d=docCourant(); if(!d) break; delete d.ordreManuel; save(); render(); break; }
     case 'fl-o': ui.lo=ui.lo===b.dataset.lid?null:b.dataset.lid; render(); break;
     case 'fl-auto': { const d=docCourant(), l=d&&d.lignes.find(x=>x.id===b.dataset.lid); if(!l) break; l.manuel=false; recalculer(d); save(); render(); break; }
     case 'fl-sup': { const d=docCourant(); if(!d) break; const i=d.lignes.findIndex(x=>x.id===b.dataset.lid); if(i<0) break; const [l]=d.lignes.splice(i,1); ui.lo=null; save(); render(); toast('Ligne supprimée','Annuler',()=>{ d.lignes.splice(i,0,l); save(); render(); }); break; }
@@ -1642,8 +1682,6 @@ document.addEventListener('click',e=>{
       break; }
     case 'l-forfait': { const d=docCourant(); const m=d&&S.mands[d.mandat]; if(!m) break; const l={id:uid(),desc:'Travail (estimation)',qte:'',unite:'h',prix:String(tarifDe(m))}; d.lignes.push(l); save(); render(); focus1('lf-'+l.id+'-qte'); break; }
     case 'l-sup': { const d=docCourant(); if(!d) break; const i=d.lignes.findIndex(l=>l.id===b.dataset.lid); if(i<0) break; const [l]=d.lignes.splice(i,1); save(); render(); toast('Ligne supprimée','Annuler',()=>{ d.lignes.splice(i,0,l); save(); render(); }); break; }
-    case 'l-haut': { const d=docCourant(); if(d) bougerLigne(d,b.dataset.lid,-1); break; }
-    case 'l-bas': { const d=docCourant(); if(d) bougerLigne(d,b.dataset.lid,1); break; }
     case 'payer': vPayer(id); break;
     case 'p-tx': { ed.tx=b.dataset.tx; const t=B.tx[ed.tx]; ed.date=t?t.date:val('p-date')||today(); vPayer(ed.id); break; }
     case 'p-ok': { const d=S.docs[ed.id]; marquerPayee(d,ed.tx,val('p-date')||today()); fermer(); render(); toast(d.num+' payée 👏'); break; }
@@ -1676,6 +1714,7 @@ document.addEventListener('input',e=>{
   if(t.id==='r-iban'){ const v=ibanNet(t.value), o=document.getElementById('r-ibok'); if(o) o.innerHTML=!v?'':ibanOk(v)?'<span class="ok">✓ IBAN valable</span>':v.length>=21?'<span class="neg">⚠ IBAN pas valable</span>':''; return; }
   const d=docCourant(); if(!d) return;
   if(t.dataset.df&&t.dataset.df!=='client'){ d[t.dataset.df]=t.value; saveSoon(); majTotaux(d); return; }
+  if(t.dataset.secnom){ const x=secsDe(d).find(y=>y.id===t.dataset.secnom); if(x){ x.nom=t.value; saveSoon(); } return; }
   if(t.dataset.lf){ const lid=t.closest('[data-lid]').dataset.lid, l=(d.lignes||[]).find(x=>x.id===lid); if(!l) return; const k=t.dataset.lf;
     if((k==='qte'||k==='prix')&&/[#‚，٫،､﹐]/.test(t.value)){ const p0=t.selectionStart; t.value=normMontant(t.value); try{ t.setSelectionRange(p0,p0); }catch(err){} }
     l[k]=t.value; if((k==='prix'&&l.src&&l.src.tx)||(k==='qte'&&l.src&&l.src.heures)) l.manuel=true; saveSoon();
@@ -1690,8 +1729,11 @@ document.addEventListener('change',e=>{ const t=e.target;
     const a=S.acts[v]; if(!a) return; const id=uid(); S.mands[id]={id,activite:a.id,nom:p.name,client:'',etat:etatDeProjet(p),debut:today(),fin:'',tarif:'',note:'',taches:[],cree:nowIso(),projet:p.id};
     if(!a.domaine&&p.parent&&dom(p.parent)) a.domaine=p.parent; save(); render(); toast(p.name+' · mandat de '+a.nom); return; }
   if(t.id==='df-client'){ const d=docCourant(); if(!d) return; if(t.value==='__new'){ ui.nvClient=d.id; render(); focus1('nc-org'); return; } ui.nvClient=null; d.client=t.value; save(); render(); return; }
+  if(t.dataset&&t.dataset.secl){ const d=docCourant(), l=d&&d.lignes.find(x=>x.id===t.dataset.secl); if(!l) return;
+    if(t.value==='__new'){ const x={id:uid(),nom:''}; d.sections=[...secsDe(d),x]; l.sec=x.id; save(); render(); focus1('sec-'+x.id); return; }
+    if(t.value) l.sec=t.value; else delete l.sec; save(); render(); return; }
   if(t.dataset&&(t.dataset.dest||t.dataset.ajout)){ const d=docCourant(), v=t.value, tx=t.dataset.dest||t.dataset.ajout; if(!d||!v) return;
-    if(v==='out') retirerTx(d,tx); else if(v==='non'){ S.liens[tx]=Object.assign({id:tx,mandat:d.mandat},S.liens[tx]||{},{refact:false}); } else poserTx(d,tx,v);
+    if(v==='out') retirerTx(d,tx); else if(v==='non'){ S.liens[tx]=Object.assign({id:tx,mandat:d.mandat},S.liens[tx]||{},{refact:false}); } else poserTx(d,tx,v,t.dataset.lid?(d.lignes.find(x=>x.id===t.dataset.lid)||{}).sec:undefined);
     if(v.startsWith('g:')) retenirGroupe(v.slice(2)); recalculer(d); save(); render(); return; }
   if(t.dataset&&t.dataset.lf==='desc'){ const d=docCourant(), l=d&&(d.lignes||[]).find(x=>x.id===t.closest('[data-lid]').dataset.lid); if(l&&l.src&&l.src.tx&&l.src.tx.length>1) { retenirGroupe(l.desc); save(); } }
   if(t.dataset&&t.dataset.lienA&&ed&&ed.k==='liens'){ ed.R.acts[t.dataset.lienA]=t.value; return; }
@@ -1707,6 +1749,24 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.type!=='checkbox'){ const s=$sheet.querySelector('.btn[data-act^="sauver"]'); if(s){ e.preventDefault(); s.click(); } }
 });
 $scrim.addEventListener('click',e=>{ if(e.target===$scrim) fermer(); });
+/* glisser une ligne de facture par sa poignée ▸ (un simple clic ouvre toujours la ligne) */
+let gl=null, glFin=0;
+document.addEventListener('click',e=>{ if(glFin&&Date.now()-glFin<500){ glFin=0; e.stopPropagation(); e.preventDefault(); } },true);
+document.addEventListener('pointerdown',e=>{ const b=e.target.closest&&e.target.closest('.feuille .fl-o[data-lid]'); if(!b||e.button>0) return;
+  gl={lid:b.dataset.lid, y0:e.clientY, row:b.closest('.fl'), go:false, cible:null, b}; });
+document.addEventListener('pointermove',e=>{ if(!gl) return; const dy=e.clientY-gl.y0;
+  if(!gl.go){ if(Math.abs(dy)<7) return; gl.go=true; try{ gl.b.setPointerCapture(e.pointerId); }catch(_){} gl.row.classList.add('glisse'); document.body.classList.add('glisse-en-cours'); }
+  e.preventDefault(); if(e.clientY<70) scrollBy(0,-14); else if(e.clientY>innerHeight-70) scrollBy(0,14);
+  gl.row.style.transform=`translateY(${e.clientY-gl.y0}px)`;
+  const items=[...document.querySelectorAll('.feuille .fl[data-lid], .feuille .fsec[data-sech]')].filter(x=>x!==gl.row);
+  let c=null; for(const x of items){ const r=x.getBoundingClientRect(); if(r.top+r.height/2<e.clientY) c=x; }
+  if(gl.cible!==c){ if(gl.cible) gl.cible.classList.remove('cible-ap'); gl.cible=c; if(c) c.classList.add('cible-ap'); } },{passive:false});
+function finGlisse(ok){ if(!gl) return; const g=gl; gl=null; if(!g.go) return; glFin=Date.now(); setTimeout(()=>{ glFin=0; },0);
+  g.row.classList.remove('glisse'); g.row.style.transform=''; document.body.classList.remove('glisse-en-cours'); if(g.cible) g.cible.classList.remove('cible-ap');
+  const d=docCourant(); if(!ok||!d) return;
+  if(!g.cible) deposerLigne(d,g.lid,null,''); else if(g.cible.dataset.sech) deposerLigne(d,g.lid,null,g.cible.dataset.sech); else deposerLigne(d,g.lid,g.cible.dataset.lid);
+  save(); render(); }
+document.addEventListener('pointerup',()=>finGlisse(true)); document.addEventListener('pointercancel',()=>finGlisse(false));
 setInterval(()=>{ if(S.chrono) document.querySelectorAll('[data-chrono]').forEach(el=>{ el.textContent=fChrono(S.chrono.debut); }); },1000);
 
 /* =============================== Démarrage =============================== */
