@@ -492,8 +492,8 @@ function vRoutine(){
   if(k==='journal'){ const o=objectifs(Pr), ev=(B['w:'+Pr]||{}).obj||{};
     const L=[['principal','Objectif principal'],['secondaire','Objectif secondaire'],['conseil','Conseil']];
     const rang=([k,l])=>`<div class="eval"><span class="q">${o[k]?esc(o[k]):'<i>pas noté</i>'}<small>${l}</small></span><span class="choix">${[['oui','oui'],['moitie','à moitié'],['non','non']].map(([v,t])=>`<button type="button" data-r="obj" data-k="${k}" data-v="${v}" aria-pressed="${ev[k]===v}">${t}</button>`).join('')}</span></div>`;
-    if(R.note==null){ const id=(B['w:'+Pr]||{}).retenu; R.note=id&&B['n:'+id]?B['n:'+id].t:''; }
-    c=tete('Le journal','Ce que tu retiens de la '+esc(wkLabel(Pr))+'. Et tes objectifs : atteints ?')+`<div class="boite"><span class="eyebrow">Objectifs et conseil S${wkNum(Pr)}</span>${L.map(rang).join('')}</div><textarea class="libre" id="i-retenu" placeholder="Ce que je retiens de la semaine…" aria-label="Ce que je retiens de la semaine">${esc(R.note)}</textarea>`; }
+    /* 20.12 (inventaire lot 2, décision 2) : le Journal part (Nicolas le tient sur papier) ; l'étape ne garde que le bilan des objectifs */
+    c=tete('Les objectifs','Tes objectifs de la '+esc(wkLabel(Pr))+' : atteints ?')+`<div class="boite"><span class="eyebrow">Objectifs et conseil S${wkNum(Pr)}</span>${L.map(rang).join('')}</div>`; }
   if(k==='sport'){ const F=forgeBilan(Pr), r=s=>{ const f=s.st.feel||{}; const t=RESS.filter(([k])=>typeof f[k]==='number').map(([k,l,u])=>l+' '+f[k]+u).join(' · ');
       return `<div class="eval"><span class="q" style="font-size:15px">${s.st.done?'✓':'✗'} ${esc(s.t||'Séance')}<small>${s.st.done?(t||'ressenti pas noté'):'pas faite'}</small></span></div>`; };
     const m=RESS.slice(0,2).map(([k,l,u])=>{ const v=F.moy(k); return v==null?'':l+' '+v+u; }).filter(Boolean).join(' · ');
@@ -742,7 +742,7 @@ function texteClaude(N,Pr){
   const L=['SEMAINE '+wkNum(N)+' '+wkLabel(N).replace(/^S\d+ /,''), 'BILAN S'+wkNum(Pr)+' : stress '+(w.stress!=null?w.stress:(w.calme!=null?11-w.calme:'?'))+'/10'+' · énergie '+(w.energie||'?')+' · productivité '+(w.prod||'?')];
   const ob=[['principal','principal'],['secondaire','secondaire'],['conseil','conseil']].filter(([k])=>o[k]||ev[k]).map(([k,l])=>'- '+l+(o[k]?' (« '+o[k]+' »)':'')+' : '+(EV[ev[k]]||'?'));
   if(ob.length) L.push('OBJECTIFS S'+wkNum(Pr)+' :',...ob);
-  const ret=w.retenu&&B['n:'+w.retenu]?B['n:'+w.retenu].t:''; if(ret) L.push('JOURNAL S'+wkNum(Pr)+' : '+ret);
+  /* « ce que je retiens » n'est plus repris (20.12, décision 2 du lot 2) */
   if(etapesActives().includes('sport')){ const F=forgeBilan(Pr), mo=RESS.slice(0,3).map(([k,l,u])=>{ const v=F.moy(k); return v==null?'':l+' '+v+u; }).filter(Boolean);
     const bl=[[F.poids,'poids ',' kg'],[F.taille,'tour de taille ',' cm'],[F.forme,'forme ','/5'],[F.confiance,'confiance sauts ','/5'],[F.douleur,'douleur max ','/10']].filter(([v])=>v!=null&&v!=='').map(([v,l,u])=>l+v+u);
     L.push('FORGE S'+wkNum(Pr)+' : '+F.faites.length+'/'+F.S.length+' séances faites'+(F.S.length?' ('+F.S.map(s=>(s.st.done?'✓ ':'✗ ')+(s.t||'Séance')).join(' ; ')+')':'')+(mo.length?' · moyennes : '+mo.join(', '):'')+(bl.length?' · '+bl.join(', '):'')+(F.notes?' · remarques : '+F.notes.replace(/\s*\n\s*/g,' / '):'')); }

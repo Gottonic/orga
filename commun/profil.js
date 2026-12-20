@@ -25,7 +25,7 @@
   ];
   /* étapes de « Ma semaine » / de la routine du lundi, dans l'ordre (index.html : CLES) */
   const ETAPES = [
-    ['humeur', 'Bilan : ta semaine passée'], ['journal', 'Bilan : le journal et les objectifs'], ['sport', 'Bilan : la Forge'], ['boites', 'Admin : vider les boîtes'],
+    ['humeur', 'Bilan : ta semaine passée'], ['journal', 'Bilan : les objectifs'], ['sport', 'Bilan : la Forge'], ['boites', 'Admin : vider les boîtes'],
     ['banque', 'Admin : le point de la Banque'], ['report', 'Les tâches pas faites'], ['vide', 'Tri du vide-tête'],
     ['deuxmin', 'Les tâches de 2 minutes'], ['agenda', 'L’agenda (Proton)'], ['projets', 'Placer les projets'],
     ['forge', 'Placer les entraînements'], ['taches', 'Placer les tâches'], ['claude', 'Le texte pour Claude'],
