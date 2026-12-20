@@ -281,10 +281,14 @@ async function envoyer(table,key,data){
 let envoi=false;
 async function vider(){
   if(envoi||!sb||!UID||!navigator.onLine) return; const L=attente(); if(!L.length) return; envoi=true;
-  try{ for(const x of L){ const {error}=await sb.from(x.table).upsert({user_id:UID,key:x.key,data:x.data,deleted:x.data==null},{onConflict:'user_id,key'}); if(error) throw error;
-      setAttente(attente().filter(y=>!(y.table===x.table&&y.key===x.key&&JSON.stringify(y.data)===JSON.stringify(x.data)))); } sync=''; }
-  catch(e){ sync=(e&&e.message)||String(e); setTimeout(vider,15000); }
-  envoi=false; }
+  /* 20.12 : on repasse tant qu'il reste quelque chose : ce qui est écrit pendant un envoi (ex. les trois objectifs, enregistrés
+     d'un coup) n'attend plus le prochain changement pour partir — avant, seul le premier partait et l'autre appareil n'en voyait qu'un */
+  let ok=true;
+  try{ for(let tour=0;tour<20;tour++){ const L2=tour?attente():L; if(!L2.length) break;
+      for(const x of L2){ const {error}=await sb.from(x.table).upsert({user_id:UID,key:x.key,data:x.data,deleted:x.data==null},{onConflict:'user_id,key'}); if(error) throw error;
+        setAttente(attente().filter(y=>!(y.table===x.table&&y.key===x.key&&JSON.stringify(y.data)===JSON.stringify(x.data)))); } } sync=''; }
+  catch(e){ ok=false; sync=(e&&e.message)||String(e); setTimeout(vider,15000); }
+  envoi=false; if(ok&&attente().length) setTimeout(vider,0); }
 function ecrireB(key,data){ if(data==null) delete B[key]; else B[key]=data; garder(); envoyer('biblio_rows',key,data); }
 
 /* --------- lecture --------- */
@@ -1012,6 +1016,8 @@ function calJour(){ if(!CAL) return; const m=Projets.lundi(CUR()); CAL.charger(m
   if(s&&s.user&&LIEN) vMotDePasse(LIEN,s.user);
   else if(s&&s.user) await entrer(s.user); else vLogin(LIEN_ERR?'Ce lien ne marche plus (déjà utilisé ou trop vieux). Demande-en un nouveau avec « Mot de passe oublié ? ».':'');
   addEventListener('online',()=>{ vider(); tirer().then(render); });
+  /* ce qui est resté en attente sur l'appareil part au démarrage et quand l'app passe en arrière-plan (20.12) */
+  vider(); document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='hidden') vider(); });
   document.addEventListener('visibilitychange',()=>{ if(UID&&document.visibilityState==='visible'){ calJour(); album(); Promise.all([tirer(),PB.tirer()]).then(()=>{ PROFIL=null; if($plein.hidden) render(); }); } });
   setInterval(()=>{ if(UID&&CHRONO&&$plein.hidden&&document.visibilityState==='visible') render(); },30000);
 })();
