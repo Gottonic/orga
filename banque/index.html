@@ -235,6 +235,8 @@ input[type=checkbox]{accent-color:var(--acc)}
 .etape .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .etape.ok .tx b{color:var(--muted);font-weight:600}
 .etape .act{flex:none;align-self:center}
+/* téléphone : le bouton passe sous le texte, à gauche, pour que le + (en bas à droite) ne le cache pas (20.12) */
+@media (max-width:799px){.etape{flex-wrap:wrap}.etape .tx{flex:1 1 calc(100% - 40px)}.etape .act{align-self:flex-start;margin-left:40px}}
 .docs{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0 10px}
 .doc{position:relative}
 .doc-v{width:76px;height:76px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:var(--tile);padding:0;display:grid;place-items:center;flex:none;color:var(--text);--muted:var(--ink-3)}
@@ -614,7 +616,16 @@ function vOps(){
 }
 
 /* =============================== Page d'un compte =============================== */
-function srcDe(c){ return c.id==='yuh'?'yuh':String(c.id).startsWith('bas')?'bas':null; }
+/* Banque d'un compte (20.12, inventaire lot 2) : réglage « Banque » de la fiche (c.banque = 'bas' | 'yuh' | ''), sinon les identifiants des comptes de Nicolas (yuh, bas-…) */
+function banqueDe(c){ if(!c) return null; if(c.banque!=null) return c.banque||null; return c.id==='yuh'?'yuh':String(c.id).startsWith('bas')?'bas':null; }
+function srcDe(c){ return banqueDe(c); }
+const bqId=id=>banqueDe(S.comptes[id]);
+/* le compte d'une banque pour un rôle (courant, epargne, placements) ; chez Nicolas, ses identifiants habituels */
+function compteRole(src,role,defaut){
+  if(S.comptes[defaut]&&bqId(defaut)===src) return defaut;
+  const L=comptesTri().filter(c=>banqueDe(c)===src), ok=c=>{ const x=typeDe(c); return role==='courant'?(x==='courant'||!x):x===role; };
+  const f=L.find(ok); return f?f.id:(role==='courant'&&L.length&&!L.some(c=>typeDe(c)==='courant')?L[0].id:defaut); }
+function compteEspeces(){ return S.comptes.especes?'especes':((comptesTri().find(c=>typeDe(c)==='especes')||{}).id||'especes'); }
 function premierJour(c){ let d=c.date_initiale||today(); for(const t of Object.values(S.tx)) if(t.compte===c.id&&t.date<d) d=t.date; return d; }
 function valeurLe(c){ if(c.valeur_le) return c.valeur_le; let d=''; for(const t of Object.values(S.tx)) if(t.compte===c.id&&t.cat===AJU&&t.tiers==='Variation de valeur'&&t.date>d) d=t.date; return d||null; }
 /* valeur d'un placement : en devise, on garde la valeur ; en CHF, la différence devient une ligne « Variation de valeur » (ni dépense ni revenu) */
@@ -683,12 +694,13 @@ function depSemaine(a,z){ let s=0; const parCat={};
 function pointSemaine(){
   const t=today(), L=lundiDe(t); if(S.regl.point===L||!Object.keys(S.tx).length) return '';
   const plus=(d,n)=>isoD(new Date(Date.parse(d+'T12:00')+n*864e5)), a=plus(L,-7), z=plus(L,-1);
-  const yi=S.regl.yuhImport, yuhOk=!!(yi&&yi.le>=L), db=dernier('bas'), basRetard=!!S.comptes['bas-cc']&&(!db||jours(t,db)>35);
+  const yi=S.regl.yuhImport, yuhOk=!!(yi&&yi.le>=L), db=dernier('bas'), aYuh=comptesDe('yuh').length>0, bi=S.regl.basImport, basSeule=!aYuh&&comptesDe('bas').length>0, basOk=!!(bi&&bi.le>=L), basRetard=aYuh&&comptesDe('bas').length>0&&(!db||jours(t,db)>35);
   const nC=aClasser().length, nO=orphelines().length;
   const esp=comptesTri().find(c=>typeDe(c)==='especes'), espOk=!esp||S.regl.especesVu===L;
   const E=[];
   const rel=releves();
-  if(S.comptes.yuh) E.push([yuhOk,'Importer le relevé Yuh',yuhOk?'Fait, jusqu’au '+dCourte(dernier('yuh'))+'.':(dernier('yuh')?'Le dernier s’arrête au '+dCourte(dernier('yuh'))+'.':''),yuhOk?'':'<button class="btn sm" data-act="importyuh" style="width:auto">Importer</button>']);
+  if(comptesDe('yuh').length) E.push([yuhOk,'Importer le relevé Yuh',yuhOk?'Fait, jusqu’au '+dCourte(dernier('yuh'))+'.':(dernier('yuh')?'Le dernier s’arrête au '+dCourte(dernier('yuh'))+'.':''),yuhOk?'':'<button class="btn sm" data-act="importyuh" style="width:auto">Importer</button>']);
+  if(basSeule) E.push([basOk,'Importer le relevé BAS',basOk?'Fait, jusqu’au '+dCourte(db)+'.':(db?'Le dernier s’arrête au '+dCourte(db)+'.':''),basOk?'':'<button class="btn sm" data-act="importyuh" style="width:auto">Importer</button>']);
   if(basRetard) E.push([false,'Importer aussi la BAS',db?'Dernier relevé il y a '+jours(t,db)+' jours (une fois par mois suffit).':'Pas encore importée.','<button class="btn ghost sm" data-act="importyuh" style="width:auto">Importer</button>']);
   if(rel) E.push([!nC,'Classer les opérations',nC?nC+' opération'+(nC>1?'s':'')+' à classer.':'Tout est classé.',nC?'<button class="btn ghost sm" data-tab="rappro" style="width:auto">Classer</button>':'']);
   if(rel) E.push([!nO,'Vérifier les saisies',nO?nO+' saisie'+(nO>1?'s':'')+' pas retrouvée'+(nO>1?'s':'')+' dans le relevé.':'Toutes retrouvées dans les relevés.',nO?'<button class="btn ghost sm" data-tab="rappro" style="width:auto">Vérifier</button>':'']);
@@ -702,7 +714,7 @@ function pointSemaine(){
   for(let k=2;k<=13;k++){ const wa=plus(L,-7*k); if(wa<p0) break; tot+=depSemaine(wa,plus(wa,6)).s; nb++; }
   const moy=nb>=4?r2(tot/nb):null, top=Object.entries(W.parCat).filter(x=>x[1]>0.005).sort((x,y)=>y[1]-x[1]).slice(0,3);
   h+='<div class="sem"><span class="cap">Semaine du '+esc(dJM(a))+' au '+esc(dJM(z))+' '+(aPro()?'(privé)':'')+'</span><p class="sem-v"><b>'+fmt(W.s)+'</b> dépensés'+(moy!=null?' · ta moyenne : '+fmt0(moy)+' par semaine'+(W.s>moy*1.25?' <span class="vite">(plus que d’habitude)</span>':W.s<moy*0.8?' <span class="bon">(moins que d’habitude)</span>':''):'')+'</p>'
-    +(top.length?'<p class="note">'+top.map(([k,v])=>esc(S.cats[k]?S.cats[k].nom:k)+' '+fmt0(v)).join(' · ')+'</p>':'')+(yuhOk||!S.comptes.yuh?'':'<p class="note">Complet une fois le relevé Yuh importé.</p>')+'</div>';
+    +(top.length?'<p class="note">'+top.map(([k,v])=>esc(S.cats[k]?S.cats[k].nom:k)+' '+fmt0(v)).join(' · ')+'</p>':'')+(aYuh&&!yuhOk?'<p class="note">Complet une fois le relevé Yuh importé.</p>':basSeule&&!basOk?'<p class="note">Complet une fois le relevé BAS importé.</p>':'')+'</div>';
   const B=Object.values(S.budgets).filter(b=>!b.archive).map(etatBudget);
   if(B.length){ const dep=B.filter(e=>e.part>1).length, vite=B.filter(e=>e.part<=1&&e.rythme!=null&&e.part>e.rythme*1.1&&e.part>0.2).length, ok=B.length-dep-vite;
     h+='<p class="note" style="margin-top:6px">Budgets : '+[ok?ok+' dans le rythme':'',vite?'<span class="vite">'+vite+' un peu vite</span>':'',dep?'<span class="retard">'+dep+' dépassé'+(dep>1?'s':'')+'</span>':''].filter(Boolean).join(', ')+'.</p>'; }
@@ -746,7 +758,7 @@ function gdtMouvements(rows,me,depuis){
       if(d.de===me) M.push({gk:k,date,montant:-m,type:'reg',compte:null,texte:'Remboursement GDT à '+gdtNom(d.a)});
       else if(d.a===me) M.push({gk:k,date,montant:m,type:'reg',compte:null,texte:'Remboursement GDT de '+gdtNom(d.de)}); } }
   return M.sort((a,b)=>a.date.localeCompare(b.date)); }
-const estBanque=id=>id==='yuh'||String(id||'').startsWith('bas');
+const estBanque=id=>!!bqId(id);
 function couvert(d){ const y=dernier('yuh'), b=dernier('bas'); return !!(y&&b&&d<=isoD(new Date(Date.parse((y<b?y:b)+'T12:00')-3*864e5))); }
 /* Prépare la synchro : rien n'est écrit. */
 function preparerGdt(M,me){
@@ -1026,11 +1038,11 @@ function semerBase(){ if(!Object.keys(S.cats).length){ semerCategories(ARBRE_BAS
 const TYPES_C=[['courant','Compte courant'],['epargne','Épargne'],['especes','Espèces'],['placements','Placements']];
 let ecpt=null;
 function ouvrirCompte(id){ const c=id&&S.comptes[id]; sheetErr='';
-  ecpt=c?{id:c.id,nom:c.nom,type:typeDe(c)||'courant',devise:c.devise||'CHF',solde:c.type==='placements'&&c.devise&&c.devise!=='CHF'?(c.valeur==null?'':String(c.valeur)):(c.solde_initial==null?'':String(c.solde_initial)),date:c.date_initiale||today(),archive:!!c.archive}
-    :{id:null,nom:'',type:comptesTous().length?'epargne':'courant',devise:'CHF',solde:'',date:today(),archive:false};
+  ecpt=c?{id:c.id,nom:c.nom,type:typeDe(c)||'courant',devise:c.devise||'CHF',solde:c.type==='placements'&&c.devise&&c.devise!=='CHF'?(c.valeur==null?'':String(c.valeur)):(c.solde_initial==null?'':String(c.solde_initial)),date:c.date_initiale||today(),archive:!!c.archive,banque:banqueDe(c)||'',nomReleve:S.regl.nomReleve||''}
+    :{id:null,nom:'',type:comptesTous().length?'epargne':'courant',devise:'CHF',solde:'',date:today(),archive:false,banque:'',nomReleve:S.regl.nomReleve||''};
   vCompteEdit(); }
 function lireCompte(){ const g=id=>document.getElementById(id); if(!ecpt||!g('k-nom')) return;
-  ecpt.nom=g('k-nom').value; ecpt.type=g('k-type').value; ecpt.devise=(g('k-dev').value||'CHF').trim().toUpperCase(); ecpt.solde=g('k-solde').value; ecpt.date=g('k-date').value||today(); if(g('k-arch')) ecpt.archive=g('k-arch').checked; }
+  ecpt.nom=g('k-nom').value; ecpt.type=g('k-type').value; ecpt.devise=(g('k-dev').value||'CHF').trim().toUpperCase(); ecpt.solde=g('k-solde').value; ecpt.date=g('k-date').value||today(); if(g('k-arch')) ecpt.archive=g('k-arch').checked; if(g('k-bq')) ecpt.banque=g('k-bq').value; if(g('k-moi')) ecpt.nomReleve=g('k-moi').value; }
 function vCompteEdit(){
   const e=ecpt, C=e.id?S.comptes[e.id]:null, n=C?Object.values(S.tx).filter(t=>t.compte===C.id||t.autre===C.id).length:0;
   const types=TYPES_C.some(([k])=>k===e.type)?TYPES_C:TYPES_C.concat([[e.type,TYPES[e.type]||e.type]]);
@@ -1041,6 +1053,8 @@ function vCompteEdit(){
   h+='<div class="field"><label class="lbl" for="k-dev">Devise</label><input class="input" id="k-dev" value="'+esc(e.devise)+'" list="k-devs" maxlength="4" autocapitalize="characters" style="max-width:120px"><datalist id="k-devs"><option value="CHF"><option value="EUR"><option value="USD"><option value="GBP"></datalist></div>';
   h+='<div class="field"><label class="lbl" for="k-solde">'+(enDevise?'Valeur':'Solde de départ')+'</label><input class="input num" id="k-solde" inputmode="decimal" value="'+esc(e.solde)+'" placeholder="0.00"></div>';
   h+='<div class="field"><label class="lbl" for="k-date">'+(enDevise?'Valeur au':'Solde au')+'</label><input class="input" id="k-date" type="date" value="'+esc(e.date)+'"><p class="note">Ce que le compte contenait ce jour-là'+(enDevise?'.':', avant les opérations de ce jour. Les opérations notées ensuite s’y ajoutent.')+'</p></div>';
+  if(!enDevise&&e.type!=='commun') h+='<div class="field"><label class="lbl" for="k-bq">Banque (relevés)</label><select class="sel" id="k-bq"><option value="">Aucune : tenu à la main</option><option value="bas"'+(e.banque==='bas'?' selected':'')+'>BAS</option><option value="yuh"'+(e.banque==='yuh'?' selected':'')+'>Yuh</option></select><p class="note aide">Avec une banque, tu importes ses relevés : la Banque y retrouve tes saisies et te propose de classer le reste.</p></div>';
+  if(e.banque) h+='<div class="field"><label class="lbl" for="k-moi">Ton nom sur tes relevés</label><input class="input" id="k-moi" value="'+esc(e.nomReleve)+'" placeholder="Prénom Nom" autocomplete="name"><p class="note aide">Pour reconnaître les virements entre tes propres comptes.</p></div>';
   if(C) h+='<label class="note chk"><input type="checkbox" id="k-arch"'+(e.archive?' checked':'')+'> Masqué (garde son historique, mais disparaît de l’accueil et de la saisie)</label>';
   if(sheetErr) h+='<p class="err" role="alert">'+esc(sheetErr)+'</p>';
   if(C&&!n) h+='<button class="btn warn" data-act="cptsuppr" style="margin-top:12px">Supprimer (aucune opération)</button>';
@@ -1060,6 +1074,8 @@ function enregistrerCompte(){
   c.nom=nom; c.type=e.type; c.devise=e.devise; c.date_initiale=e.date;
   if(enDevise){ c.valeur=r2(v); c.valeur_le=e.date; c.solde_initial=c.solde_initial||0; } else c.solde_initial=r2(v);
   if(e.id) c.archive=!!e.archive;
+  if(!enDevise&&c.type!=='commun') c.banque=e.banque||'';
+  if(e.banque&&(e.nomReleve||'').trim()!==(S.regl.nomReleve||'')) S.regl.nomReleve=(e.nomReleve||'').trim()||null;
   save(); fermer(); render();
 }
 function supprimerCompte(){ const c=ecpt&&S.comptes[ecpt.id]; if(!c) return;
@@ -1228,7 +1244,7 @@ function carteCommunPage(acc){
 /* saisie : bloc « Dépense commune » */
 function blocCommun(d){
   const L=cptCommuns(); if(!L.length||d.type!=='depense'||d.parts) return '';
-  const surCommun=!d.id&&S.comptes[d.compte]&&S.comptes[d.compte].commun;
+  const surCommun=!d.id&&!d.cmE&&S.comptes[d.compte]&&S.comptes[d.compte].commun;  /* une part payée par l'autre n'est pas « payée depuis le compte commun » (20.12) */
   if(!d.cm&&!surCommun) return '';
   const acc=surCommun?S.comptes[d.compte]:(S.comptes[d.cm&&d.cm.acc]||L[0]), cid=acc.commun, moi=d.cm?d.cm.pct:50, m=num(d.montant)||0, nm=nomAutre(cid);
   const fixe=d.cm&&d.cm.payeur&&d.cm.payeur!==UID&&d.cm.payeur!=='commun';
@@ -1237,7 +1253,7 @@ function blocCommun(d){
   h+='<div class="pills"><button class="pill" data-cmpreset="50" aria-pressed="'+(moi===50)+'">Moitié</button><button class="pill" data-cmpreset="100" aria-pressed="'+(moi===100)+'">Tout pour toi</button><button class="pill" data-cmpreset="0" aria-pressed="'+(moi===0)+'">Tout pour '+esc(nm)+'</button></div>';
   const pm=r2(m*moi/100), pl=r2(m-pm);
   h+='<p class="note" id="cm-res">'+(m?'Ta part : <b>'+fmt(pm)+'</b> · '+esc(nm)+' : <b>'+fmt(pl)+'</b>. ':'')
-    +(surCommun||(d.cm&&d.cm.payeur==='commun')?'Payée depuis le compte commun : chacun y compte sa part.':fixe?'Payée par '+esc(nomMembre(cid,d.cm.payeur))+' : tu changes la catégorie, les parts ou la note pour vous deux.':(m&&pl?esc(nm)+' te devra '+fmt(pl)+'.':''))+'</p></div>';
+    +(surCommun||(d.cm&&d.cm.payeur==='commun')?'Payée depuis le compte commun : chacun y compte sa part.':fixe?'':(m&&pl?esc(nm)+' te devra '+fmt(pl)+'.':''))+'</p></div>';
   return h;
 }
 
@@ -1280,7 +1296,7 @@ function vSaisie(){
   h+=fixe?'<div class="montant"><b style="color:'+coul+'">'+sgn+esc(d.montant||'0')+'</b><span>CHF</span></div>'
     :'<label class="montant"><b class="sg" id="s-sg" style="color:'+coul+'">'+sgn+'</b><input class="m-in" id="s-montant" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" value="'+esc(d.montant)+'" aria-label="Montant en CHF" style="color:'+coul+'"><span>CHF</span></label>';
   if(d.orig) h+='<p class="note" style="text-align:center;margin-top:-8px">Montant d’origine : '+esc(d.orig)+'</p>';
-  const banque=fixe&&d.source!=='miroir';
+  const banque=fixe&&d.source!=='miroir'&&!d.cmE;
   if(fixe&&d.cmE) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(dLong(d.date))+' · payée par '+esc(nomMembre((S.comptes[d.compte]||{}).commun,d.cm.payeur))+'<br>Son paiement : la catégorie, les parts, le bénéficiaire et la note se modifient pour vous deux.</p>';
   else if(fixe) h+='<p class="note" style="text-align:center;margin-top:-6px">'+esc(S.comptes[d.compte]?S.comptes[d.compte].nom:d.compte)+' · '+esc(dLong(d.date))+(d.type==='virement'&&S.comptes[d.vers]?(d.signe>0?' ← ':' → ')+esc(S.comptes[d.vers].nom):'')+'<br>Ligne de ton relevé : seules la catégorie, les étiquettes, la note, le projet et le partage (commune) se modifient.</p>';
   if(banque&&d.type==='virement') h+='<div class="field"><span class="lbl">'+(d.signe>0?'Arrive de':'Part vers')+'</span><div class="pills scroll">'+cs.filter(c=>c.id!==d.compte).map(c=>'<button class="pill" data-vers="'+esc(c.id)+'" aria-pressed="'+(d.vers===c.id)+'">'+(d.vers===c.id?'':icCompte(c))+esc(c.nom)+'</button>').join('')+'</div><div class="pills"><button class="pill dash" data-act="pasvir">Ce n’est pas un virement</button></div></div>';
@@ -1292,11 +1308,11 @@ function vSaisie(){
   if(!fixe) h+='<div class="pills" style="align-items:center"><label class="pill">'+svg(P.cal,18)+'<input type="date" id="s-date" value="'+esc(d.date)+'" aria-label="Date" style="border:0;background:transparent;padding:0;font-size:14px"></label><span class="note" style="flex:1;min-width:150px">Faite un autre jour ? À 3 jours près, l’import du relevé la retrouve quand même.</span></div>';
   if(d.type!=='virement'){
     if(!d.parts){
-      const fr=frequentes(d.type), voirFr=!d.toutes&&fr.length>=4&&(!d.cat||fr.includes(d.cat));
-      if(voirFr){
+      /* 20.12 (inventaire lot 2, décision 5) : la grille des catégories principales d'office, sans les fréquentes, toujours dans le même ordre */
+      if(false){ const fr=[];
         h+='<div class="field"><div class="st"><span class="lbl">Catégories fréquentes</span><button class="pill dash" data-act="toutescats" style="height:32px">Toutes les catégories</button></div><div class="cats" role="group" aria-label="Catégorie">'+fr.map(id=>'<button class="cat" data-catf="'+id+'" aria-pressed="'+(d.cat===id)+'"><span class="ic" style="background:'+couleur(id)+'">'+svg(icCat(id),22,'#fff')+'</span>'+esc(catNom(id))+'</button>').join('')+'</div></div>';
       } else {
-      h+='<div class="field"><div class="st"><span class="lbl">Catégorie'+(d.cat?' · <span style="color:var(--text)">'+esc(catChemin(d.cat))+'</span>':'')+'</span>'+(fr.length>=4?'<button class="pill dash" data-act="frequentes" style="height:32px">Fréquentes</button>':'')+'</div><div class="cats" role="group" aria-label="Catégorie">'+maitresPour(d.type).map(mm=>'<button class="cat" data-maitre="'+mm.id+'" aria-pressed="'+(d.maitre===mm.id)+'"><span class="ic" style="background:'+couleur(mm.id)+'">'+svg(icCat(mm.id),22,'#fff')+'</span>'+esc(mm.nom)+'</button>').join('')+'</div>';
+      h+='<div class="field"><div class="st"><span class="lbl">Catégorie'+(d.cat?' · <span style="color:var(--text)">'+esc(catChemin(d.cat))+'</span>':'')+'</span></div><div class="cats" role="group" aria-label="Catégorie">'+maitresPour(d.type).map(mm=>'<button class="cat" data-maitre="'+mm.id+'" aria-pressed="'+(d.maitre===mm.id)+'"><span class="ic" style="background:'+couleur(mm.id)+'">'+svg(icCat(mm.id),22,'#fff')+'</span>'+esc(mm.nom)+'</button>').join('')+'</div>';
       const subs=d.maitre?sousDe(d.maitre):[];
       if(subs.length) h+='<div class="subs pills" role="group" aria-label="Sous-catégorie">'+subs.map(s=>'<button class="pill" data-cat="'+s.id+'" aria-pressed="'+(d.cat===s.id)+'">'+svg(icCat(s.id),16,d.cat===s.id?'#fff':couleur(s.id))+esc(s.nom)+'</button>').join('')+'</div>';
       h+='</div>';
@@ -1336,7 +1352,7 @@ function frequentes(type){
     for(const l of lignes(t)){ if(!l.cat||l.cat===AJU||l.cat===VIR||(type==='depense'?l.montant>=0:l.montant<=0)) continue; n[l.cat]=(n[l.cat]||0)+1; } }
   return Object.entries(n).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).filter(id=>S.cats[id]&&!S.cats[id].archive&&!(S.cats[maitreDe(id)]||{}).archive).slice(0,8);
 }
-function maitresPour(type){ const all=maitres().filter(m=>m.id!=='autres'); const rev=['revenus','pro']; return type==='revenu'?all.filter(m=>rev.includes(m.id)).concat(all.filter(m=>!rev.includes(m.id))):all.filter(m=>m.id!=='revenus').concat(all.filter(m=>m.id==='revenus')); }
+function maitresPour(type){ return maitres().filter(m=>m.id!=='autres'); }  /* même ordre pour dépenses et revenus (ordre des Réglages), 20.12 */
 function vParts(){
   const d=draft, tot=num(d.montant)||0, somme=d.parts.reduce((a,p)=>a+(num(p.montant)||0),0), reste=r2(tot-somme);
   const opts=sel=>maitres().filter(m=>m.id!=='autres').map(m=>{ const ss=sousDe(m.id); return ss.length?'<optgroup label="'+esc(m.nom)+'">'+ss.map(s=>'<option value="'+s.id+'"'+(sel===s.id?' selected':'')+'>'+esc(s.nom)+'</option>').join('')+'</optgroup>':'<option value="'+m.id+'"'+(sel===m.id?' selected':'')+'>'+esc(m.nom)+'</option>'; }).join('');
@@ -1476,29 +1492,32 @@ function yuhLire(txt){
   if(!out.length) throw new Error('aucune ligne datée dans ce fichier.');
   return out;
 }
+/* « à soi » : le nom de la personne connectée sur ses relevés (Réglages › fiche d'un compte relié à une banque), sinon celui de Nicolas s'il a ses comptes habituels (20.12) */
 const MOI=['gottofrey nicolas','nicolas gottofrey'];
-function estMoi(n){ return MOI.includes(String(n||'').toLowerCase().replace(/\s+/g,' ').trim()); }
+const motsNom=n=>String(n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z\s-]/g,' ').split(/\s+/).filter(Boolean).sort().join(' ');
+function nomsMoi(){ const n=(S.regl.nomReleve||'').trim(); if(n) return [motsNom(n)]; return S.comptes['bas-cc']||S.comptes.yuh?MOI.map(motsNom):[]; }
+function estMoi(n){ const k=motsNom(n); return !!k&&nomsMoi().includes(k); }
 function estPersonne(n){ return /^[A-ZÀ-Ý][a-zà-ÿ'’-]+(\s+[A-ZÀ-Ý][a-zà-ÿ'’-]+){1,3}$/.test(String(n||'').replace(/,/g,' ').replace(/\s+/g,' ').trim()); }
 /* Une ligne Yuh → un mouvement (montant en CHF, éventuel virement interne, catégorie si la règle est sûre) */
 function yuhMouvements(rows){
-  const fx=[], M=[], vus={};
+  const fx=[], M=[], vus={}, YC=compteRole('yuh','courant','yuh'), YE=compteRole('yuh','epargne','yuh-epargne'), YP=compteRole('yuh','placements','yuh-placements'), ESP=compteEspeces();
   rows.forEach(r=>{ const t=r.type;
     if(t==='REWARD_RECEIVED'||/_REJECTED$/.test(t)) return; /* ordres refusés : aucun argent n'a bougé */
     if(t==='BANK_AUTO_ORDER_EXECUTED'||t==='BANK_ORDER_EXECUTED'){ fx.push(r); return; }
     const base=[r.date,t,r.nom,r.deb,r.cdeb,r.cre,r.ccre].join('|'); vus[base]=(vus[base]||0)+1;
-    const m={src:'yuh',compte:'yuh',ref:base+'#'+vus[base],date:r.date,montant:null,devise:'CHF',tiers:'',canal:'',lieu:r.lieu||'',vers:null,cat:null};
+    const m={src:'yuh',compte:YC,ref:base+'#'+vus[base],date:r.date,montant:null,devise:'CHF',tiers:'',canal:'',lieu:r.lieu||'',vers:null,cat:null};
     if(t==='CARD_TRANSACTION_OUT'){ m.montant=r.deb; m.devise=r.cdeb; m.tiers=r.dest||r.nom; m.canal='carte';
-      if(m.tiers.toUpperCase()==='ATM'){ m.canal='atm'; m.vers='especes'; } else if(cle(m.tiers)==='coinbase'){ m.canal='crypto'; m.vers='crypto'; } }
+      if(m.tiers.toUpperCase()==='ATM'){ m.canal='atm'; m.vers=ESP; } else if(cle(m.tiers)==='coinbase'){ m.canal='crypto'; m.vers='crypto'; } }
     else if(t==='CARD_TRANSACTION_IN'){ m.montant=r.cre; m.devise=r.ccre; m.tiers=r.nom; m.canal='carte'; }
     else if(t==='PAYMENT_TRANSACTION_OUT'||t==='PAYMENT_TRANSACTION_IN'){ const sort=t.endsWith('OUT');
       m.montant=sort?r.deb:r.cre; m.devise=(sort?r.cdeb:r.ccre)||'CHF'; m.tiers=(sort?r.dest:r.exp)||r.nom.replace(/^(Twint|Transfert)\s+(à|de)\s+/i,'');
-      m.canal=/^twint/i.test(r.nom)?'twint':'virement'; if(estMoi(m.tiers)){ m.canal='moi'; m.vers=S.regl.yuhBas&&S.comptes[S.regl.yuhBas]?S.regl.yuhBas:'bas-epargne'; } }
+      m.canal=/^twint/i.test(r.nom)?'twint':'virement'; if(estMoi(m.tiers)){ m.canal='moi'; m.vers=S.regl.yuhBas&&S.comptes[S.regl.yuhBas]?S.regl.yuhBas:compteRole('bas','epargne','bas-epargne'); } }
     else if(t==='INVEST_RECURRING_ORDER_EXECUTED'||t==='INVEST_ORDER_EXECUTED'){
       if(r.actif==='SWQ'){ m.montant=r.cre; m.tiers='Swissqoins vendus'; m.canal='regle'; m.cat='revenus.interets-dividendes'; }
-      else { m.montant=r.sens==='BUY'?r.deb:r.cre; m.tiers=r.nom; m.canal='placement'; m.vers='yuh-placements'; } }
+      else { m.montant=r.sens==='BUY'?r.deb:r.cre; m.tiers=r.nom; m.canal='placement'; m.vers=YP; } }
     else if(t==='CASH_TRANSACTION_RELATED_OTHER'){ m.montant=r.cre; m.devise=r.ccre||'CHF'; m.tiers=r.nom; m.canal='regle'; m.cat='revenus.interets-dividendes'; }
     else if(t.startsWith('GOAL_')){ const mt=r.deb!=null?r.deb:r.cre; if(mt==null) return; const o=((r.nom.match(/«(.*)»/)||[])[1]||r.dest||'?').trim();
-      m.montant=t.includes('DEPOSIT')?-Math.abs(mt):Math.abs(mt); m.tiers='Projet Yuh « '+o+' »'; m.canal='objectif'; m.vers='yuh-epargne'; }
+      m.montant=t.includes('DEPOSIT')?-Math.abs(mt):Math.abs(mt); m.tiers='Projet Yuh « '+o+' »'; m.canal='objectif'; m.vers=YE; }
     else { m.montant=r.cre!=null?r.cre:r.deb; m.devise=(r.cre!=null?r.ccre:r.cdeb)||'CHF'; m.tiers=r.nom; m.canal='autre'; }
     if(m.montant==null||isNaN(m.montant)) return;
     if(m.vers&&!S.comptes[m.vers]) m.vers=null;
@@ -1547,15 +1566,16 @@ function basLignes(rows){
   const I={compta:ix('date de compt'),valeur:ix('date valeur'),ordre:ix('numéro de l'),compte:ix('compte'),texte:ix('texte comptable'),credit:ix('crédit'),debit:ix('débit')};
   if(I.texte<0||I.compta<0) throw new Error('colonnes BAS introuvables.');
   const nb=x=>{ if(typeof x==='number') return x; const v=parseFloat(String(x||'').replace(/[’'\s]/g,'').replace(',','.')); return isNaN(v)?null:v; };
+  const BC=compteRole('bas','courant','bas-cc'), BE=compteRole('bas','epargne','bas-epargne');
   return rows.slice(hi+1).filter(r=>r&&basDate(r[I.compta])).map(r=>({compta:basDate(r[I.compta]),valeur:basDate(r[I.valeur])||basDate(r[I.compta]),ordre:String(r[I.ordre]||'').trim(),
-    compte:/7sur7|courant|priv/i.test(String(r[I.compte]||''))?'bas-cc':'bas-epargne',texte:String(r[I.texte]||''),montant:nb(r[I.credit])!=null&&r[I.credit]!==''?nb(r[I.credit]):-Math.abs(nb(r[I.debit])||0)}));
+    compte:/7sur7|courant|priv/i.test(String(r[I.compte]||''))?BC:BE,texte:String(r[I.texte]||''),montant:nb(r[I.credit])!=null&&r[I.credit]!==''?nb(r[I.credit]):-Math.abs(nb(r[I.debit])||0)}));
 }
 function basMouvements(L){
   const vus={};
   return L.map(r=>{ const lignes=r.texte.split(/\r?\n/), pr=(lignes[0]||'').trim(), objet=((lignes.find(l=>/^Objet du paiement:/.test(l))||'').replace(/^Objet du paiement:\s*/,'')).trim();
     let canal='autre', tiers=pr, date=r.valeur, vers=null, note=objet, k;
     if((k=pr.match(/^Achats carte de débit (\d\d\.\d\d\.\d{4}) [\d:]+ (.*?)(?: Numéro de carte.*)?$/))){ canal='carte'; tiers=k[2]; date=basDate(k[1]); }
-    else if(/^Bancomat/i.test(pr)){ canal='atm'; tiers='Retrait au bancomat'; vers='especes'; }
+    else if(/^Bancomat/i.test(pr)){ canal='atm'; tiers='Retrait au bancomat'; vers=compteEspeces(); }
     else if((k=pr.match(/^(Débit|Crédit) TWINT (.*)$/))){ canal='twint'; tiers=k[2].replace(/\s*(\+41\d+)?\s*0400\d+$/,'').replace(/,\s*$/,''); }
     else if(/^Bonification TWINT Acquiring/.test(pr)){ canal='acquiring'; tiers='TWINT Acquiring (encaissements)'; const g=objet.match(/Payout (\d{4})(\d\d)(\d\d) Gross: ([\d.]+) Fees: -?([\d.]+)/); note=g?'Versement TWINT du '+g[3]+'.'+g[2]+'.'+g[1]+' (ventes de la veille) : brut '+g[4]+', frais '+g[5]:objet; }
     else if((k=pr.match(/^Bonification (\d\d\.\d\d\.\d{4}) [\d:]+ (.*)$/))){ canal='carte'; tiers=k[2]; }
@@ -1576,7 +1596,7 @@ function sansHisto(compte,d){ const c=S.comptes[compte]; return !!(c&&c.date_ini
 const NONCONF=['saisie','ajout','miroir','gdt','justificatif'];
 function preparerReleve(M,meta){
   const src=meta.src, dates=M.map(m=>m.date).sort(), total=M.length;
-  let avant=0; M=M.filter(m=>{ const c=S.comptes[m.compte], d0=c&&c.date_initiale; if(!c) return false; if(d0&&m.date<d0&&(!m.compta||m.compta<d0)){ avant++; if(!meta.historique) return false; } return true; });
+  let avant=0, sansCompte=0; M=M.filter(m=>{ const c=S.comptes[m.compte], d0=c&&c.date_initiale; if(!c){ sansCompte++; return false; } if(d0&&m.date<d0&&(!m.compta||m.compta<d0)){ avant++; if(!meta.historique) return false; } return true; });
   const comptes=[...new Set(M.map(m=>m.compte))], gardees=M.map(m=>m.date).sort(); if(gardees.length){ dates.length=0; dates.push(...gardees); }
   const exist=Object.values(S.tx).filter(t=>comptes.includes(t.compte)&&t.source===src);
   const parRef=new Map(); exist.forEach(t=>{ if(t.ref) parRef.set(t.ref,t); });
@@ -1590,13 +1610,13 @@ function preparerReleve(M,meta){
   /* BAS : un virement entre tes deux comptes BAS apparaît des deux côtés du relevé ; sinon « Nicolas Gottofrey » = virement avec Yuh */
   if(src==='bas'){ const moi=nouveaux.filter(m=>m.canal==='moi');
     moi.forEach(m=>{ if(m.paire) return; const o=moi.find(x=>x!==m&&!x.paire&&x.compte!==m.compte&&Math.abs(x.chf+m.chf)<0.005&&Math.abs(jours(x.date,m.date))<=3); if(o){ m.paire=o; o.paire=m; m.vers=o.compte; o.vers=m.compte; } });
-    moi.forEach(m=>{ if(!m.paire) m.vers=S.comptes.yuh?'yuh':null; }); }
+    const yc=compteRole('yuh','courant','yuh'); moi.forEach(m=>{ if(!m.paire) m.vers=S.comptes[yc]?yc:null; }); }
   /* saisies (à la main, ajoutées, ou virements créés par l'autre relevé) à relier à leur ligne */
   const saisies=Object.values(S.tx).filter(t=>NONCONF.includes(t.source)&&!t.sans_banque&&(comptes.includes(t.compte)||((t.source==='gdt'||t.source==='justificatif')&&estBanque(t.compte))));
   const relier=nouveaux.filter(m=>!['regle','placement','objectif'].includes(m.canal));
   const egal=(t,m)=>{ if(Math.sign(t.montant)!==Math.sign(m.chf)) return false;
     if(!(m.orig?Math.abs(t.montant-m.chf)<=Math.max(0.5,Math.abs(m.chf)*0.04):Math.abs(t.montant-m.chf)<0.005)) return false;
-    if(m.canal==='moi'){ if(!estVir(t)) return false; if(m.paire) return t.compte===m.compte&&t.autre===m.paire.compte; return src==='yuh'?String(t.autre||'').startsWith('bas')&&t.compte===m.compte:t.autre==='yuh'; }
+    if(m.canal==='moi'){ if(!estVir(t)) return false; if(m.paire) return t.compte===m.compte&&t.autre===m.paire.compte; return src==='yuh'?bqId(t.autre)==='bas'&&t.compte===m.compte:bqId(t.autre)==='yuh'; }
     if(t.compte!==m.compte&&!((t.source==='gdt'||t.source==='justificatif')&&estBanque(t.compte))) return false;
     return estVir(t)?!!m.vers&&t.autre===m.vers:!m.vers; };
   const paires=[];
@@ -1614,11 +1634,11 @@ function preparerReleve(M,meta){
   /* virement dont l'autre côté est une ligne de relevé déjà là, encore sans vis-à-vis (années d'avant) */
   const attente=Object.values(S.tx).filter(t=>['yuh','bas'].includes(t.source)&&t.source!==src&&estVir(t)&&!t.lien), prisF=new Set();
   nouveaux.forEach(m=>{ if(m.lien||m.paire||!m.vers) return;
-    const ok=t=>!prisF.has(t.id)&&Math.abs(t.montant+m.chf)<0.005&&Math.abs(jours(t.date,m.date))<=3&&(t.autre===m.compte||(src==='bas'&&String(t.autre||'').startsWith('bas'))||(src==='yuh'&&t.autre==='yuh'))&&(src==='yuh'?String(t.compte).startsWith('bas')||t.compte===m.vers:t.compte===m.vers||t.compte==='yuh');
+    const ok=t=>!prisF.has(t.id)&&Math.abs(t.montant+m.chf)<0.005&&Math.abs(jours(t.date,m.date))<=3&&(t.autre===m.compte||(src==='bas'&&bqId(t.autre)==='bas')||(src==='yuh'&&bqId(t.autre)==='yuh'))&&(src==='yuh'?bqId(t.compte)==='bas'||t.compte===m.vers:t.compte===m.vers||bqId(t.compte)==='yuh');
     const f=attente.filter(ok).sort((x,y)=>Math.abs(jours(x.date,m.date))-Math.abs(jours(y.date,m.date)))[0];
     if(f){ prisF.add(f.id); m.face=f.id; m.vers=f.compte; } });
   if(src==='yuh') nouveaux.forEach(m=>{ if(m.canal==='moi'&&m.lien){ const t=S.tx[m.lien]; if(t) m.vers=t.autre; } });
-  return {src,fichier:meta.fichier||'',du:dates[0],au:dates[dates.length-1],lignes:meta.lignes||total,mouvements:total,avant,historique:!!meta.historique,doublons,nouveaux,liens};
+  return {src,fichier:meta.fichier||'',du:dates[0],au:dates[dates.length-1],lignes:meta.lignes||total,mouvements:total,avant,sansCompte,historique:!!meta.historique,doublons,nouveaux,liens};
 }
 function preparerAvecBrut(M,meta){ const brut=JSON.stringify(M), I=preparerReleve(M,meta); I.brut=brut; I.meta=meta; return I; }
 async function preparerFichier(f){
@@ -1643,7 +1663,7 @@ function appliquerImport(I){
     const t={id,date:m.date,compte:m.compte,montant:m.chf,tiers:m.tiers,banque_nom:m.banque,cat:m.cat||null,tags:tagsActifs(m.date),note:m.note||'',parts:null,autre:null,lien:null,source:src,ref:m.ref,orig:m.orig||null,lieu:m.lieu||'',canal:m.canal,cree:now};
     if(m.paire){ t.cat=VIR; t.autre=m.paire.compte; t.lien=idDe(m.paire); }
     else if(m.face&&S.tx[m.face]){ const f=S.tx[m.face]; t.cat=VIR; t.autre=f.compte; t.lien=f.id; f.lien=id; f.autre=m.compte; f.cat=VIR; }
-    else if(m.vers&&S.comptes[m.vers]&&sansHisto(m.vers,m.date)&&!(src==='yuh'&&['yuh-epargne','yuh-placements'].includes(m.vers))){ t.cat=VIR; t.autre=m.vers; }  /* Yuh Épargne et Placements : leur histoire est dans le relevé Yuh, le miroir est créé */
+    else if(m.vers&&S.comptes[m.vers]&&sansHisto(m.vers,m.date)&&!(src==='yuh'&&(bqId(m.vers)==='yuh'||m.vers===compteRole('yuh','epargne','yuh-epargne')||m.vers===compteRole('yuh','placements','yuh-placements')))){ t.cat=VIR; t.autre=m.vers; }  /* Yuh Épargne et Placements : leur histoire est dans le relevé Yuh, le miroir est créé */
     else if(m.vers&&S.comptes[m.vers]){ const mid=id+'m'; t.cat=VIR; t.autre=m.vers; t.lien=mid;
       S.tx[mid]={id:mid,date:m.date,compte:m.vers,montant:-m.chf,tiers:m.tiers,cat:VIR,autre:m.compte,lien:id,tags:[],note:'',parts:null,source:'miroir',cree:now}; }
     S.tx[id]=t; n++; });
@@ -1652,8 +1672,11 @@ function appliquerImport(I){
   save(); return n;
 }
 /* ---------- Ce qui reste à faire après les imports ---------- */
-const BANQUES=[['yuh','Yuh',7],['bas','BAS',35]];
-function comptesDe(src){ return src==='yuh'?['yuh']:Object.keys(S.comptes).filter(id=>id.startsWith('bas')); }
+/* banques reliées à au moins un compte ; la BAS se rappelle chaque semaine quand il n'y a pas de Yuh (Chloé), sinon une fois par mois (20.12) */
+const BANQUES_T=[['yuh','Yuh',7],['bas','BAS',35]];
+const BANQUES={ forEach(f){ banquesActives().forEach(f); }, map(f){ return banquesActives().map(f); } };
+function banquesActives(){ const y=comptesDe('yuh').length>0; return BANQUES_T.filter(([src])=>comptesDe(src).length).map(([src,nom,max])=>[src,nom,src==='bas'&&!y?7:max]); }
+function comptesDe(src){ return Object.values(S.comptes).filter(c=>banqueDe(c)===src).map(c=>c.id); }
 function dernier(src){ const r=S.regl[src+'Import']; let d=r&&r.au||''; for(const t of Object.values(S.tx)) if(t.source===src&&t.date>d) d=t.date; return d; }
 function dernierYuh(){ return dernier('yuh'); }
 function aClasser(){ return Object.values(S.tx).filter(t=>(t.source==='yuh'||t.source==='bas')&&!t.cat&&!(t.parts&&t.parts.length)).sort((a,b)=>b.date.localeCompare(a.date)); }
@@ -1663,7 +1686,7 @@ function orphelines(){ const R=[];
   BANQUES.forEach(([src])=>{ const au=dernier(src); if(!au) return; const cs=comptesDe(src);
     Object.values(S.tx).forEach(t=>{ if(cs.includes(t.compte)&&NONCONF.includes(t.source)&&!t.sans_banque&&t.date<=au) R.push(t); }); });
   return R.sort((a,b)=>b.date.localeCompare(a.date)); }
-function recente(t){ const src=t.compte==='yuh'?'yuh':'bas', au=dernier(src); return !!au&&t.date>isoD(new Date(Date.parse(au+'T12:00')-2*864e5)); }
+function recente(t){ const src=bqId(t.compte)||'bas', au=dernier(src); return !!au&&t.date>isoD(new Date(Date.parse(au+'T12:00')-2*864e5)); }
 /* deux montants qui ne diffèrent que d'une faute de frappe : 50 centimes près, un seul chiffre (écart ≤ 25 %), deux chiffres inversés, ou la virgule mal placée */
 function fauteDeFrappe(a,b){ a=Math.round(Math.abs(a)*100); b=Math.round(Math.abs(b)*100); if(a===b) return false;
   if(Math.abs(a-b)<=50||a===b*10||b===a*10||a===b*100||b===a*100) return true;
@@ -1720,6 +1743,7 @@ function vImport(){
   const BQ=I.src==='bas'?'BAS':'Yuh', paires=N.filter(m=>m.paire&&!m.lien), versYuh=I.src==='bas'?N.filter(m=>m.canal==='moi'&&!m.paire&&!m.lien):[];
   let h='<div class="sh"><button class="ibtn" data-act="fermer" aria-label="Fermer sans importer">'+svg(P.x,24)+'</button><h2 id="sh-titre">Relevé '+BQ+'</h2></div>';
   h+='<section class="card"><p class="note">'+esc(I.fichier)+'</p><p style="margin:4px 0 0">Du <b>'+esc(dCourte(I.du))+'</b> au <b>'+esc(dCourte(I.au))+'</b></p>'
+    +(I.sansCompte?'<p class="note" style="margin-top:6px">'+I.sansCompte+' ligne'+(I.sansCompte>1?'s':'')+' d’un compte qui n’est pas dans ta Banque (ex. épargne) : ignorée'+(I.sansCompte>1?'s':'')+'. Crée ce compte avec « Banque : '+(I.src==='bas'?'BAS':'Yuh')+' » pour les garder.</p>':'')
     +(I.avant?'<label class="chk" style="margin-top:8px;align-items:flex-start"><input type="checkbox" id="imp-histo"'+(I.historique?' checked':'')+'> <span>Ajouter aussi les '+I.avant+' ligne'+(I.avant>1?'s':'')+' d’avant le 1er janvier 2026 (années précédentes)<br><span class="note">Tes soldes d’aujourd’hui ne changent pas : les comptes remontent le temps à partir de leur solde du 1er janvier 2026. Ces lignes seront à classer. Pour des soldes justes avant 2026, importe aussi l’autre banque pour la même période.</span></span></label>':'')
     +'<div class="kpis" style="margin-bottom:0"><div><span class="cap">Nouvelles</span><div class="v">'+N.length+'</div></div><div><span class="cap">Déjà là</span><div class="v">'+I.doublons+'</div></div><div><span class="cap">À classer</span><div class="v">'+libres.length+'</div></div></div>'
     +(libres.length?'<p class="note" style="margin-top:8px">'+(props?props+' avec une catégorie proposée d’après ton historique. ':'')+'Tu les classeras juste après.</p>':'')+'</section>';
@@ -1727,7 +1751,7 @@ function vImport(){
   if(I.liens.length) h+='<section class="card"><h2>Retrouvées dans tes saisies</h2><p class="note" style="margin-top:4px">La ligne du relevé garde ta catégorie, tes étiquettes et ta note.</p><ul class="ops" style="margin-top:6px">'+I.liens.map((m,i)=>{ const t=S.tx[m.saisieId]; const on=!!m.lien, quoi=t&&t.source==='miroir'?'le virement noté à l’import '+(I.src==='bas'?'Yuh':'BAS'):'ta saisie';
       return '<li class="rapi"><div class="rapi-t"><b>'+esc(m.tiers)+'</b><span class="num'+(m.chf<0?' neg':' pos')+'">'+fmt(m.chf,true)+'</span></div><div class="note">'+esc(dCourte(m.date))+(S.comptes[m.compte]&&I.src==='bas'?' · '+esc(S.comptes[m.compte].nom):'')+(t?' ↔ '+(on?quoi:'pas relié à '+quoi)+' « '+esc(estVir(t)?'Virement':catNom(t.cat))+(t.tiers?' · '+esc(t.tiers):'')+' » du '+esc(dCourte(t.date))+' ('+fmt(t.montant,true)+')':'')+'</div>'
         +'<button class="pill" data-delier="'+i+'" aria-pressed="'+!on+'" style="height:34px;margin-top:6px">'+(on?'Délier':'Relier')+'</button></li>'; }).join('')+'</ul></section>';
-  if(moi.length&&I.src==='yuh'){ const bas=comptesTous().filter(c=>c.id.startsWith('bas')||(c.type!=='placements'&&c.id!=='yuh'&&c.type!=='dette'&&c.type!=='especes'));
+  if(moi.length&&I.src==='yuh'){ const bas=comptesTous().filter(c=>banqueDe(c)==='bas'||(typeDe(c)!=='placements'&&banqueDe(c)!=='yuh'&&typeDe(c)!=='dette'&&typeDe(c)!=='especes'&&!c.commun));
     h+='<section class="card"><h2>Virements avec ta BAS</h2><p class="note" style="margin-top:4px">Les transferts « Gottofrey Nicolas » : de quel compte ?</p>'+moi.map(m=>{ const i=N.indexOf(m);
       return '<div class="rapi"><div class="rapi-t"><span>'+esc(dCourte(m.date))+'</span><span class="num'+(m.chf<0?' neg':' pos')+'">'+fmt(m.chf,true)+'</span></div><select class="sel" data-impvers="'+i+'" aria-label="Compte du virement du '+esc(dCourte(m.date))+'">'+bas.map(c=>'<option value="'+esc(c.id)+'"'+(m.vers===c.id?' selected':'')+'>'+esc(c.nom)+'</option>').join('')+'<option value=""'+(!m.vers?' selected':'')+'>Pas un virement (à classer)</option></select></div>'; }).join('')+'</section>'; }
   const auto=[];
@@ -1772,7 +1796,7 @@ function vRappro(){
 }
 function carteYuh(){
   const n=aClasser().length, o=orphelines().length;
-  if(!Object.keys(S.tx).length) return '';
+  if(!Object.keys(S.tx).length&&!releves()) return '';  /* un compte neuf relié à une banque voit tout de suite « Importer un relevé » (20.12) */
   const etat=BANQUES.map(([src,nom,max])=>{ const au=dernier(src); return {nom,au,retard:!au||jours(today(),au)>max}; });
   let h='<section class="card'+(n||o||etat.some(e=>e.retard)?' rappel':'')+'" aria-labelledby="t-yuh"><div class="st"><h2 id="t-yuh">Relevés</h2></div>';
   h+='<div class="rel">'+etat.map(e=>'<span><b>'+e.nom+'</b> '+(e.au?'jusqu’au '+esc(dCourte(e.au)):'rien d’importé')+(e.retard&&e.au?' · <span class="vite">à importer</span>':'')+'</span>').join('')+'</div>';
@@ -2395,7 +2419,7 @@ function ajouterPeriode(d,r,n){ n=n==null?1:n; const x=new Date(d+'T12:00');
   else { const j=x.getDate(), m=(r==='mois'?1:r==='trimestre'?3:12)*n; x.setDate(1); x.setMonth(x.getMonth()+m); x.setDate(Math.min(j,new Date(x.getFullYear(),x.getMonth()+1,0).getDate())); }
   return isoD(x); }
 /* jusqu'où on « voit » un compte : relevé importé, ou aujourd'hui pour un compte tenu à la main */
-function vuJusqua(compte){ const src=compte==='yuh'?'yuh':String(compte).startsWith('bas')?'bas':null; if(!src) return today();
+function vuJusqua(compte){ const src=bqId(compte); if(!src) return today();
   let d=dernier(src); for(const t of Object.values(S.tx)) if(t.compte===compte&&t.date>d) d=t.date; return d>today()?today():d; }
 function cleRecur(t){ return estVir(t)?'v|'+t.compte+'|'+t.autre+'|'+Math.round(t.montant):'o|'+t.compte+'|'+(t.montant<0?'-':'+')+'|'+cle(t.banque_nom||t.tiers); }
 function catFreq(L){ const n={}; L.forEach(t=>{ if(t.cat&&!estVir(t)) n[t.cat]=(n[t.cat]||0)+1; }); const e=Object.entries(n).sort((a,b)=>b[1]-a[1])[0]; return e?e[0]:null; }
@@ -2638,7 +2662,7 @@ document.addEventListener('click',e=>{
   else if(a==='logout'){ if(!confirm('Te déconnecter ?'+(dirty.size?' '+dirty.size+' changement(s) ne sont pas encore envoyés.':''))) return; try{ localStorage.removeItem(CK()); }catch(err){} UID=null; sb.auth.signOut().finally(()=>location.reload()); }
 });
 document.addEventListener('change',e=>{
-  if(ecpt&&(e.target.id==='k-type'||e.target.id==='k-dev')){ lireCompte(); vCompteEdit(); return; }
+  if(ecpt&&(e.target.id==='k-type'||e.target.id==='k-dev'||e.target.id==='k-bq')){ lireCompte(); vCompteEdit(); return; }
   const t=e.target;
   if(t.dataset&&t.dataset.tp&&tp){ tp[t.dataset.tp]=t.value; return; }
   if(t.id==='f-periode'){ ui.periode=t.value; ui.limite=150; render(); }
