@@ -119,7 +119,7 @@ h2.titre{align-items:center}
 .selbar button.sur{background:var(--bad)}
 .syncd{color:var(--bad);font-size:.82rem;margin:0 0 6px}
 .chpied{margin-top:8px;text-align:center}
-.sansdos .dos-b{display:none}
+.outils.sansdos .dos-b{display:none}
 .ln.dos>.bul{color:var(--bord)}
 /* mode « seul » : la Bibliothèque montrée dans l'Établi, juste les notes d'un projet */
 html.seul .oh{display:none}
@@ -127,7 +127,6 @@ html.seul,html.seul body{background:var(--surface);color:var(--text);--muted:var
 html.seul main{margin:0 auto;border-radius:0;min-height:100vh;padding-top:10px}
 html.dans,html.dans body{background:transparent!important;height:auto;min-height:0}
 html.dans main{min-height:0;margin:0;padding:0 0 2px;background:transparent;max-width:none}
-html.dans .outils{display:none!important}
 html.dans .login{position:static;background:transparent;padding:0}
 .fil{display:flex;gap:4px;flex-wrap:wrap;font-size:.88rem;color:var(--muted)}
 .fil button{border:0;background:none;padding:0;color:var(--bord);font-weight:600}
@@ -177,7 +176,6 @@ html.dans .login{position:static;background:transparent;padding:0}
 .axe .cap b{font-weight:600;color:var(--ink)}
 .axe .dix{display:grid;grid-template-columns:repeat(10,minmax(0,40px));gap:4px}
 .axe .dix button{width:auto;height:38px;padding:0}
-.rappel{display:flex;flex-direction:column;gap:8px}
 .res{list-style:none;margin:0;padding:0}
 .res button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 4px}
 .res small{display:block;color:var(--muted);font-size:.8rem}
@@ -205,7 +203,7 @@ html.dans .login{position:static;background:transparent;padding:0}
 <body>
 <div id="login" class="login" hidden><form class="lbox" id="loginForm"><img class="logo" src="icons/icon-192.png" alt=""><h1>La Bibliothèque</h1><p>Connecte-toi avec ton compte Locus.</p><label for="l-mail">Adresse e-mail</label><input class="in" type="email" id="l-mail" autocomplete="username" required><label for="l-pass">Mot de passe</label><input class="in" type="password" id="l-pass" autocomplete="current-password" required><button class="btn" type="submit">Se connecter</button><p class="err" id="l-err" hidden></p></form></div>
 <header class="oh"><div class="oh-bar"><a class="oh-orga" href="../" aria-label="Retour à l'accueil de Locus"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M8.5 8.5h3v3h-3zM10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18"/></svg></a><h1 class="oh-nom">La Bibliothèque</h1><button class="sync" id="sync" data-sync data-act="reglages" aria-label="État de la synchronisation">…</button><span class="oh-sp"></span><button class="oh-b" type="button" data-ampoule><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 15h6M8 18h4M10 2a5 5 0 0 0-3.2 8.8V13h6.4v-2.2A5 5 0 0 0 10 2z"/></svg></button><button class="oh-b" type="button" data-act="reglages" aria-label="Réglages"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3M4 4l2.1 2.1M13.9 13.9 16 16M16 4l-2.1 2.1M6.1 13.9 4 16"/></svg></button></div>
-<nav class="ot" aria-label="Sections"><button class="ot-t" data-tab="projets">Notes</button><button class="ot-t" data-tab="vide">Vide-tête</button><button class="ot-t" data-tab="journal">Journal</button></nav></header>
+<nav class="ot" aria-label="Sections"><button class="ot-t" data-tab="projets">Notes</button><button class="ot-t" data-tab="vide">Vide-tête</button></nav></header>
 <main id="view" aria-live="polite"></main>
 <div class="outils" id="outils" hidden><button class="dos-b" data-tool="dos" aria-label="Dossier (ligne de premier niveau)" title="Faire de cette ligne un dossier"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5h5l1.5 2h8.5v8.5h-15z"/></svg></button><button class="emo-b" data-tool="emoji" aria-label="Émoji en début de ligne" title="Émoji en début de ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M6.8 12a3.6 3.6 0 0 0 6.4 0M7.5 8h.01M12.5 8h.01"/></svg></button><button data-tool="out" aria-label="Désindenter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3v14M17 10H7M11 6l-4 4 4 4"/></svg></button><button data-tool="in" aria-label="Indenter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M17 3v14M3 10h10M9 6l4 4-4 4"/></svg></button><button data-tool="up" aria-label="Monter"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17V4M5 9l5-5 5 5"/></svg></button><button data-tool="down" aria-label="Descendre"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v13M5 11l5 5 5-5"/></svg></button><button data-tool="done" aria-label="Fait"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10.5l4.5 4.5L17 5"/></svg></button><button data-tool="note" aria-label="Note sous la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12v14H4zM7 7h6M7 10h6M7 13h3"/></svg></button><button data-tool="arch" aria-label="Archiver la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16v4H2zM3.5 8v9h13V8M8 11h4"/></svg></button><button data-tool="del" aria-label="Supprimer la ligne"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4 4 16"/></svg></button></div>
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -214,6 +212,7 @@ html.dans .login{position:static;background:transparent;padding:0}
 <script src="../commun/projets.js"></script>
 <script src="../commun/profil.js"></script>
 <script src="../commun/ranger.js"></script>
+<script src="../commun/outils.js"></script>
 <script>
 'use strict';
 /* =====================================================================================================
@@ -357,6 +356,8 @@ function gardeCommun(k,n,old){ let o=null; try{ o=JSON.parse(old); }catch(e){ re
   if(n.id===TMN&&(n.p!=='arbre'||!n.dos||n.a)) return revenir('Le dossier TMNOÜS reste en place');
   if(OWN[k]&&OWN[k]!==UID&&!estCommunK(k,n)) return revenir('Seul·e '+nomDe(OWN[k])+' peut sortir cette note de TMNOÜS');
   return false; }
+/* « ajoutée par … » (20.12, inventaire lot 2) : sur une note de TMNOÜS écrite par l'autre, comme dans le calendrier */
+const parDe=n=>{ const o=n&&PART&&OWN['n:'+n.id]; return o&&o!==UID?' · ajoutée par '+nomDe(o):''; };
 const nomDe=u=>{ const no=PART&&PART.noms; return (no&&(no[u]||(PART.proprio?no.membre:no.proprio)))||'l’autre'; };
 /* lignes dont le statut commun a changé (une note entrée dans TMNOÜS ou sortie, avec tout ce qu'elle contient) : à renvoyer */
 function aCommun(){ if(!PART) return 0; let n=0;
@@ -503,7 +504,7 @@ function vVide(){
   <form class="capture" id="f-capture" autocomplete="off"><input class="in" id="i-capture" placeholder="Une idée, un truc à ne pas oublier…" aria-label="Noter dans le vide-tête" enterkeyhint="send"><button class="btn plus" type="submit" aria-label="Noter (Entrée)" title="Noter (Entrée)"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 4v6a3 3 0 0 1-3 3H4M8 9l-4 4 4 4"/></svg></button></form>
   ${REG.reprise?'':reprisePanneau()}
   ${editeur('vide')}
-  <p class="note aide">→ range une idée dans un projet, un domaine ou le journal (le lundi, par exemple). Tab et Maj+Tab pour emboîter, Entrée pour une nouvelle ligne.</p>`; }
+  <p class="note aide">→ range une idée dans une note, un projet ou un domaine. Tab et Maj+Tab pour emboîter, Entrée pour une nouvelle ligne.</p>`; }
 function etatP(p){ const e=Projets.etat(p,today()); return Projets.ETATS[e]||''; }
 /* Onglet Notes (15.11, idée de Nicolas) : une page libre façon Workflowy (racine « arbre »), avec en tête la ligne « Domaines ».
    Sous Domaines, chaque domaine de l'Établi : sa page a ses notes à lui et la liste de ses projets. Les notes d'un projet
@@ -568,7 +569,7 @@ function filtresHtml(DS,K,f){
 function vPostits(){ const K=indexer(), DS=dossiers(), f=ui.filtre||'tout', L=toutesNotes(K,DS,f);
   return `<h2 class="titre">Notes ${vuesHtml()}</h2>${verrouHtml()}${DS.length>1?filtresHtml(DS,K,f):''}
   <div class="row"><button class="btn" data-act="noteNew">+ Note</button><button class="btn2" data-act="dosNew">+ Dossier</button>${dosModifier(f)}</div>
-  ${L.length?`<div class="murs">${L.map(x=>`<button class="pi" data-act="noteOuvrir" data-id="${x.n.id}" style="--pc:${x.d.col}"><b>${esc(titreDe(x))}</b>${corpsDe(x).length?`<span>${esc(corpsDe(x).slice(0,6).join('\n'))}</span>`:''}<small>${esc(quand(x.m))}${f==='tout'&&DS.length>1?' · '+esc(x.d.nom):''}</small></button>`).join('')}</div>`:'<p class="note">Pas encore de note ici. « + Note » pour en écrire une.</p>'}${chLien()}`; }
+  ${L.length?`<div class="murs">${L.map(x=>`<button class="pi" data-act="noteOuvrir" data-id="${x.n.id}" style="--pc:${x.d.col}"><b>${esc(titreDe(x))}</b>${corpsDe(x).length?`<span>${esc(corpsDe(x).slice(0,6).join('\n'))}</span>`:''}<small>${esc(quand(x.m)+parDe(x.n))}${f==='tout'&&DS.length>1?' · '+esc(x.d.nom):''}</small></button>`).join('')}</div>`:'<p class="note">Pas encore de note ici. « + Note » pour en écrire une.</p>'}${chLien()}`; }
 function vListe(){ const K=indexer(), DS=dossiers(), f=ui.filtre;
   if(!f){ const tout=DS.reduce((s,d)=>s+nbNotes(d,K),0);
     return `<h2 class="titre">Dossiers ${vuesHtml()}</h2>${verrouHtml()}<ul class="nliste dos">
@@ -578,12 +579,12 @@ function vListe(){ const K=indexer(), DS=dossiers(), f=ui.filtre;
   const L=toutesNotes(K,DS,f), d=DS.find(x=>x.k===f);
   return `<div class="fil"><button data-act="filtre" data-f="">‹ Dossiers</button></div><h2 class="titre">${esc(d?d.nom:'Toutes les notes')} <small>${L.length} note${L.length>1?'s':''}</small></h2>
   <div class="row"><button class="btn" data-act="noteNew">+ Note</button>${dosModifier(f)}</div>
-  ${L.length?`<ul class="nliste">${L.map(x=>`<li class="avec-corb"><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button>${corbeille(x.n.id)}</li>`).join('')}</ul>`:'<p class="note">Pas encore de note ici.</p>'}`; }
+  ${L.length?`<ul class="nliste">${L.map(x=>`<li class="avec-corb"><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m)+parDe(x.n))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button>${corbeille(x.n.id)}</li>`).join('')}</ul>`:'<p class="note">Pas encore de note ici.</p>'}`; }
 /* une note ouverte : le titre en grand, puis son contenu (l'éditeur, puces discrètes) */
 function vNote(){ const n=N[ui.note], DS=dossiers(), d=dossierDe(n,DS)||DOS_NOTES, vide=!enfants(n.id).length;
   return `<div class="fil"><button data-act="noteFermer">‹ Notes</button></div>
   <div class="ntete" style="--pc:${d.col}"><textarea class="titreN" data-id="${n.id}" rows="1" data-sans-brouillon placeholder="Titre" aria-label="Titre de la note">${esc(n.t)}</textarea>
-  <div class="chips"><button class="chip" data-act="noteDossier" style="--pc:${d.col}"><i class="pt"></i>${esc(d.nom)}</button><span class="note">${esc(quand(infoNote(n,indexer()).m))}</span><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button><button class="chip" data-act="noteArch">Archiver la note</button>${corbeille(n.id,'Supprimer la note')}</div></div>
+  <div class="chips"><button class="chip" data-act="noteDossier" style="--pc:${d.col}"><i class="pt"></i>${esc(d.nom)}</button><span class="note">${esc(quand(infoNote(n,indexer()).m)+parDe(n))}</span><button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button><button class="chip" data-act="noteArch">Archiver la note</button>${corbeille(n.id,'Supprimer la note')}</div></div>
   <div class="page">${editeur(n.id)}</div>${vide?'<p class="note aide">Touche la page pour écrire le texte de la note.</p>':''}`; }
 /* modifier un dossier depuis Post-its ou Liste (26.11) : nom, couleur ; un domaine se change dans l'Établi */
 const dosModifier=f=>f&&f.startsWith('l:')&&N[f.slice(2)]?`<button class="btn2" data-act="dosEdit" data-id="${f.slice(2)}">Modifier le dossier</button>`:f&&f.startsWith('d:')?`<a class="btn2" href="../etabli/#projets" style="text-decoration:none">Domaine : dans l’Établi</a>`:'';
@@ -617,82 +618,17 @@ function vPage(){
 function vTmnous(v){ const K=indexer(), d={k:'l:'+TMN,nom:'TMNOÜS',col:TMN_COL,racine:TMN}, L=toutesNotes(K,[d],'tout');
   const tete=`${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="row" style="align-items:center"><button class="btn" data-act="noteNew">+ Note</button>${vuesHtml()}</div>`;
   if(!L.length) return tete+'<p class="note">Pas encore de note ici. « + Note » pour en écrire une.</p>';
-  if(v==='postits') return tete+`<div class="murs">${L.map(x=>`<button class="pi" data-act="noteOuvrir" data-id="${x.n.id}" style="--pc:${pastel(x.n.id)}"><b>${esc(titreDe(x))}</b>${corpsDe(x).length?`<span>${esc(corpsDe(x).slice(0,6).join('\n'))}</span>`:''}<small>${esc(quand(x.m))}</small></button>`).join('')}</div>`;
-  return tete+`<ul class="nliste">${L.map(x=>`<li class="avec-corb"><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button>${corbeille(x.n.id)}</li>`).join('')}</ul>`; }
+  if(v==='postits') return tete+`<div class="murs">${L.map(x=>`<button class="pi" data-act="noteOuvrir" data-id="${x.n.id}" style="--pc:${pastel(x.n.id)}"><b>${esc(titreDe(x))}</b>${corpsDe(x).length?`<span>${esc(corpsDe(x).slice(0,6).join('\n'))}</span>`:''}<small>${esc(quand(x.m)+parDe(x.n))}</small></button>`).join('')}</div>`;
+  return tete+`<ul class="nliste">${L.map(x=>`<li class="avec-corb"><button data-act="noteOuvrir" data-id="${x.n.id}"><b>${esc(titreDe(x))}</b><small><span class="qd">${esc(quand(x.m)+parDe(x.n))}</span> ${esc(corpsDe(x)[0]||'Pas d’autre texte')}</small></button>${corbeille(x.n.id)}</li>`).join('')}</ul>`; }
 function vSeul(){ const vide=!enfants(SEUL).length; setTimeout(annoncerAttente,0);
   if(SEUL===TMN){ if(ui.note&&N[ui.note]) return vNote(); const v=vueNotes(); if(v==='postits'||v==='liste') return vTmnous(v); }
   return `${SEUL===TMN?`<div class="vues-seul">${vuesHtml()}</div>`:''}${verrouHtml()}<p class="note syncd" id="syncd" hidden></p><div class="chips"${DANS?' hidden':''}>${DANS?'':`<button class="chip" data-act="arch" aria-pressed="${ui.arch}">Lignes archivées</button>`}</div>${editeur(SEUL)}`; } /* 08.12 (inventaire, ETA-13) : plus de modèle Plan / À faire / Ressources / Journal dans la fiche projet ; les notes déjà écrites ne changent pas */
-function vJournal(){
-  const k=ui.wk||(ui.wk=wkKey(new Date())), w=W[k]||{};
-  return `<h2 class="titre">Journal</h2>
-  <div class="semaine"><button data-act="wk" data-d="-1" aria-label="Semaine précédente"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 4l-6 6 6 6"/></svg></button><b>${esc(wkLabel(k))}</b><button data-act="wk" data-d="1" aria-label="Semaine suivante"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l6 6-6 6"/></svg></button>${k!==wkKey(new Date())?'<button class="lien" data-act="wk" data-d="0">cette semaine</button>':''}</div>
-  <div class="axes">${axesHtml(k)}${w.n&&!AXES.some(x=>w[x[0]])?`<p class="note">Ancienne note : ${w.n}/10</p>`:''}</div>
-  <p class="cap">Objectifs, notes, ce que je retiens</p>
-  ${editeur('j:'+k)}
-  <div class="row"><button class="btn2" data-act="collerClaude">Coller le bloc de la séance du lundi</button></div>
-  ${rappelHtml()}`; }
-/* Bilan de la semaine (15.11) : trois axes sur 10, à la place de la note unique. */
-const AXES=[['calme','Calme','1 stressé · 10 serein'],['energie','Énergie','1 à plat · 10 en pleine forme'],['prod','Productivité','1 rien avancé · 10 très efficace']];
-function axesHtml(k){ const w=W[k]||{};
-  return AXES.map(([a,nom,aide])=>`<div class="axe"><p class="cap"><b>${nom}</b> <span>${aide}</span></p><div class="dix">${[1,2,3,4,5,6,7,8,9,10].map(i=>`<button data-act="axe" data-w="${k}" data-a="${a}" data-n="${i}" aria-pressed="${w[a]===i}" aria-label="${nom} ${i} sur 10">${i}</button>`).join('')}</div></div>`).join(''); }
-/* l'écran ouvert par la notification du dimanche (bibliotheque/?bilan=1) */
-function bilanSheet(){ const k=wkKey(new Date());
-  $sheet.innerHTML=`<div class="sh"><h3>Ta semaine</h3><button class="btn2" data-act="fermer">Fermer</button></div><p class="note">${esc(wkLabel(k))}</p>
-  <div class="axes" id="bilan-axes">${axesHtml(k)}</div>
-  <input class="in" id="i-mot" placeholder="Un mot sur la semaine (facultatif)" autocomplete="off">
-  <button class="btn" data-act="bilanFini" data-w="${k}">C’est noté</button>`; $scrim.hidden=false; }
-
-/* ---------- la notification du dimanche matin (Web Push) ----------
-   Chaque appareil crée ses propres clés VAPID et s'abonne ; l'abonnement va dans biblio_rows (s:push-<appareil>).
-   Le dimanche vers 9 h, une action GitHub lit les abonnements par locus_rappel(cle) et envoie la notification,
-   sauf si les trois axes de la semaine sont déjà remplis. Toucher la notification ouvre bibliotheque/?bilan=1. */
-const DEV=(()=>{ try{ let d=localStorage.getItem('biblio-appareil'); if(!d){ d=uid(); localStorage.setItem('biblio-appareil',d); } return d; }catch(e){ return 'x'; } })();
-const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&window.isSecureContext;
-const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const ub64=s=>{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; return Uint8Array.from(atob(s),c=>c.charCodeAt(0)); };
-function nomAppareil(){ const u=navigator.userAgent; return /Android/.test(u)?'Android':/Linux/.test(u)?'Ordinateur (Linux)':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'Appareil'; }
-function rappelHtml(){
-  const moi=REG['push-'+DEV], autres=Object.keys(REG).filter(k=>k.startsWith('push-')&&k!=='push-'+DEV&&REG[k]).length;
-  let etat, btns;
-  if(!pushOk()){ etat='Ce navigateur ne sait pas recevoir de notifications.'; btns=''; }
-  else if(moi&&Notification.permission==='granted'){ etat='Activé sur cet appareil : chaque dimanche vers 9 h, sauf si le bilan est déjà rempli.'; btns='<button class="btn2" data-act="rappelTest">Montrer un exemple</button><button class="lien" data-act="rappelOff">Désactiver</button>'; }
-  else { etat='Une notification le dimanche matin pour noter ta semaine en trois touches.'; btns='<button class="btn" data-act="rappelOn">Activer sur cet appareil</button>'; }
-  return `<div class="carte rappel"><p class="cap" style="margin:0">Rappel du dimanche</p><p class="note">${etat}${autres?` (${autres} autre${autres>1?'s':''} appareil${autres>1?'s':''} abonné${autres>1?'s':''})`:''}</p>${btns?`<div class="row">${btns}</div>`:''}</div>`; }
-async function rappelOn(){
-  if(!pushOk()) throw new Error('notifications non prises en charge ici');
-  const perm=await Notification.requestPermission(); if(perm!=='granted') throw new Error('notifications refusées (autorise-les pour Locus, et pour Vivaldi dans les réglages Android)');
-  const reg=await navigator.serviceWorker.ready;
-  const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
-  const pub=b64u(await crypto.subtle.exportKey('raw',kp.publicKey)), priv=(await crypto.subtle.exportKey('jwk',kp.privateKey)).d;
-  const ancien=await reg.pushManager.getSubscription(); if(ancien){ try{ await ancien.unsubscribe(); }catch(e){} }
-  let sub; try{ sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:ub64(pub)}); }
-  catch(e){ throw new Error('le service de notifications du téléphone ne répond pas ('+((e&&e.message)||e)+'). Sans services Google, il faut microG avec « Cloud Messaging » activé'); }
-  const v={sub:sub.toJSON(),pub,priv,appareil:nomAppareil(),le:today()}; REG['push-'+DEV]=v; ecrire('s:push-'+DEV,v); }
-async function rappelOff(){ try{ const reg=await navigator.serviceWorker.ready, s=await reg.pushManager.getSubscription(); if(s) await s.unsubscribe(); }catch(e){}
-  delete REG['push-'+DEV]; ecrire('s:push-'+DEV,null); }
-async function rappelTest(){ const reg=await navigator.serviceWorker.ready;
-  await reg.showNotification('Ta semaine',{body:'Calme, énergie, productivité : trois touches.',icon:'icons/icon-192.png',tag:'bilan',data:{url:'bibliotheque/?bilan=1'}}); }
-/* Étape 5 : le bloc rendu par Claude en fin de séance du lundi. Format :
-     LOCUS
-     OBJECTIF PRINCIPAL : …   OBJECTIF SECONDAIRE : …   CONSEIL : …   (une ligne chacun)
-     PROJETS : nom ; nom ; …   (projets de l'Établi choisis pour la semaine)
-   Les objectifs vont dans le journal de la semaine ; les projets reçoivent la semaine au planning de l'Établi. */
-function collerSheet(){ const k=ui.wk||wkKey(new Date());
-  $sheet.innerHTML=`<div class="sh"><h3>Bloc de la séance</h3><button class="btn2" data-act="fermer">Fermer</button></div>
-  <p class="note aide">Colle ici le bloc « LOCUS » que Claude t'a donné à la fin de la séance du lundi. Il va dans la semaine ${esc(wkLabel(k))}.</p>
-  <textarea class="in" id="i-bloc" rows="8" placeholder="LOCUS&#10;OBJECTIF PRINCIPAL : …&#10;OBJECTIF SECONDAIRE : …&#10;CONSEIL : …&#10;PROJETS : … ; …"></textarea>
-  <button class="btn" data-act="appliquerBloc">Ajouter au journal et au planning</button>`; $scrim.hidden=false; setTimeout(()=>{ const t=document.getElementById('i-bloc'); if(t) t.focus(); },30); }
+/* 20.12 (inventaire lot 2, BIB-13 et BIB-14) : l'onglet Journal et le rappel du dimanche sont retirés (Nicolas tient son journal
+   sur papier). Les données restent : objectifs de la semaine (lignes de j:<semaine>, lues et écrites par l'accueil), bilan (w:<semaine>),
+   locus_lundi, abonnements aux notifications (s:push-…, servent aux rappels du calendrier). */
 /* 16.11 : plus d'émojis devant les objectifs et le conseil (demande de Nicolas) ; les lignes déjà collées sont corrigées une fois */
 function sansEmojisJournal(){ const M=[['🎯 ','Objectif principal : '],['◎ ','Objectif secondaire : '],['💡 ','Conseil : ']]; HIST.rejeu=true;
   Object.values(N).forEach(n=>{ if(!String(n.p||'').startsWith('j:')||!n.t) return; const m=M.find(([e])=>n.t.startsWith(e)); if(m){ n.t=m[1]+n.t.slice(m[0].length); ecrireN(n); } }); HIST.rejeu=false; }
-function appliquerBloc(txt){
-  const k=ui.wk||wkKey(new Date()), root='j:'+k, L=String(txt||'').split(/\n+/).map(x=>x.trim()).filter(Boolean); let nObj=0; const places=[], inconnus=[];
-  for(const l of L){ const m=l.match(/^[-•*\s]*(objectif principal|objectif secondaire|conseil(?: perso)?|point d'attention|projets?)\s*[:：]\s*(.+)$/i); if(!m) continue; const cle=plain(m[1]), v=m[2].trim();
-    if(cle.startsWith('projet')){ v.split(/\s*[;,]\s*/).filter(Boolean).forEach(nom=>{ const q=plain(nom).replace(/^\S*\s/,x=>/\p{Extended_Pictographic}/u.test(x)?'':x).trim();
-        const P=PB?PB.liste().filter(p=>!p.closed):[], p=P.find(x=>plain(x.name)===q)||P.find(x=>plain(x.name).startsWith(q)||q.startsWith(plain(x.name)));
-        if(!p){ inconnus.push(nom); return; } if(!(p.weeks||[]).includes(k)){ p.weeks=(p.weeks||[]).concat([k]).sort(); delete p.later; PB.ecrire(p); } places.push(p.name); }); }
-    else { const lab=cle.startsWith('objectif principal')?'Objectif principal : ':cle.startsWith('objectif secondaire')?'Objectif secondaire : ':'Conseil : '; nouvelle(root,ordreFin(root),lab+v); nObj++; } }
-  fermer(); render(); toast(nObj+' ligne'+(nObj>1?'s':'')+' au journal'+(places.length?' · '+places.length+' projet'+(places.length>1?'s':'')+' au planning':'')+(inconnus.length?' · introuvable : '+inconnus.join(', '):'')); }
 function vChercher(){
   const q=plain(ui.q).trim(), R=q.length<2?[]:Object.values(N).filter(n=>(ui.arch||!n.a)&&(plain(n.t).includes(q)||plain(n.d).includes(q))).slice(0,80);
   const mk=t=>{ const s=esc(t), i=plain(t).indexOf(q); return i<0||q.length<2?s:esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+q.length))+'</mark>'+esc(t.slice(i+q.length)); };
@@ -707,14 +643,14 @@ function vChercher(){
    par défaut en Neutre) : ni les domaines (et leurs projets) comme dossiers, ni la ligne « Domaines », ni les projets dans « Ranger ». */
 function profilB(){ return window.LocusProfil?(REG.profil?LocusProfil.complet(REG.profil):LocusProfil.lire(UID)):null; }
 function notesAutres(){ const p=profilB(); return !!(p&&p.notes==='autres'); }
-function journalActif(){ if(!window.LocusProfil) return true; const p=REG.profil?LocusProfil.complet(REG.profil):LocusProfil.lire(UID);
+function journalActif(){ return false; /* Journal retiré (20.12) */ if(!window.LocusProfil) return true; const p=REG.profil?LocusProfil.complet(REG.profil):LocusProfil.lire(UID);
   return LocusProfil.actif(p,'semaine')&&(p.etapes||[]).some(e=>e==='humeur'||e==='journal'); }
 function render(){
   $outils.classList.toggle('sansdos',!!(SEUL||ui.tab!=='projets'||ui.note||ui.page||vueNotes()!=='arbre'));
   const jOk=journalActif(), jt=document.querySelector('.ot-t[data-tab="journal"]'); if(jt) jt.hidden=!jOk;
   if((ui.tab==='journal'&&!jOk)||ui.tab==='chercher') ui.tab='projets';
   document.querySelectorAll('.ot-t').forEach(t=>{ if(t.dataset.tab===ui.tab) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
-  $view.innerHTML=SEUL?vSeul():ui.tab==='vide'?vVide():ui.tab==='projets'?vProjets():ui.tab==='journal'?vJournal():vChercher();
+  $view.innerHTML=SEUL?vSeul():ui.tab==='vide'?vVide():ui.tab==='projets'?vProjets():vChercher();
   apresRendu(); if(ui.tab==='chercher'&&!ui.focus){ const i=document.getElementById('i-q'); if(i&&document.activeElement!==i&&!ui.q) try{ i.focus(); }catch(e){} } }
 function rootActuel(){ if(SEUL) return SEUL===TMN&&ui.note&&N[ui.note]?ui.note:SEUL; if(ui.tab==='projets'&&ui.note&&N[ui.note]) return ui.note; return ui.tab==='vide'?'vide':ui.tab==='journal'?'j:'+(ui.wk||wkKey(new Date())):ui.tab==='projets'?(ui.page||'arbre'):null; }
 /* L'adresse ne change pas en changeant d'onglet ou de page : Vivaldi sur Android relit alors la couleur de la barre d'état,
@@ -788,48 +724,12 @@ document.addEventListener('keydown',e=>{ if(!SEL.ids.size) return; const t=e.tar
 document.addEventListener('focusin',e=>{ const t=e.target; if(t.classList&&t.classList.contains('ti')){ dernier=t.dataset.id||t.dataset.nid; document.body.classList.add('edit'); montrerOutils(true); } });
 document.addEventListener('focusout',e=>{ const t0=e.target; if(t0.classList&&t0.classList.contains('ti')&&t0.dataset.id){ const n=N[t0.dataset.id], lk=t0.parentNode&&t0.parentNode.querySelector('.lk'); if(n&&lk){ const go=lk.querySelector('.go'); lk.innerHTML=liens(n.t); if(go) lk.appendChild(go); } }
   setTimeout(()=>{ if(!editing()&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#outils'))){ document.body.classList.remove('edit'); montrerOutils(false); } },150); });
-/* 11.12 (demande de Nicolas) : la barre d'outils est collée au-dessus du clavier du téléphone, pas tout en bas de la page.
-   Le clavier ne réduit que la partie visible (visualViewport) : on pose la barre sur son bord bas.
-   Dans la fiche de l'Établi (?dans=), la Bibliothèque est un cadre haut comme ses notes : la barre est alors dessinée dans la page
-   de l'Établi (même origine), au-dessus de son clavier, et chaque bouton y appelle le bouton caché d'ici. */
-let HB=null;
-function vvBas(w){ const v=w.visualViewport; return v?Math.max(0,Math.round(w.innerHeight-(v.offsetTop+v.height))):0; }
-function placerOutils(){ if(HB){ if(!window.frameElement||!window.frameElement.isConnected){ HB.remove(); HB=null; return; } HB.style.bottom=vvBas(window.parent)+'px'; HB.style.paddingBottom=vvBas(window.parent)?'6px':'calc(6px + env(safe-area-inset-bottom,0px))'; reserverPlace(); return; }
-  const b=vvBas(window); $outils.style.bottom=b+'px'; $outils.style.paddingBottom=b?'6px':''; reserverPlace(); }
-/* 13.12 (ampoule de Nicolas) : la barre ne cache jamais le bas d'une note. Quand elle est visible, la page garde en bas une place
-   de sa hauteur (padding du body, scroll-padding), et la ligne en cours remonte au-dessus de la barre si elle passe dessous.
-   Dans la fiche de l'Établi, c'est le cadre qui reçoit cette marge, et le conteneur qui défile dans l'Établi qui remonte. */
-function reserverPlace(){ const vis=!$outils.hidden&&!DANS, h=vis?Math.ceil($outils.getBoundingClientRect().height)+vvBas(window)+16:0;
-  $view.style.paddingBottom=h?(h+28)+'px':''; document.documentElement.style.scrollPaddingBottom=h?h+'px':'';
-  if(HB&&window.frameElement){ const on=HB.style.display!=='none'; window.frameElement.style.marginBottom=on?(Math.ceil(HB.getBoundingClientRect().height)+16)+'px':''; } }
-function scrollerParent(el,dy){ const w=window.parent; let p=el.parentElement;
-  while(p&&p!==w.document.body&&p!==w.document.documentElement){ const st=w.getComputedStyle(p); if(/(auto|scroll)/.test(st.overflowY)&&p.scrollHeight>p.clientHeight){ p.scrollTop+=dy; return; } p=p.parentElement; }
-  w.scrollBy(0,dy); }
-function garderVisible(){ const a=document.activeElement; if(!a||!a.classList||!(a.classList.contains('ti')||a.classList.contains('titreN'))) return; const r=a.getBoundingClientRect();
-  if(HB&&window.frameElement){ if(HB.style.display==='none') return; const bas=window.frameElement.getBoundingClientRect().top+r.bottom, haut=HB.getBoundingClientRect().top-8; if(bas>haut) scrollerParent(window.frameElement,Math.ceil(bas-haut)); return; }
-  if($outils.hidden) return; const haut=$outils.getBoundingClientRect().top-8; if(r.bottom>haut) window.scrollBy(0,Math.ceil(r.bottom-haut)); }
-function barreHote(){ if(HB&&HB.isConnected) return HB; let pd; try{ pd=window.parent.document; }catch(e){ return null; } if(!pd||pd===document) return null;
-  const cs=getComputedStyle(document.documentElement), v=x=>cs.getPropertyValue(x).trim(), bt=$outils.querySelector('button'), bcs=bt?getComputedStyle(bt):null;
-  HB=pd.createElement('div'); HB.id='biblio-outils'; HB.setAttribute('role','toolbar'); HB.setAttribute('aria-label','Outils des notes');
-  HB.style.cssText='position:fixed;left:0;right:0;bottom:0;z-index:2147483000;display:flex;justify-content:center;gap:4px;flex-wrap:nowrap;overflow-x:auto;padding:6px 8px;box-shadow:0 -2px 10px rgba(0,0,0,.12);background:'+(v('--head')||'#5E1F2A');
-  HB.innerHTML=$outils.innerHTML;
-  HB.querySelectorAll('button').forEach(b=>{ b.style.cssText='border:0;border-radius:10px;min-width:42px;height:40px;padding:0 8px;display:grid;place-items:center;flex:none;background:'+(bcs?bcs.backgroundColor:'#7A2E3A')+';color:'+(bcs?bcs.color:'#fff');
-    if(b.classList.contains('dos-b')||b.classList.contains('emo-b')) b.style.display='none'; });
-  HB.querySelectorAll('svg').forEach(x=>{ x.setAttribute('width','20'); x.setAttribute('height','20'); x.style.cssText='fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round'; });
-  const stop=e=>e.preventDefault(); HB.addEventListener('pointerdown',stop); HB.addEventListener('mousedown',stop);
-  HB.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const o=$outils.querySelector(`[data-tool="${b.dataset.tool}"]`); if(o) o.click(); });
-  pd.body.appendChild(HB); return HB; }
-/* 11.12 (2) : la barre suivait le clavier avec un temps de retard (les évènements du visualViewport arrivent par à-coups
-   pendant l'animation). Sur Android (Chrome, Vivaldi), interactive-widget=resizes-content dans la balise viewport (Bibliothèque
-   et Établi) : la page elle-même rétrécit avec le clavier, la barre en bas bouge avec lui, sans JavaScript (vvBas vaut alors 0).
-   Ailleurs (iPhone) : pendant 900 ms après un changement, on la replace à chaque image. */
-let suivreJusque=0;
-function suivreClavier(){ const go=!suivreJusque; suivreJusque=performance.now()+900; if(!go) return;
-  const pas=()=>{ placerOutils(); if(performance.now()<suivreJusque) requestAnimationFrame(pas); else suivreJusque=0; }; requestAnimationFrame(pas); }
-function montrerOutils(on){ if(DANS){ const h=on?barreHote():HB; if(h){ h.style.display=on?'flex':'none'; placerOutils(); if(on){ suivreClavier(); requestAnimationFrame(garderVisible); } } $outils.hidden=true; return; }
-  $outils.hidden=!on; placerOutils(); if(on){ suivreClavier(); requestAnimationFrame(garderVisible); } }
-[window.visualViewport,(()=>{ try{ return window.parent!==window?window.parent.visualViewport:null; }catch(e){ return null; } })()].forEach(v=>{ if(v){ v.addEventListener('resize',()=>{ placerOutils(); suivreClavier(); }); v.addEventListener('scroll',placerOutils); } });
-addEventListener('pagehide',()=>{ if(HB){ HB.remove(); HB=null; } });
+/* Barre d'outils posée sur le bord haut du clavier (11.12, refaite en module commun le 20.12 : commun/outils.js, BIB-07).
+   Le module déplace la barre dans la page la plus haute (l'accueil quand la Bibliothèque ou l'Établi y sont ouverts dans un cadre,
+   l'Établi pour une fiche de projet), la cale sur son clavier, garde la place en bas des notes et remonte la ligne en cours. */
+const BARRE=window.LocusOutils?LocusOutils.barre($outils,{selecteur:'.outils',aussi:['.ic'],reserve:$view,cadre:DANS,champ:a=>!!(a&&a.classList&&(a.classList.contains('ti')||a.classList.contains('titreN')))}):null;
+function montrerOutils(on){ if(BARRE) BARRE.montrer(on); else $outils.hidden=!on; }
+function garderVisible(){ if(BARRE) BARRE.garderVisible(); }
 $outils.addEventListener('pointerdown',e=>e.preventDefault());
 $outils.addEventListener('click',e=>{ const b=e.target.closest('[data-tool]'); if(!b) return; const a=b.dataset.tool;
   if(a==='undo'){ annuler(false); return; } if(a==='emoji'){ emojis(); return; } if(dernier) outil(a,dernier); });
@@ -877,6 +777,8 @@ document.addEventListener('keydown',e=>{ const t=e.target; if(!t.classList||!t.c
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); outil('done',n.id); return; }
   if(e.key==='Enter'&&e.shiftKey){ e.preventDefault(); outil('note',n.id); return; }
   if(e.key==='Enter'){ e.preventDefault(); const avant=t.value.slice(0,pos), apres=t.value.slice(t.selectionEnd);
+    /* P2-01 (20.12, comme Workflowy) : Entrée sur une ligne vide et emboîtée la fait reculer d'un cran */
+    if(t.value===''&&!n.ph&&!enfants(n.id,true).length&&N[n.p]&&n.p!==(ui.zoom||rootActuel())){ if(desindenter(n)){ refaire(n.id,0); return; } }
     if(pos===0&&avant===''&&apres!==''){ /* au début : une ligne vide au-dessus */ const S=enfants(n.p,true), i=S.findIndex(x=>x.id===n.id), pr=S[i-1]; nouvelle(n.p,pr?(pr.o+n.o)/2:n.o-1,''); refaire(n.id,0); return; }
     n.t=avant; ecrireN(n); const kids=enfants(n.id);
     const m=kids.length&&!n.c?nouvelle(n.id,ordreDebut(n.id),apres):nouvelle(n.p,ordreApres(n),apres);
@@ -902,7 +804,7 @@ function classerSheet(id,q){
   let L=(journalActif()?`<li><button data-act="classerVers" data-id="${id}" data-r="j:${wkKey(new Date())}">Journal de cette semaine</button></li>`:'')
     +(ok('notes')?`<li><button data-act="classerVers" data-id="${id}" data-r="arbre">Une nouvelle note</button></li>`:'')
     +DS.filter(d=>d.k.startsWith('l:')&&ok(d.nom)).map(d=>`<li><button data-act="classerVers" data-id="${id}" data-r="${d.racine}"><i class="pt" style="--pc:${d.col}"></i>Dans le dossier ${esc(d.nom)}</button></li>`).join('')
-    +(NT.length?`<li class="g">Dans une note${qq?'':' (les plus récentes)'}</li>`+NT.map(x=>`<li><button data-act="classerVers" data-id="${id}" data-r="${x.n.id}"><i class="pt" style="--pc:${x.d.col}"></i>${esc(titreDe(x))} <span class="note">${esc(quand(x.m))}</span></button></li>`).join(''):'');
+    +(NT.length?`<li class="g">Dans une note${qq?'':' (les plus récentes)'}</li>`+NT.map(x=>`<li><button data-act="classerVers" data-id="${id}" data-r="${x.n.id}"><i class="pt" style="--pc:${x.d.col}"></i>${esc(titreDe(x))} <span class="note">${esc(quand(x.m)+parDe(x.n))}</span></button></li>`).join(''):'');
   D.forEach(d=>{ const ps=P.filter(p=>p.parent===d.id&&ok(p.name)); if(!ok(d.name)&&!ps.length) return; L+=`<li class="g">${esc(d.name)}</li><li><button data-act="classerVers" data-id="${id}" data-r="d:${d.id}">${esc((d.emoji?d.emoji+' ':'')+d.name)} <span class="note">(le domaine)</span></button></li>`+ps.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">&nbsp;&nbsp;${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join(''); });
   const au=P.filter(p=>(!p.parent||!D.some(d=>d.id===p.parent))&&ok(p.name)); if(au.length) L+=`<li class="g">Autres projets</li>`+au.map(p=>`<li><button data-act="classerVers" data-id="${id}" data-r="p:${p.id}">${esc((p.emoji?p.emoji+' ':'')+p.name)}</button></li>`).join('');
   $sheet.innerHTML=`<div class="sh"><h3>Dans une note</h3><button class="btn2" data-act="fermer">Fermer</button></div><p style="margin:0"><b>${esc(n.t||'…')}</b></p>
@@ -962,21 +864,12 @@ document.addEventListener('click',e=>{
   if(a==='domPlie'){ try{ localStorage.setItem(DPLIE,localStorage.getItem(DPLIE)==='1'?'0':'1'); }catch(err){} render(); return; }
   if(a==='arch'){ ui.arch=!ui.arch; render(); return; }
   if(a==='modele'){ const r=rootActuel(); ['Plan','À faire','Ressources','Journal'].forEach((t,i)=>nouvelle(r,ordreFin(r),t)); render(); return; }
-  if(a==='wk'){ const d=Number(el.dataset.d); ui.wk=d===0?wkKey(new Date()):wkAdd(ui.wk||wkKey(new Date()),d); ui.zoom=null; render(); return; }
-  if(a==='axe'){ const k=el.dataset.w, ax=el.dataset.a, n=Number(el.dataset.n), w=Object.assign({},W[k]||{}); w[ax]=w[ax]===n?undefined:n; W[k]=w; ecrire('w:'+k,w);
-    el.parentNode.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(w[ax]===Number(b.dataset.n)))); return; }
-  if(a==='bilanFini'){ const k=el.dataset.w, i=document.getElementById('i-mot'), v=i?i.value.trim():''; if(v) nouvelle('j:'+k,ordreFin('j:'+k),v);
-    const w=W[k]||{}, n=AXES.filter(x=>w[x[0]]).length; fermer(); ui.tab='journal'; ui.page=null; ui.wk=k; render(); toast(n===3?'Semaine notée':'Noté ('+n+' axe'+(n>1?'s':'')+' sur 3)'); return; }
-  if(a==='rappelOn'||a==='rappelOff'||a==='rappelTest'){ el.disabled=true; ({rappelOn,rappelOff,rappelTest})[a]().then(()=>{ if(a==='rappelOn') toast('Rappel activé sur cet appareil'); if(a==='rappelOff') toast('Rappel désactivé'); render(); })
-    .catch(err=>{ el.disabled=false; toast('Impossible : '+((err&&err.message)||err)); }); return; }
   if(a==='classer'){ rangerIdee(id); return; }
   if(a==='classerVers'){ const n=N[id], r=el.dataset.r; if(!n) return; n.p=r; n.o=ordreFin(r); ecrireN(n); fermer(); render(); toast('Rangé dans '+nomRacine(r)); return; }
   if(a==='fermer'){ fermer(); return; }
-  if(a==='collerClaude'){ collerSheet(); return; }
-  if(a==='appliquerBloc'){ const t=document.getElementById('i-bloc'); appliquerBloc(t?t.value:''); return; }
   if(a==='aller'){ if(el.dataset.r){ if(el.dataset.r.startsWith('p:')){ location.href='../etabli/#'+el.dataset.r; return; } aller('projets',el.dataset.r); return; } const n=N[id]; if(!n) return; const r=racineDe(n);
     if(r&&r.startsWith('p:')&&!SEUL){ location.href='../etabli/#'+r; return; }
-    if(n.a) ui.arch=true; const tab=r==='vide'?'vide':r&&r.startsWith('j:')?'journal':'projets'; if(tab==='journal') ui.wk=r.slice(2);
+    if(n.a) ui.arch=true; const tab=r==='vide'?'vide':'projets';
     ui.tab=tab; ui.page=tab==='projets'&&r!=='arbre'?r:null; ui.zoom=N[n.p]?n.p:null; refaire(n.id,0); return; }
   if(a==='capter'){ aller('vide'); setTimeout(()=>{ const i=document.getElementById('i-capture'); if(i) i.focus(); },30); return; }
   if(a==='reprise'){ el.disabled=true; reprise(); return; }
@@ -993,7 +886,7 @@ $scrim.addEventListener('click',e=>{ if(e.target===$scrim) fermer(); });
 /* =============================== Démarrage =============================== */
 function lireHash(){ if(SEUL){ ui.tab='projets'; ui.page=null; return; } const h=decodeURIComponent((location.hash||'').slice(1)); if(!h) return;
   if(h.startsWith('p:')){ location.replace('../etabli/#'+h); return; }
-  if(h.startsWith('p:')||h.startsWith('d:')){ ui.tab='projets'; ui.page=h; } else if(['vide','projets','journal'].includes(h)){ ui.tab=h; ui.page=null; } }
+  if(h.startsWith('p:')||h.startsWith('d:')){ ui.tab='projets'; ui.page=h; } else if(['vide','projets'].includes(h)){ ui.tab=h; ui.page=null; } }
 addEventListener('hashchange',()=>{ lireHash(); ui.zoom=null; render(); });
 function showLogin(msg){ booted=false; document.getElementById('login').hidden=false; const er=document.getElementById('l-err'); er.hidden=!msg; er.textContent=msg||''; }
 /* passage depuis l'accueil de Locus (18.11) : lu une seule fois */
@@ -1005,7 +898,7 @@ async function enter(user){
   if(c){ prev=c.prev||{}; dirty=new Set(c.dirty||[]); lastPull=c.lastPull||null; CHZ=new Set(c.chz||[]); PART=c.part||null; OWN=c.own||{}; COM=new Set(c.com||[]); }
   charger(); try{ if(REG.chiffre&&REG.chiffre.k&&chOn()){ CH.cle=await importer(REG.chiffre.k); await toutDechiffrer(); } }catch(e){} lireHash(); booted=true;
   try{ const q=new URLSearchParams(location.search), v=(q.get('note')||'').trim(); if(v){ nouvelle('vide',ordreDebut('vide'),v); ui.tab='vide'; ui.page=null; history.replaceState(null,'',location.pathname+'#vide'); setTimeout(()=>toast('Noté dans le vide-tête'),300); }
-    if(q.get('bilan')){ ui.tab='journal'; ui.page=null; ui.wk=wkKey(new Date()); setTimeout(bilanSheet,60); } }catch(e){}
+ }catch(e){}
   PB=Projets.base(sb,UID); PB.surChangement(()=>{ if(booted&&!editing()) render(); });
   render(); setSync();
   const relire=await majPartage();
