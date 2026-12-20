@@ -2109,7 +2109,25 @@ async function syncFichiers(){
   const B=await Dossier.synchro(sb,UID,FB,[...S.projects.filter(p=>p.dossier).map(p=>p.dossier),Dossier.A_TRIER]);
   if(B&&(B.ranges||B.deplaces)) toast(''+(B.ranges?B.ranges+' fichier'+(B.ranges>1?'s':'')+' arrivé'+(B.ranges>1?'s':''):'')+(B.ranges&&B.deplaces?' · ':'')+(B.deplaces?B.deplaces+' rangé'+(B.deplaces>1?'s':''):''));
   if(B&&B.erreurs.length) toast('⚠ '+B.erreurs[0]);
+  await notesEnFichiers();
   const nj=await copierJustificatifs(); if(nj) toast(''+nj+' justificatif'+(nj>1?'s':'')+' copié'+(nj>1?'s':'')+' dans les dossiers'); }
+/* P2-05 (inventaire lot 2) : notes.md dans le dossier de chaque projet en cours = ses notes de la Bibliothèque, en Markdown.
+   Lu dans la copie locale de la Bibliothèque (en clair sur l'appareil, notes masquées comprises) ; réécrit seulement s'il
+   a changé ; un notes.md écrit à la main (sans la marque) n'est jamais remplacé. Sens unique : Locus → fichier. */
+const NOTES_MARQUE='Copie des notes de Locus';
+function notesMd(p){ let c=null; try{ c=JSON.parse(localStorage.getItem('biblio-cache-'+UID)||'null'); }catch(e){} if(!c||!c.prev) return null;
+  const enf=new Map(); for(const k in c.prev){ if(!k.startsWith('n:')) continue; let d=null; try{ d=JSON.parse(c.prev[k]); }catch(e){} if(!d||d.a||!d.id) continue; const pa=String(d.p||''); if(!enf.has(pa)) enf.set(pa,[]); enf.get(pa).push(d); }
+  const out=[]; const ecr=(pa,niv)=>{ if(niv>12) return; (enf.get(pa)||[]).sort((a,b)=>(+a.o||0)-(+b.o||0)).forEach(d=>{ const t=String(d.t||'').replace(/\s+/g,' ').trim(), ind='  '.repeat(niv), sous=enf.has(d.id);
+      if(!t&&!d.d&&!sous) return;
+      out.push(ind+'- '+(d.x?'[x] ':'')+(t||'…'));
+      if(d.d) String(d.d).split('\n').forEach(l=>out.push(ind+'  '+l));
+      ecr(d.id,niv+1); }); };
+  ecr('p:'+p.id,0); if(!out.length) return '';
+  return `# ${p.emoji?p.emoji+' ':''}${p.name}\n\n_${NOTES_MARQUE} (Bibliothèque), mise à jour par l'Établi. Ce qui est changé ici ne remonte pas dans Locus._\n\n${out.join('\n')}\n`; }
+async function notesEnFichiers(){ if(!window.Dossier||!Dossier.ecrireTexte) return 0; let n=0;
+  for(const p of S.projects){ if(!p.dossier||p.closed) continue; const md=notesMd(p); if(md==null) return n; if(!md) continue;
+    try{ if(await Dossier.ecrireTexte(p.dossier,Dossier.NOTES,md,NOTES_MARQUE)) n++; }catch(e){} }
+  return n; }
 /* Justificatifs de la Banque (photos de tickets, PDF) : une copie dans <dossier du projet>/Justificatifs, pour les opérations
    reliées au projet dans la Banque, ou rattachées à son mandat dans la Mine. Ils restent aussi dans Supabase. */
 async function copierJustificatifs(){

@@ -15,6 +15,10 @@
 (function () {
   'use strict';
   const TRANSIT = 'transit', TABLE = 'fichiers', A_TRIER = 'À trier', MAX = 50 * 1024 * 1024;
+  /* P2-05 (inventaire lot 2, 20.12) : notes.md à la racine du dossier d'un projet = copie des notes du projet (Bibliothèque),
+     réécrite par l'Établi sur l'ordinateur quand elles changent. Sens unique (Locus → fichier) ; pas listée comme un fichier
+     du projet (pas de fiche, pas de copie en ligne : les notes sont déjà en ligne). */
+  const NOTES = 'notes.md';
 
   /* ---------- la poignée du dossier, gardée dans IndexedDB (la même que le test des Réglages) ---------- */
   const IDB = { db: null,
@@ -46,7 +50,7 @@
   async function lister(chemin, prof) {
     const out = []; let d; try { d = await dossier(chemin, false); } catch (e) { return null; }
     for await (const [nom, h] of d.entries()) {
-      if (nom.startsWith('.') || nom.endsWith('.crswap')) continue;
+      if (nom.startsWith('.') || nom.endsWith('.crswap') || (!prof && nom === NOTES && h.kind === 'file')) continue;
       if (h.kind === 'directory') { if ((prof || 0) < 3) { const s = await lister(chemin + '/' + nom, (prof || 0) + 1); if (s) out.push(...s); } }
       else { try { const f = await h.getFile(); out.push({ chemin, nom, taille: f.size, modif: f.lastModified, type: f.type || '' }); } catch (e) {} } }
     return out; }
@@ -58,6 +62,13 @@
     const fh = await d.getFileHandle(n, { create: true }), w = await fh.createWritable(); await w.write(blob); await w.close();
     const f = await fh.getFile(); return { nom: n, taille: f.size, modif: f.lastModified, type: f.type || blob.type || '' }; }
   async function lire(chemin, nom) { const d = await dossier(chemin, false); return (await d.getFileHandle(nom)).getFile(); }
+  /* écrit un texte seulement s'il a changé (garde la date du fichier sinon). marque : un fichier déjà là qui ne la contient pas
+     n'est pas de nous (écrit à la main) : on n'y touche pas. Texte vide : rien. Renvoie true si écrit. */
+  async function ecrireTexte(chemin, nom, texte, marque) {
+    if (!texte) return false;
+    let avant = null; try { avant = await (await lire(chemin, nom)).text(); } catch (e) {}
+    if (avant !== null && (avant === texte || (marque && !avant.includes(marque)))) return false;
+    await ecrire(chemin, nom, new Blob([texte], { type: 'text/markdown' }), true); return true; }
   async function effacer(chemin, nom) { const d = await dossier(chemin, false); await d.removeEntry(nom); }
   /* déplacer un dossier entier (copie puis effacement : marche partout) */
   async function deplacerDossier(de, vers) {
@@ -168,5 +179,5 @@
     const { data, error } = await sb.storage.from(TRANSIT).download(path); if (error) throw error; return data; }
   /* renommer : tout de suite s'il est encore en route ; sinon l'ordinateur le fait à sa prochaine synchro */
   function renommer(fb, f, nom) { nom = propre(nom); if (!nom || nom === f.nom) return; if (f.etat === 'transit') fb.ecrire(Object.assign({}, f, { nom })); else fb.ecrire(Object.assign({}, f, { renommer: nom })); }
-  window.Dossier = { contenu, renommer,  A_TRIER, MAX, possible, racine, etat, autoriser, choisir, utiliser, propre, cheminProjet, cheminArchive, idDe, dossier, existe, lister, ecrire, lire, effacer, deplacerDossier, base, dans, envoyer, synchro };
+  window.Dossier = { contenu, renommer, NOTES, ecrireTexte,  A_TRIER, MAX, possible, racine, etat, autoriser, choisir, utiliser, propre, cheminProjet, cheminArchive, idDe, dossier, existe, lister, ecrire, lire, effacer, deplacerDossier, base, dans, envoyer, synchro };
 })();
