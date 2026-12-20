@@ -6,7 +6,7 @@ Mes apps perso, réunies derrière un menu à tuiles. Une seule app à installer
 
 - Accueil : https://gottonic.github.io/orga/
 - **L’Établi** — mes projets, semaine par semaine : https://gottonic.github.io/orga/etabli/
-- **La Bibliothèque** — vide-tête, notes des projets, journal (remplace Workflowy) : https://gottonic.github.io/orga/bibliotheque/
+- **La Bibliothèque** — vide-tête, notes (aussi celles des projets), photos dans les notes (remplace Workflowy) : https://gottonic.github.io/orga/bibliotheque/
 - **La Banque** — mes comptes et mes dépenses (ex-« Cash ») : https://gottonic.github.io/orga/banque/
 - **La Forge** — mon entraînement parkour (ex-« Carnet ») : https://gottonic.github.io/orga/forge/
 - **Le Marché** — ma liste de courses, rangée par magasin : https://gottonic.github.io/orga/marche/
@@ -204,21 +204,24 @@ Dans chaque app, le petit carré en haut à gauche ramène à l'accueil ORGA.
   (dossiers puis notes, comme Notes sur iPhone) et Arbre (Workflowy), sur les mêmes lignes. Dossier = ligne de premier niveau marquée `dos`
   ou domaine de l'Établi (sa couleur) ; note = ligne d'un dossier (texte = titre, contenu = corps) ; dossier automatique « Notes » pour les
   lignes de premier niveau qui ne sont pas des dossiers. Date de modification `m` sur chaque ligne. Vue gardée sur l'appareil (`biblio-vue`).
-- Onglets (26.11) : Notes, Vide-tête, Journal (le Journal seulement si « Ma semaine » a une étape de bilan) ; plus d'onglet Chercher.
+- Onglets : Notes, Vide-tête (20.12 : plus de Journal ni de rappel du dimanche ; les lignes `j:<semaine>` et `w:<semaine>` restent, lues et écrites par l'accueil et `locus_lundi`).
 - **Notes** (15.11, ex-onglet Projets) : une page libre façon Workflowy (racine `arbre`), avec en tête la ligne « Domaines » (repliable) : chaque domaine
   de l'Établi y a sa page, avec ses notes à lui et la liste de ses projets. **Les notes d'un projet** (racine `p:<id>`, toujours dans `biblio_rows`) **ne
   s'affichent que dans l'Établi** : modifiables directement dans la fiche, qui contient `bibliotheque/?seul=p:<id>&dans=fiche` (mode « seul » :
   juste l'éditeur, fond transparent, hauteur envoyée à l'Établi par le message `biblioH` ; le cadre est gardé d'un rendu à l'autre avec `moveBefore`).
   « Plein écran » ouvre `?seul=p:<id>` en grand. Un projet touché dans la Bibliothèque ouvre `../etabli/#p:<id>` (l'Établi ouvre alors sa fiche). « Notes dans la
-  Bibliothèque » d'un domaine ouvre `bibliotheque/#d:<id>`. « → » range toujours une idée dans un projet, un domaine, Notes ou le journal.
+  Bibliothèque » d'un domaine ouvre `bibliotheque/#d:<id>`. « → » range toujours une idée dans un projet, un domaine ou Notes.
 - **Éditeur** : Entrée (nouvelle ligne, coupe au curseur), Tab / Maj+Tab (emboîter), Maj+Entrée (note sous la ligne), Ctrl+Entrée (fait),
-  Alt+↑/↓ (déplacer), Ctrl+↑/↓ (plier), Retour arrière sur une ligne vide (la supprime) ; clic sur la puce = plier, double-clic = zoomer ; barre d'outils en bas
-  sur le téléphone (⇤ ⇥ ↑ ↓ ✓ 📝 🗄 ×). Les liens d'une ligne s'affichent à droite, cliquables. Coller plusieurs lignes = une ligne chacune.
-- **Journal** : une page par semaine, bilan sur trois axes (calme, énergie, productivité, chacun sur 10). **Chercher** : dans toutes les lignes et notes (et les noms de projets).
-- **Rappel du dimanche** (Journal › « Activer sur cet appareil ») : le dimanche vers 9 h, `.github/workflows/rappel-dimanche.yml` lit les abonnements par
-  `locus_rappel(cle)` (`supabase/rappel.sql`, secret `LOCUS_CLE` = clé du lien du lundi) et envoie une notification, sauf si le bilan est rempli.
-  La toucher ouvre `bibliotheque/?bilan=1` (trois rangées de 1 à 10 et un mot facultatif). « Run workflow » envoie un essai même si le bilan est rempli.
-  `sw.js` gère `push` et `notificationclick`. Sans services Google, le téléphone a besoin de microG (Cloud Messaging) pour recevoir.
+  Alt+↑/↓ (déplacer), Ctrl+↑/↓ (plier), Entrée sur une ligne vide et emboîtée (recule d'un cran), Retour arrière sur une ligne vide (la supprime) ;
+  clic sur la puce = plier, double-clic = zoomer ; barre d'outils pendant l'écriture (📷 ⇤ ⇥ ↑ ↓ ✓ 📝 🗄 ×), posée sur le clavier par `commun/outils.js`
+  (voir plus bas) ; plusieurs lignes à la fois à la souris (glisser, Maj+clic, Ctrl+clic). Les liens d'une ligne s'affichent à droite, cliquables. Coller plusieurs lignes = une ligne chacune.
+- **Chercher** : dans l'en-tête commun (`commun/chercher.js`).
+- **Photos dans les notes** (20.12, `supabase/photos.sql` à lancer une fois) : bouton 📷 de la barre, ou coller une image. Réduite à 1600 px (WebP),
+  gardée d'abord sur l'appareil, puis envoyée masquée (AES-GCM) dans le dossier privé `biblio-photos` : `<utilisateur>/<id>.bin`, ou `<utilisateur>/c/<id>.bin`
+  pour une note de TMNOÜS (clé commune, lisible par les deux ; re-masquée quand la note entre dans TMNOÜS ou en sort). Effacée 10 min après sa ligne.
+- **Barre d'outils au-dessus du clavier** (`commun/outils.js`, 20.12) : la barre est déplacée dans la page la plus haute de même origine (l'accueil ouvre
+  les apps dans un cadre, l'Établi met les notes d'un projet dans un cadre : ces cadres ne voient pas le clavier) et posée sur le bord haut du clavier
+  (`visualViewport`) ; elle garde la place en bas de la page et remonte le champ en cours. Mode d'emploi en tête du fichier. Test : `tests/outils/t.py`.
 - **Annuler / refaire** (16.11) : Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, et le bouton ↶ de l'en-tête (`commun/cadre.js`). Chaque changement de `n:` ou `w:` garde l'état d'avant
   (`HIST` ; changements rapprochés sur une même ligne = un seul pas).
 - **Émoji en début de ligne** (16.11) : bouton 🙂 de la barre d'outils, sur l'ordinateur (le téléphone a son clavier) : tous les émojis
@@ -226,7 +229,7 @@ Dans chaque app, le petit carré en haut à gauche ramène à l'accueil ORGA.
 - **Bloc du lundi** : « Objectif principal : », « Objectif secondaire : », « Conseil : », sans émojis (16.11 ; les lignes déjà collées sont corrigées).
 - **Pas de + flottant** (15.11) : le vide-tête a son champ, l'accueil aussi.
 - **L'adresse ne change pas** en changeant d'onglet ou de page (15.11) : sur Vivaldi Android, chaque changement d'adresse faisait perdre la couleur
-  de la barre d'état. Le `#…` (`#vide`, `#journal`, `#p:<id>`, `#d:<id>`) n'est lu qu'à l'ouverture.
+  de la barre d'état. Le `#…` (`#vide`, `#p:<id>`, `#d:<id>`) n'est lu qu'à l'ouverture.
 - **Reprise** (bandeau du vide-tête) : copie les feuilles de notes de l'Établi (projets et domaines, gardées aussi dans l'Établi) et déménage son « En vrac ».
 
 ## Le pont du lundi (étape 5, 14.11.2026)
@@ -236,8 +239,8 @@ Dans chaque app, le petit carré en haut à gauche ramène à l'accueil ORGA.
 - **Lien privé** (`supabase/lundi.sql`, à lancer une fois) : Récap › « Lien pour la séance du lundi » crée une clé (Supabase ne garde que son empreinte, table
   `locus_cles`) ; la fonction `locus_lundi(cle)` renvoie en lecture seule projets ouverts, domaines, heures, factures ouvertes, vide-tête et journal.
   La tâche planifiée la lit avec `curl` (le domaine du Supabase de Locus doit être autorisé). Créer un nouveau lien invalide l'ancien.
-- **Retour de la séance** : Bibliothèque › Journal › « Coller le bloc de la séance du lundi » (`LOCUS`, `OBJECTIF PRINCIPAL :`, `OBJECTIF SECONDAIRE :`,
-  `CONSEIL :`, `PROJETS : nom ; nom`) : les objectifs vont au journal de la semaine, les projets reçoivent la semaine au planning de l'Établi.
+- **Retour de la séance** : les objectifs se collent sur l'accueil (le bloc de Claude se répartit dans les champs) ; ils restent rangés dans les lignes
+  `j:<semaine>` de `biblio_rows` (l'onglet Journal de la Bibliothèque est retiré depuis le 20.12).
 - **Heures de GDT dans la Mine** (lecture seule) : onglet Heures, lues dans l'app GDT avec la connexion GDT de la Banque (Réglages › GDT, même navigateur) ;
   un résumé par semaine (`regl.gdtHeures`) est repris par `locus_lundi` (`heures_gdt_par_semaine`).
 
