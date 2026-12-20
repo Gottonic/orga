@@ -2259,8 +2259,10 @@ function notesBib(id){ const p=P(id); let o=document.getElementById('notesbib');
   if(nbFrame){ nbJeter(nbFrame); nbFrame=null; } /* une seule Bibliothèque ouverte à la fois sur ces notes */ }
 function notesBibFermer(fromPop){ const o=document.getElementById('notesbib'); if(!o||o.hidden) return; if(fromPop!==true&&histNotes){ histNotes=false; histDrop(1); } const id=o.dataset.id; o.hidden=true; { const fr=o.querySelector('iframe'); if(fr) nbJeter(fr); } o.innerHTML=''; document.body.classList.remove('nb-open');
   notesPlacer(); }
+/* (20.12) z-index : la barre est déplacée dans la page de l'Établi par commun/outils.js ; sans lui, elle garde le z-index 30 de la
+   Bibliothèque et passe sous la fiche (voile à 40) : cachée et intouchable. */
 /* L'éditeur vient de la Bibliothèque (même adresse) : l'Établi lui donne ses couleurs (graphite, jaune du mètre) et une barre d'outils qui tient sur une ligne */
-const NB_CSS=()=>{ const v=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return `.outils{background:${v('--surface')}!important;border:1px solid ${v('--line')};border-radius:12px;gap:3px!important;padding:5px!important;flex-wrap:nowrap!important;justify-content:stretch!important}
+const NB_CSS=()=>{ const v=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(); return `.outils{z-index:2147483000!important;background:${v('--surface')}!important;border:1px solid ${v('--line')};border-radius:12px;gap:3px!important;padding:5px!important;flex-wrap:nowrap!important;justify-content:stretch!important}
 .outils button{background:${v('--accent')}!important;color:${v('--on-acc')}!important;border-radius:9px!important;flex:1 1 0!important;min-width:0!important;height:38px!important;padding:0!important}
 .outils button:active{filter:brightness(1.2)}
 .outils .ic{width:19px!important;height:19px!important}`; };

@@ -99,9 +99,9 @@ def session():
                        'user': {'id': UID, 'email': 'test@example.ch', 'aud': 'authenticated', 'role': 'authenticated'}})
 
 
-def contexte(pw, base, profil=None, mobile=True, local=None):
+def contexte(pw, base, profil=None, mobile=True, local=None, touch=False):
     br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']) if os.path.exists('/usr/bin/google-chrome') else pw.chromium.launch()
-    ctx = br.new_context(service_workers='block', viewport={'width': 400, 'height': 860} if mobile else {'width': 1200, 'height': 900}, device_scale_factor=2 if mobile else 1, locale='fr-CH', timezone_id='Europe/Zurich')
+    ctx = br.new_context(service_workers='block', viewport={'width': 400, 'height': 860} if mobile else {'width': 1200, 'height': 900}, device_scale_factor=2 if mobile else 1, locale='fr-CH', timezone_id='Europe/Zurich', **({'has_touch': True, 'is_mobile': True} if touch else {}))
     init = {'orga-auth': session()}
     if profil is not None:
         init['locus-profil-' + UID] = json.dumps(profil)

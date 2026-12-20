@@ -22,9 +22,13 @@ with sync_playwright() as pw:
     pg = ctx.new_page(); pg.on('pageerror', lambda e: err.append(str(e))); pg.on('crash', lambda: print('CRASH')); pg.on('console', lambda m: print('C', m.text[:200]) if m.type == 'error' else None)
     pg.goto('http://localhost:8765/etabli/'); pg.wait_for_timeout(4000)
     pg.reload(); pg.wait_for_timeout(4000)
-    SYNC = "async () => { await window.__dossierPret; document.dispatchEvent(new Event('visibilitychange')); }"
-    pg.evaluate(SYNC); pg.wait_for_timeout(2500)
-    md = pg.evaluate(LIRE % json.dumps(P)); print(md)
+    SYNC = "async () => { await window.__dossierPret; Dossier.utiliser(await navigator.storage.getDirectory()); document.dispatchEvent(new Event('visibilitychange')); }"
+    md = None
+    for _ in range(10):
+        pg.evaluate(SYNC); pg.wait_for_timeout(1000); md = pg.evaluate(LIRE % json.dumps(P))
+        if md: break
+    print(md)
+    if not md: print('ÉTAT', pg.evaluate("async()=>[await Dossier.etat(), localStorage.getItem('biblio-cache-%s')?1:0, JSON.parse(localStorage.getItem('etabli-cache-%s')||'{}').prev?.['p:p1']?.slice(0,300)]" % (UID, UID)))
     assert md and md.startswith('# 🏆 Compétition SPL') and 'Copie des notes de Locus' in md, md
     assert '- Plan\n  Deux runs\n  un sûr\n  - [x] Run 1\n  - Run 2\n' in md and 'Archivée' not in md and 'Autre projet' not in md, md
     # le fichier n'apparaît pas dans la liste des fichiers du projet
