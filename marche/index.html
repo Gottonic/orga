@@ -362,11 +362,13 @@ function prixOptions(e){ return (e.options||[]).map(o=>o.prix).filter(x=>x>0); }
 function valeurEnvie(e){ if(e.fin&&e.fin.prix) return e.fin.prix; const p=prixOptions(e); return p.length?Math.min(...p):(e.budget||null); }
 function nbPretes(){ return envies().filter(prete).length; }
 /* range les articles par étal : par magasin (dans l'ordre choisi), puis par type, puis « n'importe où » */
-function grouper(list,ici){
+/* partout : l'article apparaît dans le bloc de chacun de ses magasins (la liste) ; sinon dans le premier seulement (basiques) */
+function grouper(list,ici,partout){
   const G=new Map(), add=(r,a)=>{ if(!G.has(r)) G.set(r,[]); G.get(r).push(a); };
   const mi=ici&&S.mags[ici], tsIci=typesDeMag(mi);
   for(const a of list){
     if(mi){ const ou=ouDe(a); let r=''; if(ou.includes('m:'+ici)) r='m:'+ici; else { const t=ou.find(x=>x[0]==='y'&&tsIci.includes(x.slice(2))); if(t) r=t; } add(r,a); }
+    else if(partout&&ouDe(a).length>1) ouDe(a).forEach(r=>add(r,a));
     else add(prim(a),a);
   }
   return [...mags().map(m=>'m:'+m.id),...types().map(t=>'y:'+t.id),''].filter(r=>G.has(r)).map(r=>({ref:r,items:G.get(r).sort(triNom)}));
@@ -446,7 +448,6 @@ function entretien(){
   if(!booted) return; let ch=false; const t=today();
   for(const a of arts()){
     if(a.pris&&jourDe(a.pris.le)!==t){ delete a.pris; ch=true; }
-    if((a.ou||[]).length>1){ a.ou=ouDe(a).slice(0,1); ch=true; }
     if(a.liste&&a.panier){ ranger1(a); ch=true; }
     else if(a.basique&&a.rythme>0&&!a.liste&&prochain(a)<=t){ a.liste=true; a.auto=true; a.panier=null; a.ajoute=nowIso(); ch=true; }
   }
@@ -553,7 +554,7 @@ function vListe(){
   if(PJ.length) h=h.replace('<form class="qa"',`<div class="cap" id="pj-lab">Projets</div><div class="ici" role="group" aria-labelledby="pj-lab"><button data-act="projet" data-id="" aria-pressed="${!ui.projet}">Tous</button>${PJ.map(x=>`<button data-act="projet" data-id="${esc(x.id)}" aria-pressed="${ui.projet===x.id}">${esc((x.e?x.e+' ':'')+x.nom)} <span class="n">${act.filter(a=>a.projet===x.id).length}</span></button>`).join('')}</div><form class="qa"`);
   const vis=(mi?act.filter(a=>dispo(a,ui.ici)):act).filter(a=>!ui.projet||a.projet===ui.projet);
   if(vis.length&&mi) h+=section({ref:'m:'+mi.id,items:vis},lignesRayons(vis,mi.id,a=>rowListe(a,'m:'+mi.id,false,true)));
-  else if(vis.length) h+=grouper(vis,'').map(g=>section(g,lignesRayons(g.items,magDeRef(g.ref),a=>rowListe(a,g.ref)))).join('');
+  else if(vis.length) h+=grouper(vis,'',true).map(g=>section(g,lignesRayons(g.items,magDeRef(g.ref),a=>rowListe(a,g.ref)))).join('');
   else if(act.length&&mi) h+=`<div class="vide"><span class="gros">Rien à acheter ici</span>Rien sur ta liste ne se trouve chez ${esc(mi.nom)}.</div>`;
   else if(pris.length) h+=`<div class="vide"><span class="gros">Tout est acheté</span>Les basiques sont retournés dans leur réserve.</div>`;
   else { const nb=tous.filter(a=>a.basique).length;
@@ -644,13 +645,13 @@ const val=id=>{ const el=document.getElementById(id); return el?el.value:''; };
 /* --- article --- */
 function ouvrirArt(id,o){ o=o||{}; const a=id?S.arts[id]:null;
   ed={k:'art',id:id||null,conf:false,d:a?JSON.parse(JSON.stringify(a)):{nom:o.nom||'',qte:'',note:'',ou:ui.tab==='liste'&&ui.ici&&S.mags[ui.ici]?['m:'+ui.ici]:[],basique:!!o.basique,rythme:0,liste:!o.basique,achats:[]}};
-  ed.d.ou=ouDe(ed.d).slice(0,1); ed.d.rythme=ed.d.rythme||0; ed.d.catChoix=a&&a.cat&&S.cats[a.cat]&&a.cat!==deviner(a.nom)?a.cat:''; vArt(); ouvrir(id?null:'e-nom'); }
+  ed.d.ou=ouDe(ed.d); ed.d.rythme=ed.d.rythme||0; ed.d.catChoix=a&&a.cat&&S.cats[a.cat]&&a.cat!==deviner(a.nom)?a.cat:''; vArt(); ouvrir(id?null:'e-nom'); }
 function lireArt(){ if(!ed||ed.k!=='art') return; const d=ed.d, g=id=>document.getElementById(id);
   if(g('e-nom')) d.nom=g('e-nom').value; if(g('e-qte')) d.qte=g('e-qte').value; if(g('e-note')) d.note=g('e-note').value;
   if(g('e-bas')) d.basique=g('e-bas').checked; if(g('e-liste')) d.liste=g('e-liste').checked;
   if(g('e-ry')&&g('e-ry').value!==''){ const n=parseInt(g('e-ry').value,10); if(n>=0&&n<=730) d.rythme=n; }
   if(g('e-cat')) d.catChoix=g('e-cat').value; }
-function chipOu(ref,label){ const on=ed.d.ou[0]===ref; return `<button type="button" class="chip${on?' on':''}" data-act="ou" data-ref="${ref}" aria-pressed="${on}">${esc(label)}</button>`; }
+function chipOu(ref,label){ const on=ed.d.ou.includes(ref); return `<button type="button" class="chip${on?' on':''}" data-act="ou" data-ref="${ref}" aria-pressed="${on}">${esc(label)}</button>`; }
 function vArt(){
   const d=ed.d, nouv=!ed.id, ms=mags(), ts=types(), obs=rythmeObserve(d), perso=d.rythme&&!RYTHMES.some(r=>r[0]===d.rythme);
   $sheet.innerHTML=tete(nouv?(d.basique?'Nouveau basique':'Nouvel article'):d.nom||'Article')+
@@ -659,7 +660,7 @@ function vArt(){
   <div class="lab">Où l’acheter ?</div>
   ${ms.length?`<div class="chips">${ms.map(m=>chipOu('m:'+m.id,m.nom)).join('')}</div>`:'<p class="aide">Pas encore de magasins : ajoute-les dans l’onglet Magasins.</p>'}
   ${ts.length?`<div class="chips">${ts.map(t=>chipOu('y:'+t.id,(t.emoji?t.emoji+' ':'')+t.nom+' (tous)')).join('')}</div>`:''}
-  <p class="aide">${!d.ou.length?'Rien de choisi : n’importe où, il apparaît dans tous les magasins.':'Un seul endroit par article. « (tous) » = n’importe quel magasin de ce type.'}</p>
+  <p class="aide">${!d.ou.length?'Rien de choisi : n’importe où, il apparaît dans tous les magasins.':(d.ou.length>1?'Il apparaît dans la liste de chacun de ces magasins. ':'Tu peux en choisir plusieurs. ')+'« (tous) » = n’importe quel magasin de ce type.'}</p>
   <label class="lab" for="e-cat">Rayon</label><select class="in" id="e-cat"><option value="">Automatique · ${esc(catNom(deviner(d.nom)))}</option>${catsTri().map(c=>`<option value="${c.id}"${d.catChoix===c.id?' selected':''}>${esc(c.nom)}</option>`).join('')}</select>
   <p class="aide">Choisi d’après le nom. Si tu le changes, le Marché s’en souviendra pour la prochaine fois.</p>
   <label class="lab" for="e-note">Note <span class="opt">· facultatif</span></label><input class="in" id="e-note" value="${esc(d.note)}" autocomplete="off" placeholder="ex. la marque bio, rayon du fond">
@@ -679,7 +680,7 @@ function sauverArt(){
   let a=ed.id?S.arts[ed.id]:arts().find(x=>norm(x.nom)===norm(d.nom)); const now=nowIso();
   if(!a){ a={id:uid(),cree:now,achats:[]}; S.arts[a.id]=a; }
   const avant=!!a.liste;
-  Object.assign(a,{nom:d.nom,qte:(d.qte||'').trim(),note:(d.note||'').trim(),ou:d.ou.filter(refOk).slice(0,1),basique:!!d.basique,rythme:d.basique?(d.rythme||0):0});
+  Object.assign(a,{nom:d.nom,qte:(d.qte||'').trim(),note:(d.note||'').trim(),ou:d.ou.filter(refOk),basique:!!d.basique,rythme:d.basique?(d.rythme||0):0});
   const choix=d.catChoix&&S.cats[d.catChoix]?d.catChoix:''; apprendre(a.nom,choix); a.cat=choix||deviner(a.nom);
   if(d.liste&&!avant) surListe(a);
   else if(!d.liste&&avant){ a.liste=false; a.panier=null; a.auto=false; a.depuis=today(); }
@@ -959,7 +960,7 @@ document.addEventListener('locus:ouvrir',e=>{ const q=(e.detail.p||{}).q; if(q) 
 function dansFin(){ setTimeout(()=>{ try{ parent.postMessage({locus:1,etat:'fermer'},location.origin); }catch(e){} },900); }
 function texteListe(){
   const mi=ui.ici&&S.mags[ui.ici], act=arts().filter(a=>a.liste&&(!mi||dispo(a,mi.id)));
-  const gs=mi?[{ref:'m:'+mi.id,items:act}]:grouper(act,'');
+  const gs=mi?[{ref:'m:'+mi.id,items:act}]:grouper(act,'',true);
   return ('Courses'+(mi?' · '+mi.nom:'')+'\n'+gs.map(g=>'\n'+refNom(g.ref)+'\n'+trierRayons(g.items,magDeRef(g.ref)).map(a=>'– '+a.nom+(a.qte?' ('+a.qte+')':'')+(a.note?' · '+a.note:'')).join('\n')).join('\n')).trim();
 }
 async function partager(){ const t=texteListe();
@@ -992,7 +993,7 @@ document.addEventListener('click',e=>{
     case 'fini': { const a=S.arts[id]; if(!a) break; const s=snap([a]); surListe(a); save(); render(); toast('« '+a.nom+' » ajouté à la liste','Annuler',()=>restaurer(s)); break; }
     case 'defini': { const a=S.arts[id]; if(!a) break; const s=snap([a]); a.liste=false; a.panier=null; a.auto=false; a.depuis=today(); save(); render(); toast('« '+a.nom+' » retiré de la liste','Annuler',()=>restaurer(s)); break; }
     case 'partager': partager(); break;
-    case 'ou': { lireArt(); const r=b.dataset.ref; ed.d.ou=ed.d.ou[0]===r?[]:[r]; vArt(); break; }
+    case 'ou': { lireArt(); const r=b.dataset.ref, i=ed.d.ou.indexOf(r); if(i>=0) ed.d.ou.splice(i,1); else ed.d.ou.push(r); vArt(); break; }
     case 'rythme': lireArt(); ed.d.rythme=+b.dataset.n||0; { const el=document.getElementById('e-ry'); if(el) el.value=''; } vArt(); break;
     case 'sauver-art': sauverArt(); break;
     case 'sup-art': { if(!ed.conf){ ed.conf=true; lireArt(); vArt(); break; } const a=S.arts[ed.id], s=snap([a]); delete S.arts[ed.id]; save(); fermer(); render(); toast('« '+a.nom+' » supprimé','Annuler',()=>restaurer(s)); break; }

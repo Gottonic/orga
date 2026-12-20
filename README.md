@@ -127,7 +127,7 @@ Dans chaque app, le petit carré en haut à gauche ramène à l'accueil ORGA.
 - **Cocher = acheté** : l'achat est noté tout de suite ; « Acheté aujourd'hui » jusqu'au lendemain, décocher pour annuler.
 - **Basiques** : ce qu'on rachète quand c'est fini. « Fini » le remet sur la liste ; un rythme le fait revenir tout seul.
 - **À mijoter** : les envies d'achat reposent (1 semaine à 3 mois), avec des options à comparer, puis « Toujours envie ? ».
-- **Un seul lieu par article** : un magasin, un type de magasin (« Supermarché (tous) ») ou n'importe où.
+- **Plusieurs magasins par article** : un ou plusieurs magasins ou types de magasin (« Supermarché (tous) »), ou n'importe où ; l'article apparaît dans la liste de chacun.
 - **Magasins** : un magasin a un ou plusieurs types (Supermarché, Brico, Jardin…), dont la couleur fait sa pastille.
 - Style : charte commune de Locus (`commun/lieux.css`, `data-lieu="marche"`), pictos de `commun/pictos.js`.
 - Données : table `marche_rows` (magasin `m:`, type `y:`, rayon `c:` sous le genre `type`, article `a:`, envie `e:` sous le genre `article`).
